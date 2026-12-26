@@ -211,6 +211,18 @@ Copyright (c) 2023 MingCute. Released under the Apache License 2.0:
    limitations under the License.
 ```
 
+## gordp 1.9.0
+
+RDP client in `libs/gordp/`, from https://github.com/casvisor/gordp, released under the Apache License 2.0 (`libs/gordp/LICENSE`). Windgate changes it: bitmap padding is not painted, and the keyboard layout is configurable. The `cmd` folder is left out.
+
+It uses these modules, included unmodified:
+
+- github.com/oiweiwei/go-msrpc: MIT, Copyright (c) 2024 Sick Sad World
+- github.com/indece-official/go-ebcdic: MIT, Copyright (c) 2019 indece
+- github.com/jcmturner/aescts, dnsutils, goidentity, gokrb5 and rpc: Apache License 2.0
+- github.com/jcmturner/gofork: BSD 3-Clause, Copyright (c) 2009 The Go Authors
+- github.com/hashicorp/go-uuid: Mozilla Public License 2.0, Copyright (c) 2015-2022 HashiCorp, Inc. Source at https://github.com/hashicorp/go-uuid
+
 ## Simple Icons 13.21.0
 
 Operating system logos in `internal/common/icons/brand_data.go`, from https://simpleicons.org. The collection is released under CC0 1.0. These logos carry their own terms:
