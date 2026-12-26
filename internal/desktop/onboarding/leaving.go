@@ -117,7 +117,7 @@ func (intro *Intro) leaveWindow(gtx Context, elapsed time.Duration) {
 	kit.Border(gtx, frame.Area(), frame.Corner(), gtx.Metric.PxPerDp, kit.Fade(tones.text, leaveRim*flown*(1-grown)))
 
 	if word := 1 - share(elapsed, leaveWord); word > 0 {
-		intro.forwardContent(gtx, frame, kit.B2F(intro.step != stepHome), 1, 0, kit.Fade(intro.forward.inside, word))
+		intro.forwardContent(gtx, frame, kit.B2F(intro.step != stepHome), kit.Fade(intro.forward.inside, word))
 	}
 }
 

@@ -18,32 +18,38 @@ import (
 const (
 	flightTime = 950 * time.Millisecond
 	cornerMark = 22
-	nameText   = 17
-	nameGap    = 34
-	nameInk    = 0.4
-	nameHover  = 0.8
-	nameDrop   = 16
+	titleText  = 36
+	titleGap   = 26
+	titleDrift = 0.16
+	titleTight = -0.02
+	countText  = 22
+	countGap   = 18
+	countDrop  = 4
+	countInk   = 0.55
 	touchRoom  = 8
 
 	asideText = 19
 	asideGap  = 26
 	asideInk  = 0.55
-	asideNote = 0.5
 	asideWait = 300 * time.Millisecond
 	asideTime = 350 * time.Millisecond
 )
 
-var stepNames = [steps]string{stepTheme: "Theme", stepBackground: "Background", stepFont: "Font", stepServers: "Servers", stepPassword: "Password"}
+var stepTitles = [steps]string{
+	stepTheme:      "Pick a theme",
+	stepBackground: "Pick a background",
+	stepFont:       "Pick a terminal font",
+	stepServers:    "Add your servers",
+	stepPassword:   "Protect your vault",
+}
 
 type corner struct {
-	names  [steps - 1]widget.Clickable
 	flight kit.Anim
 	home   image.Rectangle
 }
 
 type aside struct {
 	styles [3]widget.Clickable
-	peek   widget.Clickable
 }
 
 func (intro *Intro) flown(gtx Context) float32 {
@@ -64,27 +70,47 @@ func (intro *Intro) drawCorner(gtx Context, shown float32) {
 	flying := op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(scale, scale)).Offset(place)).Push(gtx.Ops)
 	mark.Paint(gtx, "", HomeMark, soft(kit.Fade(intro.ink(gtx.Now), shown)))
 	flying.Pop()
-	intro.drawNames(gtx, flown*shown, page.head-nameDrop*page.small*(1-flown))
+	intro.drawTitles(gtx, page.left+float32(size.X)*scale+titleGap*page.small, page.head, flown*shown)
 }
 
-func (intro *Intro) drawNames(gtx Context, shown, center float32) {
-	right := intro.page.right
+func (intro *Intro) drawTitles(gtx Context, left, center, shown float32) {
+	former, came := intro.passage.phases(gtx.Now, intro.page)
 
-	if intro.step == stepHome {
-		gtx = gtx.Disabled()
+	if former.shown > 0 {
+		intro.drawTitle(gtx, intro.passage.former, left, center+former.down*titleDrift, shown*max(2*former.shown-1, 0))
 	}
 
-	for step := intro.last; step > stepHome; step-- {
-		if !offered(step) {
+	intro.drawTitle(gtx, intro.step, left, center+came.down*titleDrift, shown*max(2*came.shown-1, 0))
+}
+
+func (intro *Intro) drawTitle(gtx Context, step int, left, center, shown float32) {
+	if step == stepHome {
+		return
+	}
+
+	small, ink := intro.page.small, intro.ink(gtx.Now)
+	title := intro.label(titleText * small)
+	title.tracking = titleTight
+	width := title.write(gtx, stepTitles[step], f32.Pt(left, center), kit.Fade(ink, shown))
+	intro.label(countText*small).write(gtx, intro.count(step), f32.Pt(left+width+countGap*small, center+countDrop*small), kit.Fade(ink, countInk*shown))
+}
+
+func (intro *Intro) count(step int) string {
+	place, whole := 0, 0
+
+	for each := stepTheme; each <= intro.last; each++ {
+		if !offered(each) {
 			continue
 		}
 
-		click := &intro.corner.names[step-1]
-		lit := intro.lit(gtx, click, chosenKey, step == intro.step)
-		hover := intro.lit(gtx, click, hoverKey, click.Hovered())
-		width := intro.word(gtx, click, stepNames[step], nameText, right, center, -1, shown*mix(mix(nameInk, nameHover, hover), 1, lit))
-		right -= width + nameGap*intro.page.small
+		whole++
+
+		if each <= step {
+			place++
+		}
 	}
+
+	return strconv.Itoa(place) + " of " + strconv.Itoa(whole)
 }
 
 func (intro *Intro) word(gtx Context, click *widget.Clickable, value string, size, across, center, side, opacity float32) (width float32) {
@@ -106,54 +132,22 @@ func (intro *Intro) word(gtx Context, click *widget.Clickable, value string, siz
 		return Dimensions{Size: dims.Size.Add(image.Pt(2*room, 2*room))}
 	}
 
-	if click == nil {
-		draw(gtx)
-		return float32(dims.Size.X)
-	}
-
 	touched := click.Layout(gtx, draw)
 	kit.Cursor(gtx, touched.Size, pointer.CursorPointer)
 	return float32(dims.Size.X)
 }
 
 func (intro *Intro) drawAside(gtx Context) {
-	shown := glided(gtx, intro.since(gtx.Now)-asideWait, asideTime)
-	left, page := intro.page.left, intro.page
-
-	switch intro.step {
-	case stepFont:
-		for index, name := range cursorNames {
-			click := &intro.aside.styles[index]
-			lit := max(intro.lit(gtx, click, chosenKey, intro.caret.style == index), intro.lit(gtx, click, hoverKey, click.Hovered()))
-			left += intro.word(gtx, click, name, asideText, left, page.foot, 1, shown*mix(asideInk, 1, lit)) + asideGap*page.small
-		}
-	case stepPassword:
-		intro.drawSecretAside(gtx, shown)
-	}
-}
-
-func (intro *Intro) drawSecretAside(gtx Context, shown float32) {
-	password, page, click := &intro.password, intro.page, &intro.aside.peek
-	typing := password.wheel.at == withPassword && password.line.editor.Len() > 0
-	present := shown * intro.lit(gtx, password, chosenKey, typing)
-	name := "Show"
-
-	if password.seen {
-		name = "Hide"
-	}
-
-	if !typing {
-		gtx = gtx.Disabled()
-	}
-
-	if present <= 0 {
+	if intro.step != stepFont {
 		return
 	}
 
-	lit := max(intro.lit(gtx, click, chosenKey, password.seen), intro.lit(gtx, click, hoverKey, click.Hovered()))
-	width := intro.word(gtx, click, name, asideText, page.left, page.foot, 1, present*mix(asideInk, 1, lit))
+	shown := glided(gtx, intro.since(gtx.Now)-asideWait, asideTime)
+	left, page := intro.page.left, intro.page
 
-	if missing := password.missing(); missing > 0 {
-		intro.word(gtx, nil, strconv.Itoa(missing)+" more", asideText, page.left+width+asideGap*page.small, page.foot, 1, present*asideNote)
+	for index, name := range cursorNames {
+		click := &intro.aside.styles[index]
+		lit := max(intro.lit(gtx, click, chosenKey, intro.caret.style == index), intro.lit(gtx, click, hoverKey, click.Hovered()))
+		left += intro.word(gtx, click, name, asideText, left, page.foot, 1, shown*mix(asideInk, 1, lit)) + asideGap*page.small
 	}
 }

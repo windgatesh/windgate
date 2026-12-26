@@ -28,9 +28,8 @@ type hand struct {
 }
 
 type letter struct {
-	glyph       text.Glyph
-	left, right float32
-	rune        int
+	glyph text.Glyph
+	left  float32
 }
 
 func (intro *Intro) giant(size float32) hand {
@@ -44,7 +43,7 @@ func (intro *Intro) giant(size float32) hand {
 
 func (hand hand) spell(value string) (letters []letter, width float32) {
 	hand.shaper.LayoutString(text.Parameters{Font: hand.face, PxPerEm: fixed.Int26_6(hand.size * fixedUnit), MaxWidth: boundless}, value)
-	cluster, runes := 0, 0
+	cluster := 0
 
 	for {
 		glyph, ok := hand.shaper.NextGlyph()
@@ -55,11 +54,10 @@ func (hand hand) spell(value string) (letters []letter, width float32) {
 
 		left := float32(glyph.X)/fixedUnit + float32(cluster)*hand.tracking*hand.size
 		width = left + float32(glyph.Advance)/fixedUnit + hand.tracking*hand.size
-		letters = append(letters, letter{glyph: glyph, left: left, right: width, rune: runes})
+		letters = append(letters, letter{glyph: glyph, left: left})
 
 		if glyph.Flags&text.FlagClusterBreak != 0 {
 			cluster++
-			runes += int(glyph.Runes)
 		}
 	}
 }
@@ -90,24 +88,4 @@ func (hand hand) fitted(value string, room float32) hand {
 	}
 
 	return hand
-}
-
-func caretPlace(letters []letter, width float32, rune int) float32 {
-	for _, letter := range letters {
-		if letter.rune >= rune {
-			return letter.left
-		}
-	}
-
-	return width
-}
-
-func caretRune(letters []letter, count int, across float32) int {
-	for _, letter := range letters {
-		if across < (letter.left+letter.right)/2 {
-			return letter.rune
-		}
-	}
-
-	return count
 }

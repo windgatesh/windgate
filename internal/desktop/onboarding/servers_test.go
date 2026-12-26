@@ -34,7 +34,7 @@ func TestTypedServersJoinTheList(t *testing.T) {
 		t.Errorf("got %v, want %v", aliases, want)
 	}
 
-	if listed := servers.list[2]; listed.name != "shop.example.com" || listed.lead != "root@" {
-		t.Errorf("got name %q after %q", listed.name, listed.lead)
+	if listed := servers.list[2]; listed.name != "shop.example.com" {
+		t.Errorf("got name %q", listed.name)
 	}
 }

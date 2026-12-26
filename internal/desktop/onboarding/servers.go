@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"gioui.org/f32"
-	"gioui.org/op"
 
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/core/sshconfig"
@@ -22,11 +21,10 @@ import (
 const (
 	serverRow   = 136
 	serverText  = 104
-	serverRows  = 4
-	serverLift  = 1.5
+	serverRows  = 3
+	serverLift  = 1.25
+	entryDrop   = 0.14
 	serverOff   = 0.24
-	serverHint  = 0.24
-	hintLit     = 0.34
 	serverHover = 0.5
 	addressText = 22
 	addressGap  = 28
@@ -40,7 +38,6 @@ type server struct {
 	name, address string
 	host          vault.Host
 	typed, off    bool
-	lead          string
 	at            time.Time
 }
 
@@ -50,6 +47,7 @@ type servers struct {
 	line          line
 	addedAt       time.Time
 	top, scrolled kit.Anim
+	slot          kit.Anim
 }
 
 func (servers *servers) find(store *vault.Vault) {
@@ -107,8 +105,7 @@ func (servers *servers) add(typed string, now time.Time) bool {
 		return false
 	}
 
-	lead, _, _ := strings.Cut(typed, host.Address)
-	servers.list = append(servers.list, &server{name: host.Address, address: target, host: host, typed: true, lead: lead, at: now})
+	servers.list = append(servers.list, &server{name: host.Address, address: target, host: host, typed: true, at: now})
 	servers.first, servers.addedAt = servers.most(), now
 	return true
 }
@@ -127,14 +124,15 @@ func (servers *servers) coming() (typed []vault.Host, aliases []string) {
 	return typed, aliases
 }
 
-func (intro *Intro) addServer(now time.Time) {
+func (intro *Intro) addServer(now time.Time) bool {
 	if !intro.servers.add(strings.TrimSpace(intro.servers.line.text()), now) {
 		intro.servers.line.shake(now)
-		return
+		return false
 	}
 
 	intro.servers.line.clear()
 	intro.refocus = true
+	return true
 }
 
 func (intro *Intro) saveServers() {
@@ -179,7 +177,8 @@ func (intro *Intro) drawServers(gtx Context, ink color.NRGBA, live bool) {
 		intro.drawServer(gtx, listed, top+slot*row, kit.Fade(ink, shown), live && slot > -0.5)
 	}
 
-	intro.drawEntry(gtx, top+min(float32(len(servers.list))-scrolled, serverRows)*row, ink, live)
+	slot := servers.slot.Animate(gtx, float32(count), wheelTime)
+	intro.drawEntry(gtx, top+(slot+entryDrop*min(slot, 1))*row, ink, live)
 }
 
 func (intro *Intro) drawServer(gtx Context, listed *server, center float32, ink color.NRGBA, live bool) {
@@ -190,11 +189,10 @@ func (intro *Intro) drawServer(gtx Context, listed *server, center float32, ink 
 	hand := intro.giant(serverText).fitted(name, page.room())
 	left := page.left
 
-	if listed.lead != "" {
-		moved := glided(gtx, gtx.Now.Sub(listed.at), addedTime)
-		_, lead := hand.spell(listed.lead)
-		left += lead * (1 - moved)
-		hand.write(gtx, listed.lead, f32.Pt(page.left-lead*moved/2, center), kit.Fade(ink, 1-min(moved*2, 1)))
+	if listed.typed {
+		grown := glided(gtx, gtx.Now.Sub(listed.at), addedTime)
+		left += fieldPad * page.giant * (1 - grown)
+		hand.size *= mix(float32(fieldText)/serverText, 1, grown)
 	}
 
 	width := hand.write(gtx, name, f32.Pt(left, center), kit.Fade(ink, mix(1, mix(serverOff, serverHover, hover), off)))
@@ -220,44 +218,10 @@ func (intro *Intro) redacted(value string) string {
 }
 
 func (intro *Intro) drawEntry(gtx Context, center float32, ink color.NRGBA, live bool) {
-	line, page := &intro.servers.line, intro.page
-
-	if live {
-		line.listen(gtx, intro.app.Kit())
-	}
-
-	arrived := glided(gtx, gtx.Now.Sub(intro.servers.addedAt)-lineWait, addedTime)
-	room := page.room() - forwardSide*page.small - page.left/2
-	value, hand := line.text(), intro.giant(serverText)
-	letters, width := hand.spell(value)
-
-	if value == "" {
-		letters = nil
-		width = 0
-	}
-
-	fit := line.shrink(gtx, width, room)
-	left := page.left + line.shaken(gtx, page)
-	defer op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(fit, fit)).Offset(f32.Pt(left, center))).Push(gtx.Ops).Pop()
-	half := serverRow * page.giant / 2
-	area := image.Rect(int(page.left), int(center-half), int(page.left+room), int(center+half))
-	intro.stage.offer(live, target{area: area, owner: line, typing: true, act: func(gtx Context, across float32) {
-		rune := caretRune(letters, line.editor.Len(), across/fit)
-		line.editor.SetCaret(rune, rune)
-	}})
-
-	if value == "" {
-		lit := intro.lit(gtx, line, hoverKey, gtx.Focused(&line.editor))
-		hand.write(gtx, serverShape, f32.Point{}, kit.Fade(ink, mix(serverHint, hintLit, lit)*arrived))
-	}
-
-	place := func(rune int) float32 { return caretPlace(letters, width, rune) }
-	line.drawSelection(gtx, hand.size, place, ink)
-
-	for _, letter := range letters {
-		hand.paint(gtx, letter, f32.Pt(letter.left, baseline*hand.size), ink)
-	}
-
-	caret, _ := line.editor.Selection()
-	line.drawCaret(gtx, hand.size, place(caret), kit.Fade(ink, arrived))
+	intro.drawField(gtx, field{
+		line:   &intro.servers.line,
+		hint:   serverShape,
+		hintAt: intro.servers.addedAt.Add(lineWait),
+		action: action{name: "Add", filled: true, act: func(gtx Context) { intro.addServer(gtx.Now) }},
+	}, center, ink, live)
 }

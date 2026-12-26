@@ -30,7 +30,6 @@ type line struct {
 	shakenAt time.Time
 	count    int
 	grew     bool
-	fit      kit.Anim
 }
 
 func (line *line) text() string {
@@ -71,16 +70,6 @@ func (line *line) listen(gtx Context, ui *kit.Kit) {
 		line.grew = count == line.count+1
 		line.count, line.typedAt = count, gtx.Now
 	}
-}
-
-func (line *line) shrink(gtx Context, width, room float32) float32 {
-	fit := float32(1)
-
-	if width > room && width > 0 {
-		fit = room / width
-	}
-
-	return line.fit.Animate(gtx, fit, kit.Fast)
 }
 
 func (line *line) drawCaret(gtx Context, size, across float32, ink color.NRGBA) {

@@ -245,11 +245,8 @@ func (intro *Intro) readKeys(gtx Context) {
 }
 
 func (intro *Intro) readClicks(gtx Context) {
-	for index := range intro.corner.names {
-		if intro.corner.names[index].Clicked(gtx) && !intro.Leaving() {
-			intro.goTo(index+1, gtx.Now)
-			intro.refocus = true
-		}
+	if intro.forward.back.Clicked(gtx) && !intro.Leaving() && intro.step != stepHome {
+		intro.back(gtx.Now)
 	}
 
 	for index := range intro.aside.styles {
@@ -259,13 +256,13 @@ func (intro *Intro) readClicks(gtx Context) {
 		}
 	}
 
-	if intro.aside.peek.Clicked(gtx) {
-		intro.password.seen = !intro.password.seen
-		intro.refocus = true
-	}
-
 	if intro.forward.click.Clicked(gtx) && !intro.Leaving() {
 		intro.refocus = true
+
+		if intro.step == stepServers && intro.servers.line.text() != "" && !intro.addServer(gtx.Now) {
+			return
+		}
+
 		intro.advance(gtx)
 	}
 }
