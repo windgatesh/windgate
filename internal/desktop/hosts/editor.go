@@ -478,15 +478,11 @@ func (editor *Editor) Layout(gtx Context) bool {
 			return editor.more.Layout(gtx, func(gtx Context) Dimensions {
 				hv := ui.Hover(gtx, kit.Key(&editor.more, 0), editor.more.Hovered())
 				fg := kit.Lerp(th.TextMuted, th.Text, hv)
-				ic := icons.ChevronRight
-
-				if editor.expanded {
-					ic = icons.ExpandMore
-				}
+				opened := ui.Animated(gtx, kit.Key(&editor.more, chevronKey), kit.B2F(editor.expanded), kit.Slow)
 
 				return layout.Inset{Left: 4, Top: 4, Bottom: 4}.Layout(gtx, func(gtx Context) Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx Context) Dimensions { return ic.Layout(gtx, 16, fg) }),
+						layout.Rigid(func(gtx Context) Dimensions { return chevron(gtx, opened, fg) }),
 						layout.Rigid(kit.Gap(6)),
 						layout.Rigid(func(gtx Context) Dimensions {
 							return ui.Label(gtx, kit.TextStyle{Color: fg, Weight: font.Medium}, "More options")
@@ -497,21 +493,26 @@ func (editor *Editor) Layout(gtx Context) bool {
 		})
 	})
 
-	children := []layout.FlexChild{connection, card("Authentication", authRows...), moreToggle}
+	authentication := layout.Rigid(func(gtx Context) Dimensions {
+		owner := authOwner{editor: editor, method: editor.auth.Value, desktop: desktop}
+		return ui.Appear(gtx, owner, func(gtx Context) Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, card("Authentication", authRows...))
+		})
+	})
+	children := []layout.FlexChild{connection, authentication, moreToggle}
+	var extra []layout.FlexChild
 
 	jumpField := field("Jump host", func(gtx Context) Dimensions { return ui.Select(gtx, &editor.jump, jumpNames) })
 
-	if editor.expanded {
-		children = append(children,
-			card("Organization",
-				field("Folder", editor.folderField),
-				field("Tags", func(gtx Context) Dimensions { return ui.Field(gtx, &editor.tags, kit.FieldOpts{Hint: "web, db"}) }),
-			),
-		)
-	}
+	extra = append(extra,
+		card("Organization",
+			field("Folder", editor.folderField),
+			field("Tags", func(gtx Context) Dimensions { return ui.Field(gtx, &editor.tags, kit.FieldOpts{Hint: "web, db"}) }),
+		),
+	)
 
-	if editor.expanded && desktop {
-		children = append(children, card("Advanced", jumpField, field("", func(gtx Context) Dimensions {
+	if desktop {
+		extra = append(extra, card("Advanced", jumpField, field("", func(gtx Context) Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx Context) Dimensions { return ui.Checkbox(gtx, &editor.clipboard, "Share the clipboard") }),
 				layout.Rigid(kit.Gap(4)),
@@ -522,8 +523,8 @@ func (editor *Editor) Layout(gtx Context) bool {
 		})))
 	}
 
-	if editor.expanded && !desktop {
-		children = append(children,
+	if !desktop {
+		extra = append(extra,
 			card("Advanced",
 				jumpField,
 				field("Proxy command", func(gtx Context) Dimensions {
@@ -565,6 +566,12 @@ func (editor *Editor) Layout(gtx Context) bool {
 			),
 		)
 	}
+
+	children = append(children, layout.Rigid(func(gtx Context) Dimensions {
+		return ui.Reveal(gtx, &editor.expanded, editor.expanded, func(gtx Context) Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, extra...)
+		})
+	}))
 
 	preview := strings.TrimSpace(editor.user.Text())
 
@@ -663,4 +670,12 @@ func (editor *Editor) SetAuth(method int) {
 
 func (editor *Editor) KeyIndex() int {
 	return editor.key.Value
+}
+
+const chevronKey = 100
+
+type authOwner struct {
+	editor  *Editor
+	method  int
+	desktop bool
 }

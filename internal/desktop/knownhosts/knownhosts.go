@@ -20,6 +20,7 @@ type Panel struct {
 	app base.Host
 
 	list   kit.ScrollList
+	moving   kit.Rows
 	menu   kit.Menu
 	rows   map[string]*kit.Row
 	known  []vault.KnownHost
@@ -62,7 +63,13 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 			"Servers show up here once you accept their fingerprint.")
 	}
 
-	dims := ui.List(gtx, &panel.list, len(panel.known), func(gtx Context, index int) Dimensions {
+	keys := make([]string, len(panel.known))
+
+	for index, known := range panel.known {
+		keys[index] = known.Host
+	}
+
+	dims := ui.RowList(gtx, &panel.list, &panel.moving, keys, func(gtx Context, index int) Dimensions {
 		kh := panel.known[index]
 		row := panel.rows[kh.Host]
 

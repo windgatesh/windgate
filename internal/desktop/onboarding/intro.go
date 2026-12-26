@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"gioui.org/font"
@@ -14,13 +15,12 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/fonts"
-	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/common/kit"
-	"github.com/windgatesh/windgate/internal/common/mark"
 	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/sshconfig"
@@ -35,7 +35,7 @@ type (
 )
 
 const (
-	stepWelcome = iota
+	stepHome = iota
 	stepLook
 	stepTerminal
 	stepSecurity
@@ -45,45 +45,46 @@ const (
 )
 
 const (
-	minPassword  = vault.MinPassword
-	columnWidth  = 560
-	topMargin    = 48
-	bottomMargin = 16
-	bodyGutter   = 12
+	minPassword = vault.MinPassword
+	bodyGutter  = 12
+	noStep      = -1
+	firstRow    = 2
 )
 
 var cursorStyles = []string{config.CursorBlock, config.CursorBar, config.CursorUnderline}
 
-var says = [steps]string{
-	stepWelcome:  "Let's get Windgate ready. It only takes a minute.",
-	stepLook:     "Pick a theme. The whole app changes right away, and you can switch later in Settings.",
-	stepTerminal: keys.Label("The shell that opens with Ctrl+Shift+T, and how it looks."),
-	stepSecurity: "Hosts and keys live in an encrypted vault. You can lock it with a password.",
-	stepHosts:    "Bring in your servers.",
-	stepDone:     "A few shortcuts worth knowing before you start.",
-}
-
 var titles = [steps]string{
-	stepWelcome:  "Welcome to Windgate",
 	stepLook:     "Pick your look",
 	stepTerminal: "Your terminal",
-	stepSecurity: "Lock your vault",
-	stepHosts:    "Your servers",
-	stepDone:     "You're all set",
+	stepSecurity: "Protect your vault",
+	stepHosts:    "Bring your servers",
+	stepDone:     "Three keys away",
 }
 
-var shortcuts = [][2]string{
-	{"Search hosts, snippets and actions", "Ctrl+Shift+P"},
-	{"New local terminal", "Ctrl+Shift+T"},
-	{"New host", "Ctrl+Shift+N"},
-	{"Split right / down", "Ctrl+Shift+D / E"},
-	{"Tool panels", "Alt+1 … Alt+6"},
-	{"Lock Windgate", "Ctrl+Shift+L"},
+var says = [steps]string{
+	stepLook:     "This is Windgate, in small. Try one.",
+	stepTerminal: "The shell that opens with every new tab, and how it looks.",
+	stepSecurity: "Your hosts and keys are encrypted. The lock closes when both passwords match.",
+	stepHosts:    "Import them, add one now, or do it later.",
+	stepDone:     "Hosts, commands and settings, from anywhere.",
 }
 
 type Intro struct {
 	app  base.Host
 	step int
+
+	openAt   time.Time
+	begin    widget.Clickable
+	blocks   [blockCount]block.Block
+	caret    block.Block
+	shackle  shackle
+	normal   *theme.Theme
+	found    []sshconfig.Entry
+	former   int
+	typedLen int
+	skipped  atomic.Bool
+
+	finishArrival func()
 
 	stepAt  time.Time
 	leaveAt time.Time
@@ -99,7 +100,7 @@ type Intro struct {
 
 	password, confirm widget.Editor
 	osUnlock          widget.Bool
-	passErr           string
+	passErr, lastErr  string
 
 	sshHosts   int
 	importSSH  widget.Clickable
@@ -112,7 +113,7 @@ type Intro struct {
 
 func New(app base.Host) *Intro {
 	settings := app.Settings()
-	intro := &Intro{app: app, themes: make([]widget.Clickable, len(theme.Names))}
+	intro := &Intro{app: app, former: noStep, themes: make([]widget.Clickable, len(theme.Names))}
 	intro.osUnlock.Value = true
 
 	for _, editor := range []*widget.Editor{&intro.password, &intro.confirm} {
@@ -140,6 +141,7 @@ func New(app base.Host) *Intro {
 	if home, err := os.UserHomeDir(); err == nil {
 		res, _ := sshconfig.Parse(filepath.Join(home, ".ssh", "config"))
 		intro.sshHosts = len(res.Entries)
+		intro.found = res.Entries[:min(len(res.Entries), blockCount)]
 	}
 
 	return intro
@@ -157,10 +159,11 @@ func (intro *Intro) leave(now time.Time) {
 	}
 
 	intro.leaveAt = now
-	intro.apply(func(settings *config.Settings) { settings.Onboarded = true })
 }
 
 func (intro *Intro) finish() bool {
+	intro.apply(func(settings *config.Settings) { settings.Onboarded = true })
+
 	if intro.openEditor {
 		intro.app.OpenDocked(base.Right, hosts.NewEditor(intro.app, hosts.Defaults()))
 	}
@@ -204,15 +207,6 @@ func (intro *Intro) savePassword() bool {
 	return true
 }
 
-func (intro *Intro) goTo(step int, now time.Time) {
-	if step == intro.step {
-		return
-	}
-
-	intro.step, intro.stepAt, intro.passErr = step, now, ""
-	intro.body.Position = layout.Position{}
-}
-
 func (intro *Intro) update(gtx Context) bool {
 	now := gtx.Now
 	settings := intro.app.Settings()
@@ -243,6 +237,10 @@ func (intro *Intro) update(gtx Context) bool {
 
 	if command := cursorStyles[intro.cursor.Value]; command != settings.CursorStyle {
 		intro.apply(func(settings *config.Settings) { settings.CursorStyle = command })
+	}
+
+	if typedLen := intro.password.Len() + intro.confirm.Len(); typedLen != intro.typedLen {
+		intro.typedLen, intro.passErr = typedLen, ""
 	}
 
 	if intro.importSSH.Clicked(gtx) && !intro.imported {
@@ -291,82 +289,97 @@ func (intro *Intro) update(gtx Context) bool {
 }
 
 func (intro *Intro) Layout(gtx Context) bool {
-	th := intro.app.Kit().Th
 	size := gtx.Constraints.Max
-
-	if intro.stepAt.IsZero() {
-		intro.stepAt = gtx.Now
-	}
+	intro.normal = intro.app.Kit().Th
+	base := intro.normal.Window
+	base.A = 0xff
+	kit.Rect(gtx, image.Rectangle{Max: size}, base)
 
 	if !intro.leaveAt.IsZero() {
 		return intro.farewell(gtx)
+	}
+
+	if intro.opening(gtx) {
+		return false
+	}
+
+	intro.shutInput(gtx)
+
+	if intro.step == stepHome {
+		intro.homeInput(gtx)
 	}
 
 	if intro.update(gtx) {
 		return true
 	}
 
-	kit.Rect(gtx, image.Rectangle{Max: size}, th.Window)
-	block := clip.Rect{Max: size}.Push(gtx.Ops)
-	event.Op(gtx.Ops, &intro.blocker)
-	block.Pop()
+	intro.scene(gtx)
 
-	for {
-		if _, ok := gtx.Event(pointer.Filter{Target: &intro.blocker, Kinds: pointer.Press | pointer.Release | pointer.Scroll}); !ok {
-			break
-		}
+	if step, _ := intro.shownStep(gtx.Now); step != stepHome {
+		intro.content(gtx, step)
 	}
 
-	intro.content(gtx)
-	intro.app.TitleBar(gtx)
+	intro.titleBar(gtx)
 	return false
 }
 
-func (intro *Intro) content(gtx Context) {
-	ui := intro.app.Kit()
-	th := ui.Th
-	size := gtx.Constraints.Max
-	width := min(gtx.Dp(columnWidth), size.X-gtx.Dp(48))
-
-	rec := op.Record(gtx.Ops)
-	nested := gtx
-	nested.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, max(size.Y-gtx.Dp(topMargin+bottomMargin), 0))}
-	dims := layout.Flex{Axis: layout.Vertical}.Layout(nested,
-		layout.Rigid(func(gtx Context) Dimensions { return mark.Layout(gtx, th.Name, 28) }),
-		layout.Rigid(kit.Gap(28)),
-		layout.Rigid(func(gtx Context) Dimensions {
-			return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextFaint, Weight: font.Medium}, fmt.Sprintf("Step %d of %d", intro.step+1, steps))
-		}),
-		layout.Rigid(kit.Gap(6)),
-		layout.Rigid(func(gtx Context) Dimensions {
-			return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeTitle, Weight: font.SemiBold}, titles[intro.step])
-		}),
-		layout.Rigid(kit.Gap(6)),
-		layout.Rigid(func(gtx Context) Dimensions {
-			return ui.Label(gtx, kit.TextStyle{Color: th.TextMuted, MaxLines: 3}, says[intro.step])
-		}),
-		layout.Rigid(kit.Gap(24)),
-		layout.Flexed(1, intro.scrollBody),
-		layout.Rigid(kit.Gap(28)),
-		layout.Rigid(intro.footer),
-	)
-	call := rec.Stop()
-
-	x := (size.X - width) / 2
-	y := max((size.Y-dims.Size.Y)/2, gtx.Dp(topMargin))
-
-	eased := float32(ease(clamp01(gtx.Now.Sub(intro.stepAt).Seconds() / contentFade.Seconds())))
-	y += int((1 - eased) * float32(gtx.Dp(12)))
-
-	if eased < 1 {
-		gtx.Execute(op.InvalidateCmd{})
-		defer paint.PushOpacity(gtx.Ops, max(eased, 0.01)).Pop()
+func (intro *Intro) titleBar(gtx Context) {
+	if intro.blocks[0].Shape().Area().Max.X < gtx.Constraints.Max.X-gtx.Dp(controlsWidth) {
+		intro.app.TitleBar(gtx)
+		return
 	}
-	defer op.Offset(image.Pt(x, y)).Push(gtx.Ops).Pop()
-	call.Add(gtx.Ops)
+
+	intro.app.Kit().Inverted(func() { intro.app.TitleBar(gtx) })
 }
 
-func (intro *Intro) scrollBody(gtx Context) Dimensions {
+func (intro *Intro) shutInput(gtx Context) {
+	area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
+	event.Op(gtx.Ops, &intro.blocker)
+	area.Pop()
+
+	for {
+		if _, ok := gtx.Event(pointer.Filter{Target: &intro.blocker, Kinds: pointer.Press | pointer.Release | pointer.Scroll}); !ok {
+			return
+		}
+	}
+}
+
+const controlsWidth = unit.Dp(130)
+
+func (intro *Intro) content(gtx Context, step int) {
+	ui := intro.app.Kit()
+	th := ui.Th
+	_, column := intro.places(gtx, gtx.Constraints.Max)
+	_, leaving := intro.shownStep(gtx.Now)
+
+	if leaving {
+		gtx = gtx.Disabled()
+	}
+
+	defer op.Offset(column.Min).Push(gtx.Ops).Pop()
+	gtx.Constraints = layout.Constraints{Min: image.Pt(column.Dx(), 0), Max: column.Size()}
+	macro := op.Record(gtx.Ops)
+	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(intro.rise(0, func(gtx Context) Dimensions {
+			return ui.Label(gtx, kit.TextStyle{Size: titleSize, Weight: font.SemiBold}, titles[step])
+		})),
+		layout.Rigid(kit.Gap(8)),
+		layout.Rigid(intro.rise(1, func(gtx Context) Dimensions {
+			return ui.Label(gtx, kit.TextStyle{Color: th.TextMuted, MaxLines: 3}, says[step])
+		})),
+		layout.Rigid(kit.Gap(26)),
+		layout.Flexed(1, func(gtx Context) Dimensions { return intro.scrollBody(gtx, step) }),
+		layout.Rigid(kit.Gap(30)),
+		layout.Rigid(intro.rise(firstRow+3, func(gtx Context) Dimensions { return intro.footer(gtx, step) })),
+	)
+	content := macro.Stop()
+	defer op.Offset(image.Pt(0, max((column.Dy()-dims.Size.Y)/2, 0))).Push(gtx.Ops).Pop()
+	content.Add(gtx.Ops)
+}
+
+const titleSize = unit.Sp(34)
+
+func (intro *Intro) scrollBody(gtx Context, step int) Dimensions {
 	gutter := gtx.Dp(bodyGutter)
 	width := gtx.Constraints.Max.X
 	gtx.Constraints.Min = image.Point{}
@@ -374,14 +387,14 @@ func (intro *Intro) scrollBody(gtx Context) Dimensions {
 
 	defer op.Offset(image.Pt(-gutter, 0)).Push(gtx.Ops).Pop()
 	dims := intro.app.Kit().List(gtx, &intro.body, 1, func(gtx Context, _ int) Dimensions {
-		return layout.Inset{Left: bodyGutter, Right: bodyGutter}.Layout(gtx, intro.stepBody)
+		return layout.Inset{Left: bodyGutter, Right: bodyGutter}.Layout(gtx, func(gtx Context) Dimensions { return intro.stepBody(gtx, step) })
 	})
 
 	return Dimensions{Size: image.Pt(width, dims.Size.Y)}
 }
 
-func (intro *Intro) stepBody(gtx Context) Dimensions {
-	switch intro.step {
+func (intro *Intro) stepBody(gtx Context, step int) Dimensions {
+	switch step {
 	case stepLook:
 		return intro.look(gtx)
 	case stepTerminal:
@@ -390,35 +403,29 @@ func (intro *Intro) stepBody(gtx Context) Dimensions {
 		return intro.security(gtx)
 	case stepHosts:
 		return intro.servers(gtx)
-	case stepDone:
-		return intro.done(gtx)
 	}
 
-	return intro.welcome(gtx)
+	return Dimensions{}
 }
 
-func (intro *Intro) footer(gtx Context) Dimensions {
+func (intro *Intro) footer(gtx Context, step int) Dimensions {
 	ui := intro.app.Kit()
-	next := "Next"
+	next := "Continue"
 
-	switch intro.step {
-	case stepWelcome:
-		next = "Let's go"
-	case stepDone:
-		next = "Start using Windgate"
+	if step == stepDone {
+		next = "Open Windgate"
 	}
 
 	children := []layout.FlexChild{
-		layout.Rigid(intro.dots),
+		layout.Rigid(func(gtx Context) Dimensions {
+			defer op.Offset(image.Pt(-gtx.Dp(ghostInset), 0)).Push(gtx.Ops).Pop()
+			return ui.Button(gtx, &intro.back, kit.Ghost, nil, "Back")
+		}),
 		layout.Flexed(1, func(gtx Context) Dimensions { return Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)} }),
 	}
 
-	if intro.step < stepDone {
-		children = append(children, layout.Rigid(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.skip, kit.Ghost, nil, "Skip intro") }), layout.Rigid(kit.Gap(8)))
-	}
-
-	if intro.step > stepWelcome {
-		children = append(children, layout.Rigid(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.back, kit.Secondary, nil, "Back") }), layout.Rigid(kit.Gap(8)))
+	if step < stepDone {
+		children = append(children, layout.Rigid(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.skip, kit.Ghost, nil, "Skip") }), layout.Rigid(kit.Gap(8)))
 	}
 
 	children = append(children, layout.Rigid(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.next, kit.Primary, nil, next) }))
@@ -426,26 +433,4 @@ func (intro *Intro) footer(gtx Context) Dimensions {
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 }
 
-func (intro *Intro) dots(gtx Context) Dimensions {
-	th := intro.app.Kit().Th
-	children := make([]layout.FlexChild, 0, steps)
-
-	for index := range steps {
-		children = append(children, layout.Rigid(func(gtx Context) Dimensions {
-			tint, width := kit.Fade(th.TextFaint, 0.5), gtx.Dp(6)
-
-			switch {
-			case index == intro.step:
-				tint, width = th.Accent, gtx.Dp(18)
-			case index < intro.step:
-				tint = th.TextMuted
-			}
-
-			area := image.Rect(0, 0, width, gtx.Dp(6))
-			kit.RRect(gtx, area, gtx.Dp(3), tint)
-			return layout.Inset{Right: 6}.Layout(gtx, func(gtx Context) Dimensions { return Dimensions{Size: area.Max} })
-		}))
-	}
-
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
-}
+const ghostInset = 14

@@ -3,13 +3,10 @@ package onboarding
 import (
 	"fmt"
 	"image"
-	"image/color"
 
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -23,81 +20,65 @@ import (
 	"github.com/windgatesh/windgate/internal/core/vault"
 )
 
-func (intro *Intro) welcome(gtx Context) Dimensions {
-	ui := intro.app.Kit()
-	th := ui.Th
-
-	point := func(ic *icons.Icon, title, text string) layout.Widget {
-		return func(gtx Context) Dimensions {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions { return ic.Layout(gtx, 18, th.TextMuted) }),
-				layout.Rigid(kit.Gap(14)),
-				layout.Flexed(1, func(gtx Context) Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{Weight: font.Medium}, title) }),
-						layout.Rigid(kit.Gap(2)),
-						layout.Rigid(func(gtx Context) Dimensions {
-							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, text)
-						}),
-					)
-				}),
-			)
-		}
-	}
-
-	return intro.card(gtx,
-		point(icons.Server, "Hosts", "Keep your servers in folders and connect with a double click."),
-		point(icons.Terminal, "Terminal", "A fast terminal of its own, with tabs and split panes."),
-		point(icons.Key, "Tools", "Keys, port forwarding, SFTP and snippets in one window."),
-		point(icons.Lock, "Private", "Everything stays encrypted on this "+vault.Device+"."),
-	)
-}
-
 func (intro *Intro) look(gtx Context) Dimensions {
 	current := intro.app.Settings().Theme
-	const perRow = 5
-	var rows []layout.FlexChild
+	rows := make([]layout.FlexChild, 0, len(theme.Names)/2+2)
 
-	for start := 0; start < len(theme.Names); start += perRow {
-		cards := make([]layout.FlexChild, 0, 2*perRow)
+	for start := 0; start < len(theme.Names); start += 2 {
+		choice := func(index int) layout.FlexChild {
+			return layout.Flexed(1, func(gtx Context) Dimensions {
+				if index >= len(theme.Names) {
+					return Dimensions{}
+				}
 
-		for index := start; index < start+perRow; index++ {
-			if index > start {
-				cards = append(cards, layout.Rigid(kit.Gap(12)))
-			}
-
-			if index >= len(theme.Names) {
-				cards = append(cards, layout.Flexed(1, func(gtx Context) Dimensions { return Dimensions{} }))
-				continue
-			}
-
-			name := theme.Names[index]
-			cards = append(cards, layout.Flexed(1, func(gtx Context) Dimensions {
-				return intro.themeCard(gtx, &intro.themes[index], name, theme.Labels[index], name == current)
-			}))
+				return intro.themeChoice(gtx, &intro.themes[index], theme.Names[index], theme.Labels[index], theme.Names[index] == current)
+			})
 		}
 
-		if start > 0 {
-			rows = append(rows, layout.Rigid(kit.Gap(14)))
-		}
-
-		rows = append(rows, layout.Rigid(func(gtx Context) Dimensions { return layout.Flex{}.Layout(gtx, cards...) }))
+		rows = append(rows, layout.Rigid(intro.rise(firstRow+start/4, func(gtx Context) Dimensions {
+			return layout.Flex{}.Layout(gtx, choice(start), layout.Rigid(kit.Gap(6)), choice(start+1))
+		})))
 	}
 
-	rows = append(rows,
-		layout.Rigid(kit.Gap(22)),
-		layout.Rigid(func(gtx Context) Dimensions {
-			return intro.card(gtx, intro.row("App icon", "How Windgate looks in the taskbar and Alt+Tab.", func(gtx Context) Dimensions {
-				return layout.Flex{}.Layout(gtx,
-					layout.Rigid(func(gtx Context) Dimensions { return intro.iconChoice(gtx, &intro.iconDark, false) }),
-					layout.Rigid(kit.Gap(10)),
-					layout.Rigid(func(gtx Context) Dimensions { return intro.iconChoice(gtx, &intro.iconLight, true) }),
-				)
-			}))
-		}),
-	)
+	rows = append(rows, layout.Rigid(kit.Gap(20)), layout.Rigid(intro.rise(firstRow+3, intro.row("App icon", "", func(gtx Context) Dimensions {
+		return layout.Flex{}.Layout(gtx,
+			layout.Rigid(func(gtx Context) Dimensions { return intro.iconChoice(gtx, &intro.iconDark, false) }),
+			layout.Rigid(kit.Gap(10)),
+			layout.Rigid(func(gtx Context) Dimensions { return intro.iconChoice(gtx, &intro.iconLight, true) }),
+		)
+	}))))
 
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+}
+
+func (intro *Intro) themeChoice(gtx Context, clk *widget.Clickable, name, label string, selected bool) Dimensions {
+	ui := intro.app.Kit()
+	th := ui.Th
+	colors := theme.New(name)
+	on := ui.Animated(gtx, kit.Key(clk, chosenKey), kit.B2F(selected), kit.Normal)
+	hover := ui.Hover(gtx, kit.Key(clk, chosenKey+1), clk.Hovered())
+
+	return clk.Layout(gtx, func(gtx Context) Dimensions {
+		size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(choiceHeight))
+		kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(choiceRadius), kit.Fade(th.Text, 0.09*on+0.04*hover*(1-on)))
+		gtx.Constraints = layout.Exact(size)
+		return layout.Inset{Left: 12, Right: 12}.Layout(gtx, func(gtx Context) Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx Context) Dimensions {
+					return ui.Label(gtx, kit.TextStyle{Color: kit.Lerp(th.TextMuted, th.Text, max(on, hover)), MaxLines: 1}, label)
+				}),
+				layout.Rigid(func(gtx Context) Dimensions {
+					swatch := image.Rect(0, 0, gtx.Dp(26), gtx.Dp(16))
+					kit.RRect(gtx, swatch, gtx.Dp(5), colors.Editor)
+					dot := gtx.Dp(6)
+					at := image.Pt((swatch.Max.X-dot)/2, (swatch.Max.Y-dot)/2)
+					kit.RRect(gtx, image.Rectangle{Min: at, Max: at.Add(image.Pt(dot, dot))}, gtx.Dp(2), colors.Accent)
+					kit.Border(gtx, swatch, gtx.Dp(5), 1, kit.Fade(th.Text, 0.22))
+					return Dimensions{Size: swatch.Max}
+				}),
+			)
+		})
+	})
 }
 
 func (intro *Intro) iconChoice(gtx Context, clk *widget.Clickable, light bool) Dimensions {
@@ -129,65 +110,6 @@ func (intro *Intro) iconChoice(gtx Context, clk *widget.Clickable, light bool) D
 		offset.Pop()
 		tile.Pop()
 		return Dimensions{Size: outer.Max}
-	})
-}
-
-func (intro *Intro) themeCard(gtx Context, clk *widget.Clickable, name, label string, selected bool) Dimensions {
-	ui := intro.app.Kit()
-	th := ui.Th
-	colors := theme.New(name)
-
-	return clk.Layout(gtx, func(gtx Context) Dimensions {
-		span := gtx.Constraints.Max.X
-		height := gtx.Dp(thumbHeight)
-		area := image.Rect(0, 0, span, height)
-		radius := gtx.Dp(th.Radius)
-		thumb := clip.UniformRRect(area, radius).Push(gtx.Ops)
-		paint.Fill(gtx.Ops, colors.Frame)
-
-		rail := gtx.Dp(14)
-		sheet := image.Rect(rail, gtx.Dp(10), span, height)
-		inner := gtx.Dp(th.RadiusSmall)
-		paint.FillShape(gtx.Ops, colors.Editor, clip.RRect{Rect: sheet, NW: inner}.Op(gtx.Ops))
-
-		for index := range 3 {
-			y := gtx.Dp(14) + index*gtx.Dp(9)
-			kit.RRect(gtx, image.Rect(gtx.Dp(5), y, gtx.Dp(10), y+gtx.Dp(3)), gtx.Dp(1), kit.Fade(colors.TextMuted, 0.7))
-		}
-
-		for index, frac := range []float32{0.7, 0.45, 0.55} {
-			y := sheet.Min.Y + gtx.Dp(9) + index*gtx.Dp(9)
-			x0 := sheet.Min.X + gtx.Dp(8)
-			x1 := x0 + int(float32(sheet.Dx()-gtx.Dp(16))*frac)
-			kit.RRect(gtx, image.Rect(x0, y, x1, y+gtx.Dp(3)), gtx.Dp(1), kit.Fade(previewLine(colors, index), 0.75))
-		}
-
-		dot := gtx.Dp(8)
-		kit.RRect(gtx, image.Rect(span-dot-gtx.Dp(8), height-dot-gtx.Dp(8), span-gtx.Dp(8), height-gtx.Dp(8)), dot/2, colors.Accent)
-		thumb.Pop()
-
-		line, width := colors.Border, float32(1)
-
-		switch {
-		case selected:
-			line, width = th.Accent, 2
-		case clk.Hovered():
-			line = th.TextMuted
-		}
-
-		kit.Border(gtx, area, radius, width, line)
-
-		labelDims := layout.Inset{Top: unit.Dp(float32(height)/gtx.Metric.PxPerDp + 8)}.Layout(gtx, func(gtx Context) Dimensions {
-			style := kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted}
-
-			if selected {
-				style.Color, style.Weight = th.Text, font.Medium
-			}
-
-			return ui.Label(gtx, style, label)
-		})
-
-		return Dimensions{Size: image.Pt(span, labelDims.Size.Y)}
 	})
 }
 
@@ -229,7 +151,7 @@ func (intro *Intro) security(gtx Context) Dimensions {
 	}
 
 	keyless := !intro.app.Vault().OSUnlock()
-	title, hint := "Master password", fmt.Sprintf("At least %d characters, or leave empty", minPassword)
+	hint := fmt.Sprintf("At least %d characters, or leave empty", minPassword)
 	text := "Optional. Asked when Windgate opens or locks."
 
 	if keyless {
@@ -246,21 +168,22 @@ func (intro *Intro) security(gtx Context) Dimensions {
 
 	password := func(gtx Context) Dimensions {
 		children := []layout.FlexChild{
-			layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{Weight: font.Medium}, title) }),
-			layout.Rigid(func(gtx Context) Dimensions {
-				return layout.Inset{Top: 2, Bottom: 4}.Layout(gtx, note(text))
-			}),
+			layout.Rigid(note(text)),
 			field(&intro.password, hint),
 			field(&intro.confirm, "Repeat it"),
 		}
 
 		if intro.passErr != "" {
-			children = append(children, layout.Rigid(func(gtx Context) Dimensions {
-				return layout.Inset{Top: 8}.Layout(gtx, func(gtx Context) Dimensions {
-					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.Danger, MaxLines: 3}, intro.passErr)
-				})
-			}))
+			intro.lastErr = intro.passErr
 		}
+
+		children = append(children, layout.Rigid(func(gtx Context) Dimensions {
+			return ui.Reveal(gtx, &intro.passErr, intro.passErr != "", func(gtx Context) Dimensions {
+				return layout.Inset{Top: 8}.Layout(gtx, func(gtx Context) Dimensions {
+					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.Danger, MaxLines: 3}, intro.lastErr)
+				})
+			})
+		}))
 
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	}
@@ -287,11 +210,13 @@ func (intro *Intro) servers(gtx Context) Dimensions {
 	ui := intro.app.Kit()
 	th := ui.Th
 
+	order := firstRow
 	option := func(clk *widget.Clickable, ic *icons.Icon, title, text, button string, done bool) layout.FlexChild {
-		return layout.Rigid(func(gtx Context) Dimensions {
+		order++
+		return layout.Rigid(intro.rise(order, func(gtx Context) Dimensions {
 			return layout.Inset{Bottom: 12}.Layout(gtx, func(gtx Context) Dimensions {
 				macro := op.Record(gtx.Ops)
-				dims := layout.UniformInset(14).Layout(gtx, func(gtx Context) Dimensions {
+				dims := layout.Inset{Top: 4, Bottom: 4}.Layout(gtx, func(gtx Context) Dimensions {
 					gtx.Constraints.Min.X = gtx.Constraints.Max.X
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx Context) Dimensions { return ic.Layout(gtx, 20, th.TextMuted) }),
@@ -316,13 +241,10 @@ func (intro *Intro) servers(gtx Context) Dimensions {
 					)
 				})
 				call := macro.Stop()
-				area := image.Rectangle{Max: dims.Size}
-				kit.RRect(gtx, area, gtx.Dp(th.Radius), kit.Lerp(th.Editor, th.Text, cardLift))
-				kit.Border(gtx, area, gtx.Dp(th.Radius), 1, th.Border)
 				call.Add(gtx.Ops)
 				return dims
 			})
-		})
+		}))
 	}
 
 	var children []layout.FlexChild
@@ -334,61 +256,27 @@ func (intro *Intro) servers(gtx Context) Dimensions {
 
 	children = append(children,
 		option(&intro.addHost, icons.PlusOutline, "Add a host", "Type the address, user and how to log in.", "Add", intro.openEditor),
-		layout.Rigid(func(gtx Context) Dimensions {
+		layout.Rigid(intro.rise(firstRow+3, func(gtx Context) Dimensions {
 			return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, keys.Label("You can also skip this: local terminals work right away, and Ctrl+Shift+P connects to any user@host."))
-		}),
+		})),
 	)
 
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-func (intro *Intro) done(gtx Context) Dimensions {
-	ui := intro.app.Kit()
-	th := ui.Th
-	rows := make([]layout.Widget, 0, len(shortcuts))
-
-	for _, sc := range shortcuts {
-		rows = append(rows, func(gtx Context) Dimensions {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{}, sc[0]) }),
-				layout.Rigid(func(gtx Context) Dimensions { return ui.Badge(gtx, keys.Label(sc[1]), th.TextMuted) }),
-			)
-		})
-	}
-
-	return intro.card(gtx, rows...)
-}
-
 func (intro *Intro) card(gtx Context, rows ...layout.Widget) Dimensions {
-	th := intro.app.Kit().Th
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	macro := op.Record(gtx.Ops)
 	items := make([]layout.FlexChild, 0, 2*len(rows))
 
 	for index, row := range rows {
 		if index > 0 {
-			items = append(items, layout.Rigid(func(gtx Context) Dimensions {
-				kit.Rect(gtx, image.Rect(0, 0, gtx.Constraints.Max.X, gtx.Dp(1)), th.Divider)
-				return Dimensions{Size: image.Pt(gtx.Constraints.Max.X, gtx.Dp(1))}
-			}))
+			items = append(items, layout.Rigid(kit.Gap(rowGap)))
 		}
 
-		items = append(items, layout.Rigid(func(gtx Context) Dimensions {
-			return layout.Inset{Left: cardPadX, Right: cardPadX, Top: cardPadY, Bottom: cardPadY}.Layout(gtx, func(gtx Context) Dimensions {
-				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				return row(gtx)
-			})
-		}))
+		items = append(items, layout.Rigid(intro.rise(firstRow+index, row)))
 	}
 
-	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx, items...)
-	call := macro.Stop()
-	box := image.Rectangle{Max: dims.Size}
-	radius := gtx.Dp(th.Radius)
-	kit.RRect(gtx, box, radius, kit.Lerp(th.Editor, th.Text, cardLift))
-	kit.Border(gtx, box, radius, 1, th.Border)
-	call.Add(gtx.Ops)
-	return dims
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, items...)
 }
 
 func (intro *Intro) row(title, text string, control layout.Widget) layout.Widget {
@@ -418,26 +306,14 @@ func (intro *Intro) row(title, text string, control layout.Widget) layout.Widget
 }
 
 const (
-	thumbHeight    = 64
-	iconTile       = 44
+	choiceHeight   = 38
+	choiceRadius   = 10
+	iconTile       = 40
 	iconTileCorner = 0.22
 	iconTileMark   = 0.28
 	iconRing       = 4
 	controlWidth   = 220
-	cardPadX       = 16
-	cardPadY       = 14
-	cardLift       = 0.04
+	rowGap         = 22
+
+	chosenKey uint8 = 100
 )
-
-func previewLine(colors *theme.Theme, index int) color.NRGBA {
-	switch {
-	case !colors.Colorful():
-		return colors.Text
-	case index == 0:
-		return colors.Accent
-	case index == 2:
-		return colors.Success
-	}
-
-	return colors.Text
-}

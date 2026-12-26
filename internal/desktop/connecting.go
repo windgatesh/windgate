@@ -6,12 +6,15 @@ import (
 	"strconv"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
 
+	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/kit"
+	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/session"
 	"github.com/windgatesh/windgate/internal/core/sshx"
 )
@@ -22,12 +25,21 @@ type connecting struct {
 	orbit     float64
 	cancel    widget.Clickable
 	cancelled bool
+	figure    block.Shape
 }
 
 const (
 	solPlaySize  = 96
+	stageGone    = 0.35
+	pulseDepth   = 0.12
+	figureWidth  = 44
+	figureHeight = 56
+	figureRadius = 12
+	figureFlat   = 6
+	figureFall   = 420 * time.Millisecond
 	stageFadeIn  = 220 * time.Millisecond
-	stageFadeOut = 320 * time.Millisecond
+	stageFadeOut = 620 * time.Millisecond
+	cursorBeat   = 1.1
 )
 
 func easeOut(x float64) float32 {
@@ -78,14 +90,10 @@ func (app *App) paneOverlay(gtx Context, pane *Pane) {
 		failure.start = time.Time{}
 
 		if wait := now.Sub(cv.left); !cv.left.IsZero() && wait < stageFadeOut {
-			app.connectingView(gtx, pane, cv.orbit+wait.Seconds(), 1-easeOut(wait.Seconds()/stageFadeOut.Seconds()))
+			app.connected(gtx, pane, float32(wait.Seconds()/stageFadeOut.Seconds()))
 		}
 
-		if pane.lost() {
-			app.lostBanner(gtx, pane)
-		} else {
-			failure.shown = time.Time{}
-		}
+		app.lostBanner(gtx, pane)
 	}
 }
 
@@ -100,7 +108,15 @@ func (app *App) connectingView(gtx Context, pane *Pane, progress float64, opacit
 
 	who := sshx.User(pane.sess.Target().Host) + "@" + pane.sess.Target().Host.Address
 
-	app.brandStage(gtx, opacity, true, "Connecting to "+who, th.Text,
+	shape := pulsing(gtx, progress)
+	figureAt := app.brandStage(gtx, opacity, "Connecting to "+who, th.Text,
+		func(gtx Context) Dimensions {
+			if cv.left.IsZero() {
+				shape.Draw(gtx, theme.Solid(th.Text))
+			}
+
+			return Dimensions{Size: image.Pt(gtx.Dp(figureWidth), gtx.Dp(figureHeight))}
+		},
 		func(gtx Context) Dimensions { return app.stepList(gtx, pane, true) },
 		func(gtx Context) Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -111,7 +127,42 @@ func (app *App) connectingView(gtx Context, pane *Pane, progress float64, opacit
 				}),
 			)
 		})
+
+	if cv.left.IsZero() {
+		cv.figure = shape.Move(figureAt.Sub(image.Pt(gtx.Dp(figureWidth)/2, 0)))
+	}
+
 	gtx.Execute(op.InvalidateCmd{})
+}
+
+func (app *App) connected(gtx Context, pane *Pane, progress float32) {
+	connecting := &pane.connecting
+	seconds := connecting.orbit + gtx.Now.Sub(connecting.left).Seconds()
+
+	if faded := kit.EaseOut(portion(progress, 0, stageGone)); faded < 1 {
+		app.connectingView(gtx.Disabled(), pane, seconds, 1-faded)
+	}
+
+	target, ok := pane.cursor(gtx)
+
+	if !ok {
+		target = block.Around(connecting.figure.Center(), 0, 0, 0)
+	}
+
+	shape := connecting.figure.Toward(target, block.Glide(progress))
+	shape.Draw(gtx, kit.Fade(theme.Solid(app.th().Text), 1-portion(progress, fadeFrom, 1)))
+	gtx.Execute(op.InvalidateCmd{})
+}
+
+func pulsing(gtx Context, seconds float64) block.Shape {
+	width, height := float32(gtx.Dp(figureWidth)), float32(gtx.Dp(figureHeight))
+	scale := float32(1)
+
+	if !kit.Still() {
+		scale -= pulseDepth * float32(0.5-0.5*math.Cos(seconds*2*math.Pi/cursorBeat))
+	}
+
+	return block.Around(f32.Pt(width/2, height/2), width*scale, height*scale, float32(gtx.Dp(figureRadius))*scale)
 }
 
 func (pane *Pane) isConnecting() bool {

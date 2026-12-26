@@ -3,6 +3,7 @@ package desktop
 import (
 	"errors"
 	"image"
+	"image/color"
 	"time"
 
 	"gioui.org/font"
@@ -13,9 +14,10 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
-	"github.com/windgatesh/windgate/internal/common/mark"
+	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/desktop/base"
 	"github.com/windgatesh/windgate/internal/platform/hello"
@@ -23,7 +25,7 @@ import (
 
 const (
 	lockWidth     = 360
-	lockRise      = unit.Dp(14)
+	lockRadius    = unit.Dp(30)
 	idleLockGrace = time.Second
 )
 
@@ -36,6 +38,7 @@ type lockScreen struct {
 	viaHello bool
 	err      string
 	result   chan error
+	shownAt  time.Time
 }
 
 func (app *App) LockVault() {
@@ -176,19 +179,24 @@ func (app *App) lockLayout(gtx Context) {
 	opaque := th.Window
 	opaque.A = 0xff
 	kit.Rect(gtx, image.Rectangle{Max: size}, opaque)
+
 	app.TitleBar(gtx)
-
-	rise := int(float32(gtx.Dp(lockRise)) * (1 - app.dissolve.progress(gtx.Now)))
-	defer op.Offset(image.Pt(0, rise)).Push(gtx.Ops).Pop()
-
-	layout.Center.Layout(gtx, func(gtx Context) Dimensions {
-		gtx.Constraints.Min = image.Point{}
-		gtx.Constraints.Max.X = min(gtx.Constraints.Max.X-gtx.Dp(32), gtx.Dp(lockWidth))
-		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return layout.UniformInset(lockPadding).Layout(gtx, func(gtx Context) Dimensions {
+	width := min(size.X-gtx.Dp(32), gtx.Dp(lockWidth))
+	content := gtx
+	content.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, size.Y)}
+	macro := op.Record(gtx.Ops)
+	var dims Dimensions
+	ui.Inverted(func() {
+		dims = layout.UniformInset(lockPadding).Layout(content, func(gtx Context) Dimensions {
 			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx, lockContent(ui, lockScreen, hasPassword, canHello)...)
 		})
 	})
+	call := macro.Stop()
+	corner := size.Sub(dims.Size).Div(2)
+	app.lockCard = block.Of(image.Rectangle{Min: corner, Max: corner.Add(dims.Size)}, float32(gtx.Dp(lockRadius)))
+	app.lockCard.Draw(gtx, theme.Solid(th.Text))
+	defer op.Offset(corner).Push(gtx.Ops).Pop()
+	call.Add(gtx.Ops)
 }
 
 const lockPadding = unit.Dp(32)
@@ -209,7 +217,7 @@ func lockContent(ui *kit.Kit, lockScreen *lockScreen, hasPassword, canHello bool
 	}
 
 	children := []layout.FlexChild{
-		layout.Rigid(func(gtx Context) Dimensions { return mark.Layout(gtx, th.Name, 32) }),
+		layout.Rigid(func(gtx Context) Dimensions { return lockScreen.logo(gtx, th.Name, th.Text) }),
 		layout.Rigid(kit.Gap(20)),
 		layout.Rigid(func(gtx Context) Dimensions {
 			return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeLarge + 1, Weight: font.SemiBold, Align: text.Middle}, "Windgate is locked")
@@ -272,6 +280,14 @@ func lockContent(ui *kit.Kit, lockScreen *lockScreen, hasPassword, canHello bool
 			return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.Danger, Align: text.Middle, MaxLines: 2}, lockScreen.err)
 		})
 	}))
+}
+
+func (lockScreen *lockScreen) logo(gtx Context, themeName string, tint color.NRGBA) Dimensions {
+	if lockScreen.shownAt.IsZero() {
+		lockScreen.shownAt = gtx.Now
+	}
+
+	return assembledMark(gtx, themeName, 32, tint, gtx.Now.Sub(lockScreen.shownAt))
 }
 
 func lockDivider(gtx Context, ui *kit.Kit) Dimensions {

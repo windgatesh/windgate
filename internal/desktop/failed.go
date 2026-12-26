@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"image"
+	"image/color"
 	"time"
 
 	"gioui.org/layout"
@@ -10,6 +11,7 @@ import (
 	"gioui.org/text"
 	"gioui.org/widget"
 
+	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/core/rdpx"
@@ -22,7 +24,10 @@ import (
 type failure struct {
 	start  time.Time
 	orbit  float64
-	shown  time.Time
+	lift   kit.Anim
+	raised bool
+	height kit.Anim
+	fallen time.Time
 	retry  widget.Clickable
 	edit   widget.Clickable
 	banner widget.Clickable
@@ -86,7 +91,8 @@ func (app *App) failedView(gtx Context, pane *Pane) {
 		})
 	}
 
-	app.brandStage(gtx, 1, false, title, th.Danger,
+	app.brandStage(gtx, 1, title, th.Danger,
+		func(gtx Context) Dimensions { return failure.figure(gtx, th.TextMuted) },
 		func(gtx Context) Dimensions { return app.stepList(gtx, pane, false) },
 		func(gtx Context) Dimensions {
 			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
@@ -114,10 +120,37 @@ func (app *App) failedView(gtx Context, pane *Pane) {
 	gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(16 * time.Millisecond)})
 }
 
+func (failure *failure) figure(gtx Context, tint color.NRGBA) Dimensions {
+	if failure.fallen != failure.start {
+		failure.height.Set(float32(gtx.Dp(figureHeight)))
+		failure.fallen = failure.start
+	}
+
+	size := image.Pt(gtx.Dp(figureWidth), gtx.Dp(figureHeight))
+	height := failure.height.Animate(gtx, float32(gtx.Dp(figureFlat)), figureFall)
+	block.Shape{Y: float32(size.Y) - height, Width: float32(size.X), Height: height, Radius: float32(gtx.Dp(figureRadius))}.Draw(gtx, tint)
+	return Dimensions{Size: size}
+}
+
 func (app *App) lostBanner(gtx Context, pane *Pane) {
 	ui := app.kit
 	th := app.th()
 	failure := &pane.failure
+
+	if !failure.raised {
+		failure.lift.Set(0)
+		failure.raised = true
+	}
+
+	x := failure.lift.Animate(gtx, kit.B2F(pane.lost()), kit.Slow)
+
+	if x <= 0 {
+		return
+	}
+
+	if !pane.lost() {
+		gtx = gtx.Disabled()
+	}
 
 	if failure.banner.Clicked(gtx) {
 		pane.sess.Reconnect()
@@ -139,16 +172,6 @@ func (app *App) lostBanner(gtx Context, pane *Pane) {
 		)
 	})
 	body := rec.Stop()
-
-	if failure.shown.IsZero() {
-		failure.shown = gtx.Now
-	}
-
-	x := easeOut(gtx.Now.Sub(failure.shown).Seconds() / 0.35)
-
-	if x < 1 {
-		gtx.Execute(op.InvalidateCmd{})
-	}
 
 	app.bannerLift = max(app.bannerLift, int(float32(dims.Size.Y+gtx.Dp(16))*x))
 	at := image.Pt((size.X-dims.Size.X)/2, size.Y-dims.Size.Y-gtx.Dp(16)+int(float32(gtx.Dp(28))*(1-x)))

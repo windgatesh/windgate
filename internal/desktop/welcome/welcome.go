@@ -8,6 +8,7 @@ import (
 
 	"gioui.org/layout"
 
+	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/mark"
@@ -26,10 +27,22 @@ type Screen struct {
 	import_  kit.Row
 	commands kit.Row
 	recent   map[string]*kit.Row
+	logoAt   block.Shape
+	awaiting bool
+	landed   bool
 
 	hosts    []vault.Host
 	hostsRev uint64
 	hostsOK  bool
+}
+
+func (screen *Screen) LogoBlock() (shape block.Shape, ok bool) {
+	return screen.logoAt, screen.logoAt != block.Shape{}
+}
+
+func (screen *Screen) Await(awaiting bool) {
+	screen.landed = screen.landed || (screen.awaiting && !awaiting)
+	screen.awaiting = awaiting
 }
 
 func (screen *Screen) recentHosts(store *vault.Vault) []vault.Host {

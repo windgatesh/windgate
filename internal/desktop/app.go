@@ -21,6 +21,7 @@ import (
 	"gioui.org/x/explorer"
 	"github.com/windgatesh/glyphs"
 
+	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/fonts"
 	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/common/kit"
@@ -41,6 +42,7 @@ import (
 	"github.com/windgatesh/windgate/internal/desktop/snippets"
 	"github.com/windgatesh/windgate/internal/desktop/welcome"
 	"github.com/windgatesh/windgate/internal/platform/backdrop"
+	"github.com/windgatesh/windgate/internal/platform/motion"
 	"github.com/windgatesh/windgate/internal/platform/open"
 	"github.com/windgatesh/windgate/internal/platform/shell"
 )
@@ -79,6 +81,10 @@ type App struct {
 	tools      tools
 	chrome     chrome
 	welcome    *welcome.Screen
+	arriving   bool
+	entrance   entrance
+	flight     flight
+	lockCard   block.Shape
 	palette    *palette.Palette
 	toasts     toast.Stack
 	bannerLift int
@@ -146,6 +152,7 @@ func Run(args []string) error {
 		launches: make(chan launch.Request, 8),
 	}
 	app.syncLive()
+	kit.SetStill(motion.Reduced())
 	app.shaper, app.face = fonts.Load()
 	app.glyphs, _ = fonts.Glyphs(app.settings.TerminalFont)
 	settings.ReloadSchemes()
@@ -171,6 +178,7 @@ func Run(args []string) error {
 
 	if !app.settings.Onboarded {
 		app.Open(onboarding.New(app))
+		app.prepareArrival()
 	}
 
 	app.toasts.OnChange(app.Invalidate)
@@ -213,12 +221,25 @@ func (app *App) loop() error {
 			app.attachView(value)
 		case gioapp.FrameEvent:
 			gtx := gioapp.NewContext(app.dissolve.begin(), value)
-			scene := op.Record(gtx.Ops)
-			locked := app.frame(gtx)
-			app.dissolve.finish(gtx, scene.Stop(), locked)
+			app.compose(gtx)
 			value.Frame(gtx.Ops)
 		}
 	}
+}
+
+func (app *App) compose(gtx Context) {
+	macro := op.Record(gtx.Ops)
+	locked := app.frame(gtx)
+	scene := macro.Stop()
+	app.dissolve.window, app.dissolve.tint = theme.Solid(app.th().Window), theme.Solid(app.th().Text)
+	app.dissolve.card = app.lockCard
+
+	if !locked {
+		app.dissolve.spot = app.landing(gtx)
+	}
+
+	app.dissolve.finish(gtx, scene, locked)
+	app.enter(gtx)
 }
 
 func (app *App) confirmClose() bool {
@@ -326,9 +347,10 @@ func (app *App) frame(gtx Context) bool {
 	app.kit.Redact = app.redactor()
 	app.bannerLift = 0
 
-	if _, intro := app.modal.(*onboarding.Intro); !intro {
+	if intro, ok := app.modal.(*onboarding.Intro); !ok || intro.Leaving() {
 		app.chrome.shell(app, gtx)
 		app.dropOverlay(gtx)
+		app.layoutFlight(gtx)
 	}
 
 	app.toasts.Layout(gtx, app.kit, app.bannerLift)
@@ -397,7 +419,9 @@ func (app *App) layoutModal(gtx Context) {
 		return
 	}
 
-	app.leaving, app.leaveAt = modal, gtx.Now
+	if _, intro := modal.(*onboarding.Intro); !intro {
+		app.leaving, app.leaveAt = modal, gtx.Now
+	}
 
 	if app.modal == modal {
 		app.modal = nil
@@ -527,6 +551,10 @@ func (app *App) shortcut(keyEvent key.Event) {
 }
 
 func (app *App) SetTheme(name string) {
+	if name != app.th().Name {
+		app.dissolve.kick(app.kit.Pointer())
+	}
+
 	app.settings.Theme = name
 	app.kit.SetTheme(app.buildTheme())
 	app.ws.applyTheme(app)

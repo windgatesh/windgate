@@ -11,9 +11,11 @@ import (
 	"gioui.org/text"
 	"gioui.org/unit"
 
+	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/mark"
+	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/desktop/base"
 )
@@ -38,6 +40,7 @@ func (screen *Screen) launcher(app base.Host, gtx Context, recent []vault.Host) 
 		screen.shownAt = gtx.Now
 	}
 
+	size := gtx.Constraints.Max
 	return layout.Center.Layout(gtx, func(gtx Context) Dimensions {
 		width := min(gtx.Constraints.Max.X-gtx.Dp(48), gtx.Dp(launcherWidth))
 		gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, gtx.Constraints.Max.Y)}
@@ -50,7 +53,7 @@ func (screen *Screen) launcher(app base.Host, gtx Context, recent []vault.Host) 
 
 		children := []layout.FlexChild{
 			rise(func(gtx Context) Dimensions {
-				return layout.Center.Layout(gtx, func(gtx Context) Dimensions { return mark.Layout(gtx, th.Name, th.LogoSize) })
+				return layout.Center.Layout(gtx, func(gtx Context) Dimensions { return screen.logo(gtx, th.Name, th.LogoSize) })
 			}),
 			layout.Rigid(kit.Gap(20)),
 			rise(func(gtx Context) Dimensions {
@@ -99,8 +102,33 @@ func (screen *Screen) launcher(app base.Host, gtx Context, recent []vault.Host) 
 			)
 		}
 
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+		dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+		logo := mark.Size(gtx, th.Name, th.LogoSize)
+		area, radius := mark.Block(logo)
+		screen.logoAt = block.Of(area, radius).Move(image.Pt((size.X-logo.X)/2, (size.Y-dims.Size.Y)/2))
+		return dims
 	})
+}
+
+func (screen *Screen) logo(gtx Context, themeName string, size unit.Dp) Dimensions {
+	progress := float32(1)
+
+	if !screen.shownAt.IsZero() && !kit.Still() {
+		progress = min(float32(gtx.Now.Sub(screen.shownAt).Seconds()/logoTime.Seconds()), 1)
+	}
+
+	switch {
+	case screen.landed:
+		progress = 1
+	case screen.awaiting:
+		progress = min(progress, mark.Blockless)
+	}
+
+	if progress < 1 {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+
+	return mark.Assemble(gtx, themeName, size, theme.MarkColor(themeName), progress, 1)
 }
 
 func (screen *Screen) rise(widget layout.Widget, step int) layout.Widget {
@@ -125,6 +153,7 @@ func (screen *Screen) rise(widget layout.Widget, step int) layout.Widget {
 }
 
 const (
+	logoTime     = 900 * time.Millisecond
 	riseDuration = 420 * time.Millisecond
 	riseStagger  = 55 * time.Millisecond
 	riseDistance = unit.Dp(10)

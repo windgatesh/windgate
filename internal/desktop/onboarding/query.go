@@ -2,6 +2,8 @@ package onboarding
 
 func (intro *Intro) Step() int { return intro.step }
 
+func (intro *Intro) Leaving() bool { return !intro.leaveAt.IsZero() }
+
 func (intro *Intro) ClickTheme(index int) { intro.themes[index].Click() }
 
 func (intro *Intro) ClickNext() { intro.next.Click() }
