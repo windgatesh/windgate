@@ -23,8 +23,10 @@ Windgate opens Remote Desktop hosts next to your terminals, any pane can fill th
 - The welcome shows a small Windgate that follows what you choose. It previews a theme when you point at it, types with your shell, font and cursor, counts the characters of your master password, and ticks each server as it is imported. The last step answers to the keys you press, and Ctrl+Shift+P opens Search Everywhere.
 - Themes are picked from thumbnails, in the welcome and in Settings › Appearance.
 - Buttons, menus and checkboxes react when you point at them or press them.
-- The same block follows you in the app. It lands on the logo or the cursor when Windgate starts, waits in the middle while a host connects and then becomes the cursor, and holds the password when Windgate is locked.
-- The host form grows from the button that opens it and goes back to it.
+- The same block follows you in the app. It lands on the logo or the cursor when Windgate starts, waits in the middle while a host connects and then becomes the cursor.
+- Locking sends the app back and brings the password in, and unlocking does the opposite. A wrong password shakes the field and is selected, so you can type over it.
+- In Search Everywhere the highlight glides between results and the list resizes as you type. The markers in the side rail and in Settings glide too.
+- Settings shows keyboard shortcuts as separate keys.
 - A new theme spreads from the pointer.
 - Rows in Hosts, Keychain, Snippets, Port forwarding and Known hosts open and close when you add or remove them.
 - More options in the host form, the settings pages, folders in SFTP, empty panels and the reconnect notice come and go smoothly.
@@ -34,6 +36,7 @@ Windgate opens Remote Desktop hosts next to your terminals, any pane can fill th
 ### Fixes
 - Full screen covers the exact monitor when the window was maximized, survives minimizing, and adjusts when the resolution or the scaling changes.
 - The first window is never larger than the screen.
+- Connection errors are explained when Windows is not in English. They used to say only that the connection failed.
 - In small windows the host form no longer runs off the right edge.
 - Opening a panel in a small window no longer squeezes the terminal to one column and breaks its lines.
 
