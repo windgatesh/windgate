@@ -591,7 +591,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 				all := append([]layout.FlexChild{layout.Rigid(func(gtx Context) Dimensions {
 					return layout.Inset{Bottom: 18}.Layout(gtx, func(gtx Context) Dimensions {
 						if preview == "" {
-							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextFaint}, "Fill in the address and username to connect.")
+							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextFaint, Mono: true}, "user@host")
 						}
 
 						return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, Mono: true, MaxLines: 1}, preview)

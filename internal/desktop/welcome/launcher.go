@@ -26,7 +26,6 @@ const (
 	launcherPadding  = unit.Dp(6)
 	launcherRowInset = unit.Dp(12)
 	launcherTitle    = "Windgate"
-	launcherSubtitle = "Connect to a server or start a local terminal."
 	newHostShortcut  = "Ctrl+Shift+N"
 	newTermShortcut  = "Ctrl+Shift+T"
 	paletteShortcut  = "Ctrl+Shift+P"
@@ -58,10 +57,6 @@ func (screen *Screen) launcher(app base.Host, gtx Context, recent []vault.Host) 
 			layout.Rigid(kit.Gap(20)),
 			rise(func(gtx Context) Dimensions {
 				return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeTitle, Weight: font.SemiBold, Align: text.Middle}, launcherTitle)
-			}),
-			layout.Rigid(kit.Gap(6)),
-			rise(func(gtx Context) Dimensions {
-				return ui.Label(gtx, kit.TextStyle{Color: th.TextMuted, Align: text.Middle}, launcherSubtitle)
 			}),
 			layout.Rigid(kit.Gap(28)),
 			rise(func(gtx Context) Dimensions {

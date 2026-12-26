@@ -12,7 +12,6 @@ import (
 	"gioui.org/unit"
 
 	"github.com/windgatesh/windgate/internal/common/icons"
-	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/sshx"
@@ -179,9 +178,9 @@ func (dialog *Dialog) appearancePage(app base.Host, page page) []layout.FlexChil
 	glass := backdrop.Supported() && backdropKinds[dialog.backdrop.Value] != config.BackdropNone
 
 	window := []layout.Widget{
-		page.item("Density", "How much room rows and panels take.", page.segmented(&dialog.density, []string{"Compact", "Normal", "Comfortable"})),
+		page.item("Density", "", page.segmented(&dialog.density, []string{"Compact", "Normal", "Comfortable"})),
 		page.item("Corners", "", page.segmented(&dialog.corners, []string{"Sharp", "Normal", "Round"})),
-		page.item("App icon", "In the taskbar and Alt+Tab.", page.segmented(&dialog.appIcon, []string{"Dark", "Light"})),
+		page.item("App icon", "", page.segmented(&dialog.appIcon, []string{"Dark", "Light"})),
 	}
 
 	if backdrop.Supported() {
@@ -214,7 +213,7 @@ func (dialog *Dialog) appearancePage(app base.Host, page page) []layout.FlexChil
 	)
 
 	hosts := []layout.Widget{
-		page.item("Icons", "Show each host's operating system, or a terminal icon for all of them.", page.segmented(&dialog.hostIcon, []string{"Operating system", "Terminal"})),
+		page.item("Icons", "", page.segmented(&dialog.hostIcon, []string{"Operating system", "Terminal"})),
 	}
 
 	if hostIconModes[dialog.hostIcon.Value] == config.HostIconsOS {
@@ -232,13 +231,13 @@ func (dialog *Dialog) appearancePage(app base.Host, page page) []layout.FlexChil
 
 				return dialog.themes.Layout(gtx, page.ui, dialog.theme)
 			}),
-			page.item("Accent color", "Buttons, switches and the active item.", func(gtx Context) Dimensions { return dialog.swatches(app, gtx) }),
+			page.item("Accent color", "", func(gtx Context) Dimensions { return dialog.swatches(app, gtx) }),
 		),
 		page.group("Window", window...),
 		page.group("Terminal", terminal...),
 		page.group("Tabs",
 			page.item("Style", "", page.segmented(&dialog.tabStyle, []string{"Classic", "Pill", "Underline"})),
-			page.item("Icons", "Show the host or shell icon in each tab.", page.toggle(&dialog.tabIcons)),
+			page.item("Icons", "", page.toggle(&dialog.tabIcons)),
 			page.item("Activity", "Brighten a background tab when its terminal prints something new.", page.toggle(&dialog.tabActivity)),
 		),
 		page.group("Hosts", hosts...),
@@ -255,15 +254,15 @@ func (dialog *Dialog) terminalPage(app base.Host, page page) []layout.FlexChild 
 	return []layout.FlexChild{
 		page.header(settingsPages[pageTerminal].title),
 		page.group("Shell",
-			page.item("Default shell", keys.Label("Opens with Ctrl+Shift+T and the + button."), page.choose(&dialog.shell, names)),
-			page.item("Reopen tabs on start", "Bring back the tabs and panes from last time.", page.toggle(&dialog.restore)),
+			page.item("Default shell", "", page.choose(&dialog.shell, names)),
+			page.item("Reopen tabs on start", "", page.toggle(&dialog.restore)),
 		),
 		page.group("Output",
 			page.item("Highlight", "Color IPs, URLs, paths, dates and errors.", page.toggle(&dialog.hl)),
-			page.item("Scrollback", "Lines kept above the screen.", dialog.slider(page, &dialog.scrollback, scrollbackSlider)),
+			page.item("Scrollback", "", dialog.slider(page, &dialog.scrollback, scrollbackSlider)),
 		),
 		page.group("Clipboard",
-			page.item("Copy on select", "Copy text as soon as you select it.", page.toggle(&dialog.copySel)),
+			page.item("Copy on select", "", page.toggle(&dialog.copySel)),
 			page.item("Programs can copy", "When a program in the terminal asks to set the clipboard.", page.segmented(&dialog.clip, []string{"Ask", "Allow", "Block"})),
 		),
 		page.group("Broadcast",
@@ -298,7 +297,7 @@ func (dialog *Dialog) sshPage(page page, now time.Time) []layout.FlexChild {
 		),
 		page.group("Files",
 			page.item("Open SFTP on connect", "Show the server's files when you connect to a host. Each host can choose otherwise in its options.", page.toggle(&dialog.sftpOpen)),
-			page.item("Upload animation", "How a file looks in the list while it goes up.", page.choose(&dialog.uploadEffect, effectLabels())),
+			page.item("Upload animation", "", page.choose(&dialog.uploadEffect, effectLabels())),
 			page.block(func(gtx Context) Dimensions { return dialog.effectPreview(page.ui, gtx) }),
 		),
 		page.group("Known hosts",
