@@ -61,6 +61,7 @@ type Theme struct {
 	Panel            color.NRGBA
 	Editor           color.NRGBA
 	Popup            color.NRGBA
+	Sheet            color.NRGBA
 	Field            color.NRGBA
 	Border           color.NRGBA
 	Divider          color.NRGBA

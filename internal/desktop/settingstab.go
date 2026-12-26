@@ -58,7 +58,6 @@ func (app *App) revealSettings() {
 }
 
 func (app *App) settingsPage(gtx Context) Dimensions {
-	kit.Fill(gtx, app.th().Editor)
 	return app.paintSettings(gtx, app.settingsTab.appear.Animate(gtx, 1, kit.Slow))
 }
 

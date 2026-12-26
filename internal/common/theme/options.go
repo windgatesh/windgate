@@ -184,6 +184,7 @@ func Build(name string, options Options) *Theme {
 		break
 	}
 
+	colors.Sheet = colors.Editor
 	return colors
 }
 

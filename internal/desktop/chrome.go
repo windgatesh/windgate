@@ -488,7 +488,7 @@ func (chrome *chrome) formIsland(app *App, gtx Context, body layout.Widget) Dime
 	gap := gtx.Dp(formSheetGap)
 	radius := gtx.Dp(th.RadiusLarge)
 	sheet := clip.RRect{Rect: image.Rect(gap, 0, full.X+radius, full.Y+radius), NW: radius}
-	paint.FillShape(gtx.Ops, th.Editor, sheet.Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, th.Sheet, sheet.Op(gtx.Ops))
 	content := sheet.Push(gtx.Ops)
 	offset := op.Offset(image.Pt(gap, 0)).Push(gtx.Ops)
 	gtx.Constraints = layout.Exact(image.Pt(full.X-gap, full.Y))
@@ -547,7 +547,7 @@ func (chrome *chrome) card(app *App, gtx Context) Dimensions {
 		}
 
 		chrome.sheetSize = size
-		fill := th.Editor
+		fill := th.Sheet
 
 		if app.showingTerminal() {
 			fill = th.Background

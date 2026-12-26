@@ -138,6 +138,7 @@ const (
 	glassRaisedHoverShare = 0.20
 	glassTextLift         = 0.25
 	glassContentShare     = 0.07
+	glassSheetShare       = 0.4
 
 	glassLightLineShare    = 0.16
 	glassLightDividerShare = 0.10
@@ -232,6 +233,7 @@ func (colors *Theme) Translucent(frame, terminal float32) {
 	colors.TextFaint = tones.faint
 
 	colors.Editor = tones.content
+	colors.Sheet = scaleAlpha(tones.content, frame*glassSheetShare)
 
 	if themeTerminal {
 		colors.Background, colors.CursorText = colors.Editor, colors.Editor

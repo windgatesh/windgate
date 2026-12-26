@@ -518,7 +518,7 @@ func (chrome *chrome) activeTab(app *App, gtx Context, x, width, height int) {
 		if th.Chrome.Docked {
 			radius := gtx.Dp(th.Radius)
 			tab := clip.RRect{Rect: image.Rect(0, 0, width, height+gtx.Dp(dockLine)), NW: radius, NE: radius}
-			fill := th.Editor
+			fill := th.Sheet
 
 			if app.showingTerminal() {
 				fill = th.Background

@@ -460,7 +460,6 @@ func (workspace *workspace) content(app *App, gtx Context) Dimensions {
 	workspace.releaseHidden(tab)
 
 	if tab == nil {
-		kit.Fill(gtx, th.Editor)
 		return app.welcome.Layout(gtx)
 	}
 
