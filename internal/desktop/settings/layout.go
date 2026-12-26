@@ -105,6 +105,7 @@ func (page page) itemColor(title, desc string, descColor color.NRGBA, control la
 	th := ui.Th
 
 	text := func(gtx Context) Dimensions {
+		gtx.Constraints.Min.Y = 0
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{MaxLines: 2}, title) }),
 			layout.Rigid(func(gtx Context) Dimensions {

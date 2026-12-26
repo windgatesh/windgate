@@ -2,11 +2,13 @@ package settings
 
 import (
 	"image"
+	"strings"
 	"time"
 
 	"gioui.org/font"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 
 	"github.com/windgatesh/windgate/internal/common/icons"
@@ -29,6 +31,11 @@ const (
 	pageMCP
 	pageData
 	pageAbout
+)
+
+const (
+	navChosen uint8 = iota + 100
+	navHover
 )
 
 const (
@@ -68,67 +75,69 @@ func (dialog *Dialog) sidebar(app base.Host, gtx Context) Dimensions {
 	gtx.Constraints.Min.X, gtx.Constraints.Max.X = width, width
 
 	var children []layout.FlexChild
+	top, chosen := 0, 0
 
 	for gi, settingsGroup := range settingsGroups {
 		children = append(children, layout.Rigid(func(gtx Context) Dimensions {
-			top := unit.Dp(18)
+			above := unit.Dp(18)
 
 			if gi == 0 {
-				top = 0
+				above = 0
 			}
 
-			return layout.Inset{Top: top, Left: 10, Bottom: 6}.Layout(gtx, func(gtx Context) Dimensions {
+			dims := layout.Inset{Top: above, Left: 10, Bottom: 6}.Layout(gtx, func(gtx Context) Dimensions {
 				return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextFaint, Weight: font.Medium}, settingsGroup.title)
 			})
+			top += dims.Size.Y
+			return dims
 		}))
 
 		for _, page := range settingsGroup.pages {
-			children = append(children, layout.Rigid(func(gtx Context) Dimensions { return dialog.navItem(app, gtx, page, width) }))
+			children = append(children, layout.Rigid(func(gtx Context) Dimensions {
+				if page == dialog.page {
+					chosen = top
+				}
+
+				dims := dialog.navItem(app, gtx, page, width)
+				top += dims.Size.Y
+				return dims
+			}))
 		}
 	}
 
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	macro := op.Record(gtx.Ops)
+	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	call := macro.Stop()
+	pill := int(dialog.pill.Animate(gtx, float32(chosen), kit.Slow))
+	kit.RRect(gtx, image.Rect(0, pill, width, pill+gtx.Dp(navRowHeight)), gtx.Dp(th.RadiusSmall), th.Selection)
+	call.Add(gtx.Ops)
+	return dims
 }
 
 func (dialog *Dialog) navItem(app base.Host, gtx Context, index, width int) Dimensions {
 	ui := app.Kit()
 	th := ui.Th
 	pg := settingsPages[index]
-	on := dialog.page == index
+	click := &dialog.pages[index]
+	on := ui.Animated(gtx, kit.Key(click, navChosen), kit.B2F(dialog.page == index), kit.Normal)
+	hover := ui.Hover(gtx, kit.Key(click, navHover), click.Hovered())
 
-	return dialog.pages[index].Layout(gtx, func(gtx Context) Dimensions {
+	return click.Layout(gtx, func(gtx Context) Dimensions {
 		size := image.Pt(width, gtx.Dp(navRowHeight))
 
-		switch {
-		case on:
-			kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(th.RadiusSmall), th.Selection)
-		case dialog.pages[index].Hovered():
-			kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(th.RadiusSmall), th.Hover)
-		}
+		kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(th.RadiusSmall), kit.Fade(th.Hover, hover*(1-on)))
 
 		gtx.Constraints = layout.Exact(size)
 		layout.Inset{Left: 10}.Layout(gtx, func(gtx Context) Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx Context) Dimensions {
-					tint := th.TextFaint
-
-					if on {
-						tint = th.Accent
-					}
-
-					return pg.icon.Layout(gtx, 16, tint)
+					return pg.icon.Layout(gtx, 16, kit.Lerp(kit.Lerp(th.TextFaint, th.TextMuted, hover), th.Accent, on))
 				}),
 				layout.Rigid(kit.Gap(10)),
 				layout.Rigid(func(gtx Context) Dimensions {
 					gtx.Constraints.Min.Y = size.Y
 					return layout.W.Layout(gtx, func(gtx Context) Dimensions {
-						tint := th.TextMuted
-
-						if on {
-							tint = th.Text
-						}
-
-						return ui.Label(gtx, kit.TextStyle{Color: tint}, pg.title)
+						return ui.Label(gtx, kit.TextStyle{Color: kit.Lerp(th.TextMuted, th.Text, max(hover, on))}, pg.title)
 					})
 				}),
 			)
@@ -309,14 +318,33 @@ func (dialog *Dialog) sshPage(page page, now time.Time) []layout.FlexChild {
 
 func (dialog *Dialog) shortcutsPage(page page) []layout.FlexChild {
 	ui := page.ui
-	th := ui.Th
 	rows := make([]layout.Widget, len(keymap))
 
 	for index, km := range keymap {
 		rows[index] = page.item(km[0], "", func(gtx Context) Dimensions {
-			return ui.Badge(gtx, keys.Label(km[1]), th.TextMuted)
+			return shortcutChoices(gtx, ui, strings.Split(km[1], shortcutBetween))
 		})
 	}
 
 	return []layout.FlexChild{page.header(settingsPages[pageShortcuts].title), page.group("", rows...)}
+}
+
+const shortcutBetween = " / "
+
+func shortcutChoices(gtx Context, ui *kit.Kit, choices []string) Dimensions {
+	children := make([]layout.FlexChild, 0, 2*len(choices))
+
+	for index, choice := range choices {
+		if index > 0 {
+			children = append(children, layout.Rigid(func(gtx Context) Dimensions {
+				return layout.Inset{Left: 8, Right: 8}.Layout(gtx, func(gtx Context) Dimensions {
+					return ui.Label(gtx, kit.TextStyle{Size: ui.Th.TextSizeSmall, Color: ui.Th.TextFaint}, "/")
+				})
+			}))
+		}
+
+		children = append(children, layout.Rigid(func(gtx Context) Dimensions { return ui.Shortcut(gtx, choice) }))
+	}
+
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 }
