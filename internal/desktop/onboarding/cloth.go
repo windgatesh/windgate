@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	clothIn   = 2600 * time.Millisecond
-	clothMove = 1000 * time.Millisecond
+	clothIn    = 2600 * time.Millisecond
+	clothMove  = 1400 * time.Millisecond
+	sweepBrisk = 0.6
 )
 
 type cloth struct {
@@ -21,20 +22,19 @@ type cloth struct {
 
 func clothLook(th *theme.Theme, elapsed time.Duration) silk.Look {
 	left := float32(1 - clamp01((elapsed-block.GrowAt).Seconds()/clothIn.Seconds()))
-
-	return silk.Look{
-		Base:     theme.Solid(th.Window),
-		Open:     1 - left*left,
-		Strength: 1,
-	}
+	return silk.Look{Dye: tonesOf(th).dye, Open: 1 - left*left, Strength: 1}
 }
 
 func (intro *Intro) drawCloth(gtx Context) {
 	elapsed := gtx.Now.Sub(intro.openAt)
-	look := clothLook(intro.normal, elapsed)
+	look := clothLook(intro.app.Kit().Th, elapsed)
 
 	if kit.Still() {
 		look.Open = 1
+	}
+
+	if progress, running := intro.sweeping(gtx.Now); running {
+		look.Former, look.Swept = intro.sweep.former.dye, progress*(1+sweepBrisk-sweepBrisk*progress)
 	}
 
 	look.Low = intro.cloth.low.Animate(gtx, kit.B2F(intro.step != stepHome), clothMove)

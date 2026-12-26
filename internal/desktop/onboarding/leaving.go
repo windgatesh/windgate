@@ -11,20 +11,24 @@ import (
 
 	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/kit"
-	"github.com/windgatesh/windgate/internal/common/theme"
 )
 
 const (
-	leaveHold   = 150 * time.Millisecond
-	leaveGrow   = 980 * time.Millisecond
-	leaveTime   = leaveHold + leaveGrow
+	leaveGone   = 260 * time.Millisecond
+	leaveFly    = 820 * time.Millisecond
+	leaveHold   = 190 * time.Millisecond
+	leaveGrow   = 940 * time.Millisecond
+	growAt      = leaveFly + leaveHold
+	leaveTime   = growAt + leaveGrow
 	leaveClear  = 480 * time.Millisecond
-	leaveSwap   = 150 * time.Millisecond
-	leaveCome   = leaveHold + 90*time.Millisecond
-	leaveSettle = leaveHold + 280*time.Millisecond
-	leaveGather = 0.04
-	leaveRim    = 0.14
-	leaveSmall  = 0.5
+	leaveWord   = 170 * time.Millisecond
+	leaveCome   = 380 * time.Millisecond
+	leaveShow   = 300 * time.Millisecond
+	leaveSettle = 460 * time.Millisecond
+	leaveSmall  = 0.41
+	leaveGather = 0.02
+	leaveCorner = 18
+	leaveRim    = 0.2
 )
 
 func (intro *Intro) SettleAt() time.Time {
@@ -35,12 +39,17 @@ func (intro *Intro) Behind(scene op.CallOp) {
 	intro.behind = scene
 }
 
+func swell(elapsed, whole time.Duration) float32 {
+	left := 1 - share(elapsed, whole)
+	return 1 - left*left
+}
+
 func (intro *Intro) grown(now time.Time) float32 {
 	if !intro.Leaving() {
 		return 0
 	}
 
-	return block.Glide(float32(clamp01((now.Sub(intro.leaveAt) - leaveHold).Seconds() / leaveGrow.Seconds())))
+	return swell(now.Sub(intro.leaveAt)-growAt, leaveGrow)
 }
 
 func (intro *Intro) cover(now time.Time) float32 {
@@ -60,91 +69,62 @@ func (intro *Intro) farewell(gtx Context) bool {
 		return intro.finish()
 	}
 
+	gtx.Execute(op.InvalidateCmd{})
+
 	if elapsed >= leaveTime {
 		intro.behind.Add(gtx.Ops)
 		intro.shutInput(gtx)
-		gtx.Execute(op.InvalidateCmd{})
 		return false
 	}
 
-	intro.leaveColumn(gtx, elapsed)
+	intro.leaveContents(gtx.Disabled(), 1-share(elapsed, leaveGone))
 	intro.leaveWindow(gtx, elapsed)
 	intro.shutInput(gtx)
-	gtx.Execute(op.InvalidateCmd{})
 	return false
 }
 
-func (intro *Intro) leaveColumn(gtx Context, elapsed time.Duration) {
-	shown := 1 - share(elapsed, stepExit)
+func (intro *Intro) shutInput(gtx Context) {
+	intro.stage.begin()
+	intro.readStage(gtx)
+}
 
+func (intro *Intro) leaveContents(gtx Context, shown float32) {
 	if shown <= 0 {
 		return
 	}
 
-	kit.Rise(gtx, shown, image.Pt(0, -gtx.Dp(riseReach)/2), func(gtx Context) Dimensions {
-		if intro.step == stepHome {
-			intro.home(gtx, gtx.Constraints.Max)
-			return Dimensions{Size: gtx.Constraints.Max}
-		}
-
-		intro.content(gtx.Disabled(), intro.step)
-		return Dimensions{Size: gtx.Constraints.Max}
+	intro.content(gtx, intro.step, phase{shown: shown}, false)
+	intro.drawCorner(gtx, shown)
+	fadeIn(gtx, shown, func() {
+		intro.drawAside(gtx)
+		intro.app.TitleBar(gtx)
 	})
-	fadeIn(gtx, shown, func() { intro.app.TitleBar(gtx.Disabled()) })
 }
 
 func (intro *Intro) leaveWindow(gtx Context, elapsed time.Duration) {
 	size := gtx.Constraints.Max
-	stage := intro.stageOf(gtx, size)
-	from, shown := intro.frameShape(gtx, stage, 1), float32(1)
-	replica, scene := 1-share(elapsed-leaveHold, leaveSwap), share(elapsed-leaveCome, leaveSwap)
-
-	if intro.step == stepHome {
-		from = block.Around(layout.FPt(size).Div(2), float32(size.X)*leaveSmall, float32(size.Y)*leaveSmall, from.Radius)
-		shown, replica, scene = share(elapsed-leaveHold/2, leaveHold), 0, 1
-	}
-
-	if intro.step == stepDone {
-		intro.leaveKeys(gtx, stage)
-	}
-
-	gathered := 1 - leaveGather*share(elapsed, leaveHold)
-	from = block.Around(from.Center(), from.Width*gathered, from.Height*gathered, from.Radius)
+	whole := layout.FPt(size)
+	flown := swell(elapsed, leaveFly)
+	small := leaveSmall * (1 - leaveGather*share(elapsed-leaveFly, leaveHold))
+	corner := leaveCorner * gtx.Metric.PxPerDp
+	frame := intro.forward.shape.Toward(block.Around(whole.Div(2), whole.X*small, whole.Y*small, corner), flown)
 	grown := intro.grown(gtx.Now)
-	frame := from.Toward(block.Of(image.Rectangle{Max: size}, 0), grown)
+	frame = frame.Toward(block.Of(image.Rectangle{Max: size}, 0), grown)
+	tones := intro.tones(gtx.Now)
 
-	fadeIn(gtx, shown, func() {
-		intro.leaveScene(gtx, frame, scene)
-		intro.drawReplica(gtx, frame, intro.step, replica)
-		intro.leaveCaret(gtx, stage, replica)
-		kit.Border(gtx, frame.Area(), frame.Corner(), gtx.Metric.PxPerDp, kit.Fade(intro.normal.Text, leaveRim*(1-grown)))
-	})
+	paintShape(gtx, frame, kit.Lerp(intro.forward.fill, tones.dye.Base, flown))
+	intro.leaveScene(gtx, frame, share(elapsed-leaveCome, leaveShow))
+	kit.Border(gtx, frame.Area(), frame.Corner(), gtx.Metric.PxPerDp, kit.Fade(tones.text, leaveRim*flown*(1-grown)))
+
+	if word := 1 - share(elapsed, leaveWord); word > 0 {
+		intro.forwardContent(gtx, frame, kit.B2F(intro.step != stepHome), 1, 0, kit.Fade(intro.forward.inside, word))
+	}
 }
 
 func (intro *Intro) leaveScene(gtx Context, frame block.Shape, shown float32) {
 	size := layout.FPt(gtx.Constraints.Max)
-	area := frame.Area()
 	scale := max(frame.Width/max(size.X, 1), frame.Height/max(size.Y, 1))
-	defer clip.UniformRRect(area, frame.Corner()).Push(gtx.Ops).Pop()
-	kit.Rect(gtx, area, theme.Solid(intro.normal.Window))
+	defer clip.UniformRRect(frame.Area(), frame.Corner()).Push(gtx.Ops).Pop()
 	defer op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(scale, scale)).Offset(f32.Pt(frame.X, frame.Y))).Push(gtx.Ops).Pop()
 	fadeIn(gtx, shown, func() { intro.behind.Add(gtx.Ops) })
-}
-
-func (intro *Intro) leaveKeys(gtx Context, stage stage) {
-	for index, shape := range intro.keycaps(gtx, stage) {
-		intro.blocks[index].Set(shape)
-		intro.drawKey(gtx, stage, index, shape)
-	}
-
-	intro.keyNames(gtx, stage, 1)
-}
-
-func (intro *Intro) leaveCaret(gtx Context, stage stage, shown float32) {
-	if !insideReplica(intro.step) || shown <= 0 {
-		return
-	}
-
-	defer clip.Rect(intro.replica.frame.Area()).Push(gtx.Ops).Pop()
-	intro.shapes(gtx, stage)[0].Draw(gtx, kit.Fade(intro.blockTint(1), shown))
 }

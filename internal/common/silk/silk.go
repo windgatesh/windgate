@@ -2,7 +2,6 @@ package silk
 
 import (
 	"image"
-	"image/color"
 	"time"
 
 	"gioui.org/f32"
@@ -22,7 +21,9 @@ const (
 )
 
 type Look struct {
-	Base     color.NRGBA
+	Dye
+	Former   Dye
+	Swept    float32
 	Open     float32
 	Low      float32
 	Travel   float32

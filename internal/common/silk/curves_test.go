@@ -22,6 +22,6 @@ func TestCurvesFollowTheRealOnes(t *testing.T) {
 
 func BenchmarkRender(b *testing.B) {
 	for b.Loop() {
-		render(Look{Base: color.NRGBA{R: 10, G: 10, B: 10, A: opaque}, Open: 1, Strength: 1}, 1.6, stillSeconds)
+		render(Look{Dye: Dye{Base: color.NRGBA{R: 10, G: 10, B: 10, A: opaque}}, Open: 1, Strength: 1}, 1.6, stillSeconds)
 	}
 }

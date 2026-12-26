@@ -104,6 +104,7 @@ type Host interface {
 	QuickConnect(target string) bool
 	NewLocalTab(profile shell.Profile)
 	ImportSSHConfig()
+	ImportSSHHosts(aliases []string)
 	ImportBitvise()
 	RunSnippet(snippet vault.Snippet, execute bool)
 	RunSnippetOn(snippet vault.Snippet, hostIDs []string)

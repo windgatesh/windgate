@@ -6,16 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"gioui.org/layout"
-	"gioui.org/op"
-
 	"github.com/windgatesh/windgate/internal/common/silk"
 )
 
 func TestTileBecomesTheWindow(t *testing.T) {
 	size := image.Pt(600, 400)
 	pixels := make([]byte, size.X*size.Y*pixelBytes)
-	plate := Plate{Look: silk.Look{Base: color.NRGBA{R: 10, G: 10, B: 10, A: 255}}, Corner: 8, Scale: 1, Mark: 60}
+	plate := Plate{Look: silk.Look{Dye: silk.Dye{Base: color.NRGBA{R: 10, G: 10, B: 10, A: 255}}}, Corner: 8, Scale: 1, Mark: 60}
 	alpha := func(x, y int) byte { return pixels[(y*size.X+x)*pixelBytes+3] }
 
 	for _, test := range []struct {
@@ -32,34 +29,6 @@ func TestTileBecomesTheWindow(t *testing.T) {
 			t.Errorf("at %v got middle, side and corner %v, want %v", test.elapsed, got, test.want)
 		}
 	}
-}
-
-func TestBlockReachesAMovedTarget(t *testing.T) {
-	var block Block
-	now := time.Now()
-	block.Set(Shape{Width: 10, Height: 10})
-	first, second := Shape{X: 300, Y: 200, Width: 400, Height: 90, Radius: 20}, Shape{X: 20, Y: 40, Width: 8, Height: 18}
-
-	for frame := range 120 {
-		now = now.Add(16 * time.Millisecond)
-		target := first
-
-		if frame > 10 {
-			target = second
-		}
-
-		shape, arrived := block.Move(layout.Context{Ops: new(op.Ops), Now: now}, target, MoveTime)
-
-		if arrived && frame > 11 {
-			if !shape.near(second) {
-				t.Fatalf("got %+v, want %+v", shape, second)
-			}
-
-			return
-		}
-	}
-
-	t.Fatal("the block never arrived")
 }
 
 func TestClockSkipsHitches(t *testing.T) {

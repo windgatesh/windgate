@@ -492,12 +492,6 @@ func (app *App) handleShortcuts(gtx Context) {
 			continue
 		}
 
-		if intro, welcome := app.modal.(*onboarding.Intro); welcome {
-			intro.Pressed(keyEvent)
-			app.Invalidate()
-			continue
-		}
-
 		if keyEvent.State != key.Press || app.modal != nil {
 			continue
 		}
@@ -558,7 +552,7 @@ func (app *App) shortcut(keyEvent key.Event) {
 }
 
 func (app *App) SetTheme(name string) {
-	if name != app.th().Name {
+	if _, welcome := app.modal.(*onboarding.Intro); !welcome && name != app.th().Name {
 		app.dissolve.kick(app.kit.Pointer())
 	}
 

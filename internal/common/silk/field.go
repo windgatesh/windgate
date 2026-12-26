@@ -2,7 +2,6 @@ package silk
 
 import (
 	"image"
-	"image/color"
 	"math"
 	"runtime"
 	"sync"
@@ -20,14 +19,14 @@ const (
 	quietFrom = 0.14
 	quietOver = 0.42
 	vignette  = 0.28
-	lowLight  = 0.45
-	punch     = 1.12
-	daylight  = 0.5
-	soak      = 1.7
+	lowLight  = 0.60
+	sweepLeft = 0.72
+	sweepSoft = 0.42
 )
 
 func render(look Look, aspect, seconds float64) *image.RGBA {
 	field := image.NewRGBA(image.Rect(0, 0, fieldWidth, fieldHeight))
+	fresh, former, sweeping := look.Dye.bath(), look.Former.bath(), look.Former != Dye{}
 	var columns [fieldWidth]weave
 
 	for column := range columns {
@@ -39,10 +38,18 @@ func render(look Look, aspect, seconds float64) *image.RGBA {
 
 		for column := range columns {
 			across := ((float64(column)+0.5)/fieldWidth - 0.5) * aspect
-			light := columns[column].light(down)
+			deep, second := columns[column].light(down)
 			calm, open := look.calm(across, down), look.opened(across, down)
 			edge := 1 - vignette*(0.36*across*across+0.81*down*down)
-			field.SetRGBA(column, row, look.paint(light.scaled(power*calm*open*edge)))
+			power := power * calm * open * edge
+			deep, second = deep.scaled(power), second.scaled(power)
+			mixed := fresh.paint(deep, second)
+
+			if sweeping {
+				mixed = former.paint(deep, second).toward(mixed, look.swept(across, down, aspect))
+			}
+
+			field.SetRGBA(column, row, mixed.opaque())
 		}
 	})
 
@@ -51,34 +58,18 @@ func render(look Look, aspect, seconds float64) *image.RGBA {
 
 func (look Look) calm(across, down float64) float64 {
 	away := math.Hypot(across*0.80, (down+0.02)*1.25)
-	return between(between(quietest, 1, smooth((away-quietFrom)/quietOver)), 1, float64(look.Low))
+	aside := smooth((across + 0.42 + 0.55*(down-0.1)) / 1.15)
+	return between(between(quietest, 1, smooth((away-quietFrom)/quietOver)), aside, float64(look.Low))
 }
 
 func (look Look) opened(across, down float64) float64 {
 	return smooth(float64(look.Open)*2.4-0.7*math.Hypot(across+0.5, down-0.4)) * float64(look.Strength) * between(1, lowLight, float64(look.Low))
 }
 
-func (look Look) paint(light tint) color.RGBA {
-	base := [channels]uint8{look.Base.R, look.Base.G, look.Base.B}
-	bright := look.bright()
-	var mixed [channels]uint8
-
-	for channel, value := range light {
-		value = value * (1 + value*0.10) / (1 + value*0.86) * punch
-		tone := float64(base[channel]) + value*opaque
-
-		if bright {
-			tone = float64(base[channel]) * math.Exp(-soak*light.luma()*(1-deepTint[channel]))
-		}
-
-		mixed[channel] = uint8(min(tone, opaque) + 0.5)
-	}
-
-	return color.RGBA{R: mixed[0], G: mixed[1], B: mixed[2], A: opaque}
-}
-
-func (look Look) bright() bool {
-	return tint{float64(look.Base.R), float64(look.Base.G), float64(look.Base.B)}.luma() > daylight*opaque
+func (look Look) swept(across, down, aspect float64) float64 {
+	reach := math.Hypot(aspect/2+sweepLeft, 0.5) + sweepSoft
+	front := float64(look.Swept) * reach
+	return 1 - smooth((math.Hypot(across+sweepLeft, down)-front+sweepSoft)/sweepSoft)
 }
 
 func eachRow(rows int, paint func(row int)) {

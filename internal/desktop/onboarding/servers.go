@@ -1,264 +1,263 @@
 package onboarding
 
 import (
-	"fmt"
 	"image"
+	"image/color"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
-	"gioui.org/font"
-	"gioui.org/io/pointer"
-	"gioui.org/layout"
+	"gioui.org/f32"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/text"
-	"gioui.org/unit"
 
-	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
+	"github.com/windgatesh/windgate/internal/core/sshconfig"
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/desktop/hosts"
 )
 
 const (
-	serverRow  = unit.Dp(46)
-	leastRows  = 3
-	mostRows   = 8
-	ghostName  = unit.Dp(92)
-	ghostPlace = unit.Dp(64)
-	ghostLine  = unit.Dp(8)
-	ghostInk   = 0.07
-	addedTime  = 480 * time.Millisecond
-
-	addKey uint8 = 160
+	serverRow   = 136
+	serverText  = 104
+	serverRows  = 4
+	serverLift  = 1.5
+	serverOff   = 0.24
+	serverHint  = 0.24
+	hintLit     = 0.34
+	serverHover = 0.5
+	addressText = 22
+	addressGap  = 28
+	addressInk  = 0.6
+	addedTime   = 620 * time.Millisecond
+	lineWait    = 260 * time.Millisecond
+	serverShape = "user@server"
 )
 
 type server struct {
 	name, address string
-	saved         bool
-	order         int
+	host          vault.Host
+	typed, off    bool
+	lead          string
 	at            time.Time
-	place         kit.Anim
 }
 
-func (intro *Intro) listFound() {
-	for index, entry := range intro.found {
+type servers struct {
+	list          []*server
+	first         int
+	line          line
+	addedAt       time.Time
+	top, scrolled kit.Anim
+}
+
+func (servers *servers) find(store *vault.Vault) {
+	home, err := os.UserHomeDir()
+
+	if err != nil {
+		return
+	}
+
+	known := map[string]struct{}{}
+
+	for _, host := range store.Snapshot().Hosts {
+		known[host.Label] = struct{}{}
+	}
+
+	parsed, _ := sshconfig.Parse(filepath.Join(home, ".ssh", "config"))
+
+	for _, entry := range parsed.Entries {
+		if _, saved := known[entry.Alias]; saved {
+			continue
+		}
+
 		address := entry.HostName
 
 		if entry.User != "" && address != "" {
 			address = entry.User + "@" + address
 		}
 
-		intro.servers = append(intro.servers, &server{name: entry.Alias, address: address, order: index})
+		servers.list = append(servers.list, &server{name: entry.Alias, address: address})
 	}
+
+	servers.first = servers.most()
 }
 
-func (intro *Intro) parsedServer() (vault.Host, bool) {
-	host, ok := sshx.ParseQuickConnect(intro.address.Text())
-
-	if !ok {
-		return host, false
-	}
-
-	saved := hosts.Defaults()
-	saved.Address, saved.Port, saved.Username = host.Address, host.Port, sshx.User(host)
-	return saved, true
+func (servers *servers) most() int {
+	return max(len(servers.list)-serverRows, 0)
 }
 
-func (intro *Intro) readServer(gtx Context) {
-	submitted := entered(gtx, &intro.address)
+func (servers *servers) scroll(direction int) {
+	servers.first = min(max(servers.first+direction, 0), servers.most())
+}
 
-	if !intro.addServer.Clicked(gtx) && !submitted {
-		return
+func (servers *servers) add(typed string, now time.Time) bool {
+	parsed, ok := sshx.ParseQuickConnect(typed)
+
+	if !ok || strings.ContainsAny(parsed.Address, "@ ") {
+		return false
 	}
 
-	host, ok := intro.parsedServer()
-
-	if !ok {
-		return
-	}
-
-	intro.address.SetText("")
+	host := hosts.Defaults()
+	host.Address, host.Port, host.Username = parsed.Address, parsed.Port, sshx.User(parsed)
 	target := host.Target()
 
-	if slices.ContainsFunc(intro.servers, func(listed *server) bool { return listed.saved && listed.address == target }) {
+	if slices.ContainsFunc(servers.list, func(listed *server) bool { return listed.typed && listed.address == target }) {
+		return false
+	}
+
+	lead, _, _ := strings.Cut(typed, host.Address)
+	servers.list = append(servers.list, &server{name: host.Address, address: target, host: host, typed: true, lead: lead, at: now})
+	servers.first, servers.addedAt = servers.most(), now
+	return true
+}
+
+func (servers *servers) coming() (typed []vault.Host, aliases []string) {
+	for _, listed := range servers.list {
+		switch {
+		case listed.off:
+		case listed.typed:
+			typed = append(typed, listed.host)
+		default:
+			aliases = append(aliases, listed.name)
+		}
+	}
+
+	return typed, aliases
+}
+
+func (intro *Intro) addServer(now time.Time) {
+	if !intro.servers.add(strings.TrimSpace(intro.servers.line.text()), now) {
+		intro.servers.line.shake(now)
 		return
 	}
 
-	if _, err := intro.app.Vault().SaveHost(host); err != nil {
-		intro.app.Toasts().Error("Couldn't save the host", err.Error())
+	intro.servers.line.clear()
+	intro.refocus = true
+}
+
+func (intro *Intro) saveServers() {
+	typed, aliases := intro.servers.coming()
+
+	for _, host := range typed {
+		if _, err := intro.app.Vault().SaveHost(host); err != nil {
+			intro.app.Toasts().Error("Couldn't save the host", err.Error())
+			break
+		}
+	}
+
+	if len(aliases) > 0 {
+		intro.app.ImportSSHHosts(aliases)
+	}
+}
+
+func (intro *Intro) drawServers(gtx Context, ink color.NRGBA, live bool) {
+	servers, page := &intro.servers, intro.page
+	row := serverRow * page.giant
+	count := min(len(servers.list), serverRows)
+	top := page.center() - row*servers.top.Animate(gtx, min(float32(count)/2, serverLift), wheelTime)
+	scrolled := servers.scrolled.Animate(gtx, float32(servers.first), wheelTime)
+
+	for index, listed := range servers.list {
+		slot := float32(index) - scrolled
+
+		if slot <= -2 || slot >= serverRows {
+			continue
+		}
+
+		shown := 1 - min(max(slot-serverRows+1, 0), 1)
+
+		if listed.typed && gtx.Now.Sub(listed.at) < wheelTime {
+			shown = 1
+		}
+
+		if slot < 0 {
+			shown = along(1, farInk, 0, 0, -slot)
+		}
+
+		intro.drawServer(gtx, listed, top+slot*row, kit.Fade(ink, shown), live && slot > -0.5)
+	}
+
+	intro.drawEntry(gtx, top+min(float32(len(servers.list))-scrolled, serverRows)*row, ink, live)
+}
+
+func (intro *Intro) drawServer(gtx Context, listed *server, center float32, ink color.NRGBA, live bool) {
+	page, half := intro.page, serverRow*intro.page.giant/2
+	hovered := live && intro.stage.hovers(listed)
+	hover, off := intro.lit(gtx, listed, hoverKey, hovered), intro.lit(gtx, listed, chosenKey, listed.off)
+	name := intro.redacted(listed.name)
+	hand := intro.giant(serverText).fitted(name, page.room())
+	left := page.left
+
+	if listed.lead != "" {
+		moved := glided(gtx, gtx.Now.Sub(listed.at), addedTime)
+		_, lead := hand.spell(listed.lead)
+		left += lead * (1 - moved)
+		hand.write(gtx, listed.lead, f32.Pt(page.left-lead*moved/2, center), kit.Fade(ink, 1-min(moved*2, 1)))
+	}
+
+	width := hand.write(gtx, name, f32.Pt(left, center), kit.Fade(ink, mix(1, mix(serverOff, serverHover, hover), off)))
+	area := image.Rect(int(left), int(center-half), int(left+width), int(center+half))
+	intro.stage.offer(live, target{area: area, owner: listed, act: func(Context, float32) { listed.off = !listed.off }})
+
+	if hover <= 0 || listed.address == "" || listed.address == listed.name {
 		return
 	}
 
-	intro.servers = slices.Insert(intro.servers, 0, &server{name: host.Address, address: target, saved: true, at: gtx.Now})
+	small := intro.giant(addressText)
+	small.size, small.tracking = addressText*page.small, 0
+	across := left + width + (addressGap-10*(1-hover))*page.small
+	small.write(gtx, intro.redacted(listed.address), f32.Pt(across, center), kit.Fade(ink, addressInk*hover))
 }
 
-func (intro *Intro) settled(gtx Context, listed *server, step int) float32 {
-	if !listed.saved {
-		return intro.arrived(gtx, listed.order, step)
+func (intro *Intro) redacted(value string) string {
+	if redact := intro.app.Kit().Redact; redact != nil {
+		return redact(value)
 	}
 
-	return glided(gtx, gtx.Now.Sub(listed.at), addedTime)
+	return value
 }
 
-func (intro *Intro) addServers(gtx Context) Dimensions {
-	return intro.group(gtx, intro.serverPanel)
-}
+func (intro *Intro) drawEntry(gtx Context, center float32, ink color.NRGBA, live bool) {
+	line, page := &intro.servers.line, intro.page
 
-func (intro *Intro) serverPanel(gtx Context) Dimensions {
-	th := intro.app.Kit().Th
-	head, row, line := gtx.Dp(entryRow), gtx.Dp(serverRow), max(gtx.Dp(1), 1)
-	foot := 0
-
-	if intro.sshHosts > 0 {
-		foot = head
+	if live {
+		line.listen(gtx, intro.app.Kit())
 	}
 
-	rows := min(max((intro.room-head-foot)/row, leastRows), mostRows)
-	size := image.Pt(gtx.Constraints.Max.X, max(head+rows*row+foot, min(intro.room, head+mostRows*row+foot)))
+	arrived := glided(gtx, gtx.Now.Sub(intro.servers.addedAt)-lineWait, addedTime)
+	room := page.room() - forwardSide*page.small - page.left/2
+	value, hand := line.text(), intro.giant(serverText)
+	letters, width := hand.spell(value)
 
-	return intro.panel(gtx, size, intro.lit(gtx, &intro.address), func(gtx Context) {
-		intro.entry(gtx, &intro.address, icons.PlusOutline, "root@example.com", intro.addButton)
-		list := clip.Rect(image.Rect(0, head, size.X, size.Y-foot)).Push(gtx.Ops)
-		lowered(gtx, head, func(gtx Context) { intro.serverRows(gtx, rows, row) })
-		list.Pop()
-		kit.Rect(gtx, image.Rect(0, head, size.X, head+line), th.FieldLine)
-
-		if foot == 0 {
-			return
-		}
-
-		lowered(gtx, size.Y-foot, func(gtx Context) { intro.importRow(gtx, image.Pt(size.X, foot)) })
-		kit.Rect(gtx, image.Rect(0, size.Y-foot, size.X, size.Y-foot+line), th.FieldLine)
-	})
-}
-
-func (intro *Intro) addButton(gtx Context) Dimensions {
-	ui := intro.app.Kit()
-	_, ready := intro.parsedServer()
-	shown := ui.Animated(gtx, kit.Key(&intro.addServer, addKey), kit.B2F(ready), kit.Normal)
-
-	if !ready {
-		gtx = gtx.Disabled()
+	if value == "" {
+		letters = nil
+		width = 0
 	}
 
-	return slideAcross(gtx, shown, float32(gtx.Dp(comboReach))*(1-shown), func(gtx Context) Dimensions {
-		return ui.Button(gtx, &intro.addServer, kit.Primary, nil, "Add")
-	})
-}
+	fit := line.shrink(gtx, width, room)
+	left := page.left + line.shaken(gtx, page)
+	defer op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(fit, fit)).Offset(f32.Pt(left, center))).Push(gtx.Ops).Pop()
+	half := serverRow * page.giant / 2
+	area := image.Rect(int(page.left), int(center-half), int(page.left+room), int(center+half))
+	intro.stage.offer(live, target{area: area, owner: line, typing: true, act: func(gtx Context, across float32) {
+		rune := caretRune(letters, line.editor.Len(), across/fit)
+		line.editor.SetCaret(rune, rune)
+	}})
 
-func (intro *Intro) serverRows(gtx Context, rows, height int) {
-	for index := range rows {
-		lowered(gtx, index*height, func(gtx Context) { intro.ghostRow(gtx, index, rows, height) })
+	if value == "" {
+		lit := intro.lit(gtx, line, hoverKey, gtx.Focused(&line.editor))
+		hand.write(gtx, serverShape, f32.Point{}, kit.Fade(ink, mix(serverHint, hintLit, lit)*arrived))
 	}
 
-	for index, listed := range intro.servers[:min(len(intro.servers), rows+1)] {
-		down := int(listed.place.Animate(gtx, float32(index*height), kit.Slow))
-		lowered(gtx, down, func(gtx Context) { intro.serverRow(gtx, listed, height) })
-	}
-}
+	place := func(rune int) float32 { return caretPlace(letters, width, rune) }
+	line.drawSelection(gtx, hand.size, place, ink)
 
-func (intro *Intro) ghostRow(gtx Context, index, rows, height int) {
-	filled := intro.app.Kit().Animated(gtx, kit.Key(&intro.servers, addKey+uint8(index)), kit.B2F(index < len(intro.servers)), kit.Slow)
-	tint := kit.Fade(intro.app.Kit().Th.Text, ghostInk*(1-filled)*(1-float32(index)/float32(rows)))
-	pad, icon, line := gtx.Dp(cardPad), gtx.Dp(entryIcon), gtx.Dp(ghostLine)
-	middle, right := height/2, gtx.Constraints.Max.X-pad
-	kit.RRect(gtx, image.Rect(pad, middle-icon/2, pad+icon, middle+icon/2), icon/4, tint)
-	name := image.Rect(0, middle-line/2, gtx.Dp(ghostName), middle+line/2).Add(image.Pt(2*pad+icon, 0))
-	kit.RRect(gtx, name, line/2, tint)
-	kit.RRect(gtx, image.Rect(right-gtx.Dp(ghostPlace), middle-line/2, right, middle+line/2), line/2, tint)
-}
-
-func (intro *Intro) serverRow(gtx Context, listed *server, height int) {
-	ui := intro.app.Kit()
-	th := ui.Th
-	held := intro.settled(gtx, listed, stepHosts)
-	present := float32(1)
-
-	if listed.saved {
-		present = held
+	for _, letter := range letters {
+		hand.paint(gtx, letter, f32.Pt(letter.left, baseline*hand.size), ink)
 	}
 
-	gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, height))
-
-	slide(gtx, present, 0, func(gtx Context) Dimensions {
-		return layout.Inset{Left: cardPad, Right: cardPad}.Layout(gtx, func(gtx Context) Dimensions {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions {
-					return icons.Server.Layout(gtx, entryIcon, kit.Lerp(th.TextFaint, th.Text, held))
-				}),
-				layout.Rigid(kit.Gap(cardPad)),
-				layout.Rigid(func(gtx Context) Dimensions {
-					gtx.Constraints.Min.Y = 0
-					gtx.Constraints.Max.X /= 2
-					return ui.Label(gtx, kit.TextStyle{Color: kit.Lerp(th.TextMuted, th.Text, held)}, listed.name)
-				}),
-				layout.Rigid(kit.Gap(cardPad)),
-				layout.Flexed(1, func(gtx Context) Dimensions {
-					gtx.Constraints.Min.Y = 0
-					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextFaint, Align: text.End}, listed.address)
-				}),
-				layout.Rigid(func(gtx Context) Dimensions {
-					width := int(float32(gtx.Dp(26)) * held)
-					defer op.Offset(image.Pt(width-gtx.Dp(18), 0)).Push(gtx.Ops).Pop()
-					dims := kit.Tick(gtx, 18, th.Text, held)
-					return Dimensions{Size: image.Pt(width, dims.Size.Y)}
-				}),
-			)
-		})
-	})
-}
-
-func (intro *Intro) importRow(gtx Context, size image.Point) {
-	ui := intro.app.Kit()
-	th := ui.Th
-	click := &intro.importSSH
-	hover := ui.Hover(gtx, kit.Key(click, cardKey), click.Hovered())
-	done := ui.Animated(gtx, kit.Key(click, chosenKey), kit.B2F(intro.imported), kit.Normal)
-	gtx.Constraints = layout.Exact(size)
-
-	click.Layout(gtx, func(gtx Context) Dimensions {
-		kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(th.Hover, hover*(1-done)))
-
-		if !intro.imported {
-			kit.Cursor(gtx, size, pointer.CursorPointer)
-		}
-
-		return layout.Inset{Left: cardPad, Right: cardPad}.Layout(gtx, func(gtx Context) Dimensions {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions {
-					return icons.DownloadOutline.Layout(gtx, entryIcon, kit.Lerp(th.TextMuted, th.Text, max(hover, done)))
-				}),
-				layout.Rigid(kit.Gap(cardPad)),
-				layout.Flexed(1, func(gtx Context) Dimensions {
-					gtx.Constraints.Min.Y = 0
-					return ui.Label(gtx, kit.TextStyle{Weight: font.Medium}, importLabel(intro.sshHosts, intro.imported))
-				}),
-				layout.Rigid(func(gtx Context) Dimensions {
-					if intro.imported {
-						return kit.Tick(gtx, 20, th.Text, done)
-					}
-
-					return slideAcross(gtx, 1, float32(gtx.Dp(arrowReach))*(hover-1), func(gtx Context) Dimensions {
-						return icons.ArrowRight.Layout(gtx, 18, kit.Lerp(th.TextFaint, th.Text, hover))
-					})
-				}),
-			)
-		})
-	})
-}
-
-func importLabel(count int, done bool) string {
-	verb, noun := "Import", "hosts"
-
-	if done {
-		verb = "Imported"
-	}
-
-	if count == 1 {
-		noun = "host"
-	}
-
-	return fmt.Sprintf("%s %d %s from ~/.ssh/config", verb, count, noun)
+	caret, _ := line.editor.Selection()
+	line.drawCaret(gtx, hand.size, place(caret), kit.Fade(ink, arrived))
 }
