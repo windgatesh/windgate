@@ -2,9 +2,11 @@ package onboarding
 
 import (
 	"image"
+	"strings"
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -16,10 +18,11 @@ import (
 )
 
 const (
-	veilBands = 12
-	veilSoft  = unit.Dp(22)
-	titleTime = 950 * time.Millisecond
-	titleFade = 0.5
+	veilBands   = 12
+	veilSoft    = unit.Dp(22)
+	titleTime   = 950 * time.Millisecond
+	titleFade   = 0.5
+	wordStagger = 80 * time.Millisecond
 )
 
 func (intro *Intro) heading() float32 {
@@ -67,36 +70,60 @@ func unveil(gtx Context, area image.Rectangle, below bool, draw func()) {
 	part(soft, area.Dy(), 1)
 }
 
-func (intro *Intro) title(content layout.Widget) layout.Widget {
+func (intro *Intro) title(value string) layout.Widget {
+	label := func(gtx Context, value string) Dimensions {
+		return intro.app.Kit().Label(gtx, kit.TextStyle{Size: titleSize, Weight: font.SemiBold}, value)
+	}
+	whole := func(gtx Context) Dimensions { return label(gtx, value) }
+	words := strings.Fields(value)
+
 	return func(gtx Context) Dimensions {
-		if _, leaving := intro.shownStep(gtx.Now); leaving || kit.Still() {
-			return intro.rise(0, content)(gtx)
+		elapsed := gtx.Now.Sub(intro.stepAt) - stepExit
+
+		if _, leaving := intro.shownStep(gtx.Now); leaving || kit.Still() || elapsed >= titleTime+time.Duration(len(words))*wordStagger {
+			return intro.rise(0, whole)(gtx)
 		}
 
-		shown := glided(gtx, gtx.Now.Sub(intro.stepAt)-stepExit, titleTime)
+		dims := measure(gtx, whole)
+		gtx.Constraints = unbounded
 
-		if shown >= 1 {
-			return content(gtx)
+		if measure(gtx, whole).Size.X > dims.Size.X {
+			return intro.rise(0, whole)(gtx)
 		}
 
-		macro := op.Record(gtx.Ops)
-		dims := content(gtx)
-		words := macro.Stop()
-		soft := gtx.Dp(veilSoft)
-		down := intro.heading() * float32(dims.Size.Y) * (1 - shown)
-		area := image.Rect(-soft, -4*soft, dims.Size.X+soft, dims.Size.Y+soft)
-
-		if down < 0 {
-			area = image.Rect(-soft, -soft, dims.Size.X+soft, dims.Size.Y+4*soft)
+		for index, word := range words {
+			before := measure(gtx, func(gtx Context) Dimensions { return label(gtx, strings.Join(words[:index+1], " ")) }).Size.X
+			width := measure(gtx, func(gtx Context) Dimensions { return label(gtx, word) }).Size.X
+			intro.unveilWord(gtx, image.Rect(before-width, 0, before, dims.Size.Y), elapsed-time.Duration(index)*wordStagger, func(gtx Context) Dimensions { return label(gtx, word) })
 		}
-
-		unveil(gtx, area, down > 0, func() {
-			slide(gtx, shown/titleFade, down, func(gtx Context) Dimensions {
-				words.Add(gtx.Ops)
-				return dims
-			})
-		})
 
 		return dims
 	}
+}
+
+func measure(gtx Context, content layout.Widget) Dimensions {
+	macro := op.Record(gtx.Ops)
+	dims := content(gtx)
+	macro.Stop()
+	return dims
+}
+
+func (intro *Intro) unveilWord(gtx Context, area image.Rectangle, elapsed time.Duration, word layout.Widget) {
+	shown := glided(gtx, elapsed, titleTime)
+	defer op.Offset(area.Min).Push(gtx.Ops).Pop()
+
+	if shown >= 1 {
+		word(gtx)
+		return
+	}
+
+	soft := gtx.Dp(veilSoft)
+	down := intro.heading() * float32(area.Dy()) * (1 - shown)
+	room := image.Rect(-soft, -4*soft, area.Dx()+soft, area.Dy()+soft)
+
+	if down < 0 {
+		room = image.Rect(-soft, -soft, area.Dx()+soft, area.Dy()+4*soft)
+	}
+
+	unveil(gtx, room, down > 0, func() { slide(gtx, shown/titleFade, down, word) })
 }

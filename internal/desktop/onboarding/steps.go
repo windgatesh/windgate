@@ -27,82 +27,100 @@ func (intro *Intro) look(gtx Context) Dimensions {
 		layout.Rigid(intro.rise(firstRow, func(gtx Context) Dimensions {
 			return intro.themes.Layout(gtx, intro.app.Kit(), selected)
 		})),
-		layout.Rigid(kit.Gap(18)),
-		layout.Rigid(intro.rise(firstRow+2, intro.row("App icon", "", func(gtx Context) Dimensions {
-			return layout.Flex{}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions { return intro.iconChoice(gtx, &intro.iconDark, false) }),
-				layout.Rigid(kit.Gap(10)),
-				layout.Rigid(func(gtx Context) Dimensions { return intro.iconChoice(gtx, &intro.iconLight, true) }),
-			)
+		layout.Rigid(kit.Gap(rowGap)),
+		layout.Rigid(intro.rise(firstRow+2, intro.labelled("App icon", func(gtx Context) Dimensions {
+			return intro.cards(gtx, &intro.appIcon, len(appIcons), iconCard, intro.iconCard)
 		}))),
 	)
 }
 
-func (intro *Intro) shortcuts(gtx Context) Dimensions {
+func (intro *Intro) iconCard(gtx Context, index int, lit float32) {
 	ui := intro.app.Kit()
-	rows := make([]layout.Widget, 0, len(shortcuts))
 
-	for _, shortcut := range shortcuts {
-		rows = append(rows, intro.row(shortcut[0], "", func(gtx Context) Dimensions { return ui.Shortcut(gtx, shortcut[1]) }))
-	}
-
-	return intro.group(gtx, rows...)
-}
-
-var shortcuts = [][2]string{
-	{"New local terminal", "Ctrl+Shift+T"},
-	{"New host", "Ctrl+Shift+N"},
-	{"Split to the right", "Ctrl+Shift+D"},
-	{"Lock Windgate", "Ctrl+Shift+L"},
-}
-
-func (intro *Intro) iconChoice(gtx Context, clk *widget.Clickable, light bool) Dimensions {
-	th := intro.app.Kit().Th
-	selected := (intro.app.Settings().AppIcon == config.AppIconLight) == light
-
-	return clk.Layout(gtx, func(gtx Context) Dimensions {
-		side := gtx.Dp(iconTile)
-		ring := gtx.Dp(iconRing)
-		radius := int(float32(side) * iconTileCorner)
-		outer := image.Rect(0, 0, side+2*ring, side+2*ring)
-		ui := intro.app.Kit()
-		chosen := ui.Animated(gtx, kit.Key(clk, chosenKey), kit.B2F(selected), kit.Slow)
-		hover := ui.Hover(gtx, kit.Key(clk, chosenKey+1), clk.Hovered())
-		kit.Border(gtx, outer, radius+ring, float32(gtx.Dp(2)), kit.Fade(th.Text, max(chosen, 0.3*hover)))
-
-		tile := op.Offset(image.Pt(ring, ring)).Push(gtx.Ops)
-		plate, glyph := mark.IconColors(light)
-		kit.RRect(gtx, image.Rect(0, 0, side, side), radius, plate)
-		markSize := mark.Size(gtx, "", unit.Dp(float32(side)*iconTileMark/gtx.Metric.PxPerDp))
-		offset := op.Offset(image.Pt((side-markSize.X)/2, (side-markSize.Y)/2)).Push(gtx.Ops)
-		mark.Paint(gtx, "", unit.Dp(float32(markSize.Y)/gtx.Metric.PxPerDp), glyph)
-		offset.Pop()
-		tile.Pop()
-		return Dimensions{Size: outer.Max}
+	layout.Inset{Left: cardPad, Right: cardPad}.Layout(gtx, func(gtx Context) Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx Context) Dimensions { return appTile(gtx, index == 1) }),
+			layout.Rigid(kit.Gap(cardPad)),
+			layout.Rigid(func(gtx Context) Dimensions {
+				return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, Color: kit.Lerp(ui.Th.TextMuted, ui.Th.Text, lit)}, iconNames[index])
+			}),
+		)
 	})
 }
 
+func appTile(gtx Context, light bool) Dimensions {
+	side := gtx.Dp(iconTile)
+	area, radius := image.Rect(0, 0, side, side), int(float32(side)*iconTileCorner)
+	plate, glyph := mark.IconColors(light)
+	kit.RRect(gtx, area, radius, plate)
+	kit.Border(gtx, area, radius, 1, kit.Fade(glyph, iconRim))
+	height := unit.Dp(iconTile * iconTileMark)
+	markSize := mark.Size(gtx, "", height)
+	defer op.Offset(image.Pt((side-markSize.X)/2, (side-markSize.Y)/2)).Push(gtx.Ops).Pop()
+	mark.Paint(gtx, "", height, glyph)
+	return Dimensions{Size: area.Max}
+}
+
 func (intro *Intro) terminal(gtx Context) Dimensions {
-	ui := intro.app.Kit()
-	names := make([]string, len(intro.app.Profiles()))
+	profiles := make([]kit.Option, len(intro.app.Profiles()))
 
 	for index, profile := range intro.app.Profiles() {
-		names[index] = profile.Name
+		profiles[index] = kit.Option{Label: profile.Name, Icon: icons.Shell(profile.ID)}
 	}
 
 	return intro.group(gtx,
-		intro.row("Default shell", "", func(gtx Context) Dimensions {
-			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(controlWidth))
-			return ui.Select(gtx, &intro.shell, names)
+		intro.labelled("Default shell", func(gtx Context) Dimensions {
+			return intro.app.Kit().SelectOptions(gtx, &intro.shell, profiles)
 		}),
-		intro.row("Font", "", func(gtx Context) Dimensions {
-			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(controlWidth))
-			return ui.Select(gtx, &intro.termFont, fonts.TerminalFonts)
+		intro.labelled("Font", func(gtx Context) Dimensions {
+			return intro.cards(gtx, &intro.termFont, len(fonts.TerminalFonts), fontCard, intro.fontCard)
 		}),
-		intro.row("Cursor", "", func(gtx Context) Dimensions {
-			return ui.Segmented(gtx, &intro.cursor, []string{"Block", "Bar", "Underline"})
+		intro.labelled("Cursor", func(gtx Context) Dimensions {
+			return intro.cards(gtx, &intro.cursor, len(cursorStyles), cursorCard, intro.cursorCard)
 		}),
 	)
+}
+
+func (intro *Intro) fontCard(gtx Context, index int, lit float32) {
+	th := intro.app.Kit().Th
+	family := fonts.TerminalFonts[index]
+	tint := kit.Lerp(th.TextMuted, th.Text, lit)
+
+	layout.Center.Layout(gtx, func(gtx Context) Dimensions {
+		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx Context) Dimensions { return intro.inFont(gtx, family, fontSample, tint, "Ag=>") }),
+			layout.Rigid(kit.Gap(4)),
+			layout.Rigid(func(gtx Context) Dimensions { return intro.inFont(gtx, family, th.TextSizeSmall, tint, family) }),
+		)
+	})
+}
+
+func (intro *Intro) cursorCard(gtx Context, index int, lit float32) {
+	ui := intro.app.Kit()
+	tint := kit.Lerp(ui.Th.TextMuted, ui.Th.Text, lit)
+
+	layout.Center.Layout(gtx, func(gtx Context) Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx Context) Dimensions {
+				size := image.Pt(gtx.Dp(cursorWidth), gtx.Dp(cursorHeight))
+				area, thin := image.Rectangle{Max: size}, gtx.Dp(cursorThin)
+
+				switch cursorStyles[index] {
+				case config.CursorBar:
+					area.Max.X = thin
+				case config.CursorUnderline:
+					area.Min.Y = area.Max.Y - thin
+				}
+
+				kit.Rect(gtx, area.Add(image.Pt((size.X-area.Dx())/2, 0)), tint)
+				return Dimensions{Size: size}
+			}),
+			layout.Rigid(kit.Gap(10)),
+			layout.Rigid(func(gtx Context) Dimensions {
+				return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, Color: tint}, cursorNames[index])
+			}),
+		)
+	})
 }
 
 func (intro *Intro) security(gtx Context) Dimensions {
@@ -190,61 +208,17 @@ func (intro *Intro) security(gtx Context) Dimensions {
 }
 
 func (intro *Intro) servers(gtx Context) Dimensions {
-	ui := intro.app.Kit()
-	th := ui.Th
-
-	order := firstRow
-	option := func(clk *widget.Clickable, ic *icons.Icon, title, text, button string, done bool) layout.FlexChild {
-		order++
-		return layout.Rigid(intro.rise(order, func(gtx Context) Dimensions {
-			return layout.Inset{Bottom: 12}.Layout(gtx, func(gtx Context) Dimensions {
-				macro := op.Record(gtx.Ops)
-				dims := layout.Inset{Top: 4, Bottom: 4}.Layout(gtx, func(gtx Context) Dimensions {
-					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx Context) Dimensions { return ic.Layout(gtx, 20, th.TextMuted) }),
-						layout.Rigid(kit.Gap(14)),
-						layout.Flexed(1, func(gtx Context) Dimensions {
-							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-								layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{Weight: font.Medium}, title) }),
-								layout.Rigid(func(gtx Context) Dimensions {
-									if text == "" {
-										return Dimensions{}
-									}
-
-									return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, text)
-								}),
-							)
-						}),
-						layout.Rigid(kit.Gap(12)),
-						layout.Rigid(func(gtx Context) Dimensions {
-							if done {
-								return kit.Tick(gtx, 18, th.Text, 1)
-							}
-
-							return ui.Button(gtx, clk, kit.Secondary, nil, button)
-						}),
-					)
-				})
-				call := macro.Stop()
-				call.Add(gtx.Ops)
-				return dims
-			})
-		}))
-	}
-
-	var children []layout.FlexChild
+	var rows []layout.FlexChild
 
 	if intro.sshHosts > 0 {
-		children = append(children, option(&intro.importSSH, icons.DownloadOutline, "Import ~/.ssh/config",
-			found(intro.sshHosts), "Import", intro.imported))
+		rows = append(rows,
+			layout.Rigid(intro.rise(firstRow, intro.action(&intro.importSSH, icons.DownloadOutline, "Import ~/.ssh/config", found(intro.sshHosts), intro.imported))),
+			layout.Rigid(kit.Gap(cardGap)),
+		)
 	}
 
-	children = append(children,
-		option(&intro.addHost, icons.PlusOutline, "Add a host", "", "Add", intro.openEditor),
-	)
-
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	rows = append(rows, layout.Rigid(intro.rise(firstRow+1, intro.action(&intro.addHost, icons.PlusOutline, "Add a host", "SSH or RDP", intro.openEditor))))
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 }
 
 func found(count int) string {
@@ -270,39 +244,24 @@ func (intro *Intro) group(gtx Context, rows ...layout.Widget) Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, items...)
 }
 
-func (intro *Intro) row(title, text string, control layout.Widget) layout.Widget {
-	ui := intro.app.Kit()
-	th := ui.Th
-
-	return func(gtx Context) Dimensions {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Flexed(1, func(gtx Context) Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{Weight: font.Medium}, title) }),
-					layout.Rigid(func(gtx Context) Dimensions {
-						if text == "" {
-							return Dimensions{}
-						}
-
-						return layout.Inset{Top: 2}.Layout(gtx, func(gtx Context) Dimensions {
-							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, text)
-						})
-					}),
-				)
-			}),
-			layout.Rigid(kit.Gap(16)),
-			layout.Rigid(control),
-		)
-	}
-}
-
 const (
-	iconTile       = 40
+	iconTile       = 44
 	iconTileCorner = 0.22
-	iconTileMark   = 0.28
-	iconRing       = 4
-	controlWidth   = 220
+	iconTileMark   = 0.3
+	iconRim        = 0.16
+	iconCard       = unit.Dp(76)
+	fontCard       = unit.Dp(84)
+	fontSample     = unit.Sp(24)
+	cursorCard     = unit.Dp(48)
+	cursorWidth    = unit.Dp(9)
+	cursorHeight   = unit.Dp(18)
+	cursorThin     = unit.Dp(2)
 	rowGap         = 22
 
 	chosenKey uint8 = 100
+)
+
+var (
+	iconNames   = []string{"Dark", "Light"}
+	cursorNames = []string{"Block", "Bar", "Underline"}
 )

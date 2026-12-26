@@ -24,6 +24,9 @@ Windgate opens Remote Desktop hosts next to your terminals, any pane can fill th
 - The welcome phrase comes out from behind the logo as the logo rises.
 - Step titles rise out of a soft edge, going back plays the motion the other way, and Back and Continue stay on screen between steps.
 - The welcome shows a small Windgate that follows what you choose. It previews a theme when you point at it, types with your shell, font and cursor, fills the lock screen as you type your master password, and ticks each server as it is imported. The last step answers to the keys you press, and Ctrl+Shift+P opens Search Everywhere.
+- Fonts, cursors and the app icon are picked from cards that show how they look, shells have their icon, and importing or adding hosts takes the whole card.
+- The last step presses each shortcut and the small Windgate does what it says. Point at one to see it.
+- Skip moves to the next step instead of closing the welcome. Escape still closes it.
 - Finishing the welcome turns the small Windgate into the real one: it grows until it fills the window, and the start screen comes in as it settles.
 - Themes are picked from thumbnails, in the welcome and in Settings › Appearance.
 - Buttons, menus and checkboxes react when you point at them or press them.

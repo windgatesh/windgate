@@ -71,6 +71,7 @@ func (intro *Intro) goTo(step int, now time.Time) {
 	intro.former = intro.step
 	intro.step, intro.stepAt, intro.passErr = step, now, ""
 	intro.body.Position = layout.Position{}
+	intro.demo.restart(now)
 }
 
 func (intro *Intro) shownStep(now time.Time) (step int, leaving bool) {

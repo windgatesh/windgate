@@ -35,12 +35,8 @@ const (
 	keysLift    = 44
 	keysDrop    = 164
 
-	pressEvery   = 3200 * time.Millisecond
-	pressWait    = 1500 * time.Millisecond
-	pressTime    = 460 * time.Millisecond
-	pressStagger = 90 * time.Millisecond
-	pressDepth   = 5
-	settleTime   = block.MoveTime
+	pressDepth = 5
+	settleTime = block.MoveTime
 
 	importTime    = 420 * time.Millisecond
 	importStagger = 110 * time.Millisecond
@@ -120,7 +116,7 @@ func (intro *Intro) pressed(gtx Context, index int) float32 {
 		return held
 	}
 
-	since := gtx.Now.Sub(intro.stepAt) - pressWait
+	since := gtx.Now.Sub(intro.demo.from)
 
 	if since < 0 {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(-since)})
@@ -186,6 +182,11 @@ func (intro *Intro) scene(gtx Context) {
 	size := gtx.Constraints.Max
 	stage := intro.stageOf(gtx, size)
 	step, leaving := intro.shownStep(gtx.Now)
+
+	if intro.step == stepDone {
+		intro.followDemo(gtx)
+	}
+
 	since := intro.since(gtx.Now)
 	shown := kit.EaseOut(float32(clamp01((since - sceneIn).Seconds() / sceneFade.Seconds())))
 
@@ -310,21 +311,30 @@ func (intro *Intro) keycap(gtx Context, stage stage, index int, shown float32) {
 	size := image.Pt(stage.size(90), stage.size(64))
 	defer op.Offset(area.Min.Add(area.Max).Sub(size).Div(2)).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(size)
-	layout.Center.Layout(gtx, func(gtx Context) Dimensions {
-		return intro.app.Kit().Label(gtx, kit.TextStyle{Size: stageText(gtx, stage, 17), Weight: font.Medium}, paletteKeys()[index])
-	})
+	label := func(gtx Context, value string) {
+		layout.Center.Layout(gtx, func(gtx Context) Dimensions {
+			return intro.app.Kit().Label(gtx, kit.TextStyle{Size: stageText(gtx, stage, 17), Weight: font.Medium}, value)
+		})
+	}
+
+	if index == blockCount-1 {
+		intro.lastKey(gtx, image.Rectangle{Max: size}, label)
+		return
+	}
+
+	label(gtx, heldKeys()[index])
 }
 
 func stageText(gtx Context, stage stage, size float32) unit.Sp {
 	return unit.Sp(size * stage.unit / gtx.Metric.PxPerSp)
 }
 
-func paletteKeys() [blockCount]string {
+func heldKeys() [blockCount - 1]string {
 	if keys.Command != 0 {
-		return [blockCount]string{"⌃", "⇧", "P"}
+		return [blockCount - 1]string{"⌃", "⇧"}
 	}
 
-	return [blockCount]string{"Ctrl", "Shift", "P"}
+	return [blockCount - 1]string{"Ctrl", "Shift"}
 }
 
 var unbounded = layout.Constraints{Max: image.Pt(1<<16, 1<<16)}

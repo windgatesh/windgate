@@ -146,9 +146,9 @@ func (intro *Intro) drawReplica(gtx Context, frame block.Shape, step int, opacit
 	}
 
 	swapped := replica.swap.Animate(gtx, 1, peekTime)
-	local := replica.local.Animate(gtx, kit.B2F(step == stepTerminal && !intro.Leaving()), kit.Slow)
-	locked := replica.locked.Animate(gtx, kit.B2F(step == stepSecurity && !intro.Leaving()), kit.Slow)
-	search := replica.search.Animate(gtx, kit.B2F(step == stepDone && !intro.Leaving()), kit.Slow)
+	local := replica.local.Animate(gtx, kit.B2F(step == stepTerminal && !intro.Leaving() || intro.showing(showTerminal)), kit.Slow)
+	locked := replica.locked.Animate(gtx, kit.B2F(step == stepSecurity && !intro.Leaving() || intro.showing(showLock)), kit.Slow)
+	search := replica.search.Animate(gtx, kit.B2F(intro.showing(showSearch)), kit.Slow)
 
 	if opacity <= 0 {
 		return
@@ -201,6 +201,8 @@ func (intro *Intro) window(gtx Context, th *theme.Theme, local, locked, search f
 	intro.tabs(gtx, th, local)
 	fadeIn(gtx, 1-local, func() { intro.session(gtx, th) })
 	fadeIn(gtx, local, func() { intro.prompt(gtx, th) })
+	intro.splitPane(gtx, th)
+	intro.hostPanel(gtx, th)
 	fadeIn(gtx, search, func() { intro.palette(gtx, th) })
 	fadeIn(gtx, locked, func() { intro.lockScreen(gtx, th) })
 }
@@ -380,6 +382,12 @@ func (intro *Intro) termLine(gtx Context, th *theme.Theme, row int, spans ...spa
 }
 
 func (intro *Intro) termText(gtx Context, left, top float32, tint color.NRGBA, value string) (width float32) {
+	defer op.Offset(box(left, top, 0, 0).Min).Push(gtx.Ops).Pop()
+	dims := intro.inFont(gtx, fonts.TerminalFonts[intro.termFont.Value], termSize, tint, strings.ReplaceAll(value, " ", "\u00a0"))
+	return float32(dims.Size.X) / replicaDetail
+}
+
+func (intro *Intro) inFont(gtx Context, family string, size unit.Sp, tint color.NRGBA, value string) Dimensions {
 	replica := &intro.replica
 
 	if replica.shaper == nil {
@@ -388,11 +396,8 @@ func (intro *Intro) termText(gtx Context, left, top float32, tint color.NRGBA, v
 
 	material := op.Record(gtx.Ops)
 	paint.ColorOp{Color: tint}.Add(gtx.Ops)
-	color := material.Stop()
-	defer op.Offset(box(left, top, 0, 0).Min).Push(gtx.Ops).Pop()
-	face := font.Font{Typeface: font.Typeface(fonts.TerminalFonts[intro.termFont.Value])}
-	dims := widget.Label{MaxLines: 1}.Layout(gtx, replica.shaper, face, termSize, strings.ReplaceAll(value, " ", "\u00a0"), color)
-	return float32(dims.Size.X) / replicaDetail
+	filled := material.Stop()
+	return widget.Label{MaxLines: 1}.Layout(gtx, replica.shaper, font.Font{Typeface: font.Typeface(family)}, size, value, filled)
 }
 
 func (intro *Intro) session(gtx Context, th *theme.Theme) {

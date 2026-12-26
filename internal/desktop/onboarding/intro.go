@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -55,16 +54,14 @@ const (
 
 var cursorStyles = []string{config.CursorBlock, config.CursorBar, config.CursorUnderline}
 
+var appIcons = []string{config.AppIconDark, config.AppIconLight}
+
 var titles = [steps]string{
 	stepLook:     "Pick a theme",
 	stepTerminal: "Your terminal",
 	stepSecurity: "Set a master password",
 	stepHosts:    "Add your servers",
 	stepDone:     "Three keys away",
-}
-
-var says = [steps]string{
-	stepDone: "Press them to find anything.",
 }
 
 type Intro struct {
@@ -97,12 +94,12 @@ type Intro struct {
 	blocker bool
 	body    kit.ScrollList
 
-	themes    themegrid.Grid
-	iconDark  widget.Clickable
-	iconLight widget.Clickable
-	termFont  kit.Select
-	shell     kit.Select
-	cursor    kit.Segmented
+	themes   themegrid.Grid
+	termFont choice
+	shell    kit.Select
+	cursor   choice
+	appIcon  choice
+	demo     demo
 
 	password, confirm widget.Editor
 	osUnlock          widget.Bool
@@ -146,6 +143,10 @@ func New(app base.Host) *Intro {
 		if cursorStyle == settings.CursorStyle {
 			intro.cursor.Value = index
 		}
+	}
+
+	if settings.AppIcon == config.AppIconLight {
+		intro.appIcon.Value = 1
 	}
 
 	if home, err := os.UserHomeDir(); err == nil {
@@ -232,12 +233,8 @@ func (intro *Intro) update(gtx Context) bool {
 
 	intro.readKeys(gtx)
 
-	if intro.iconDark.Clicked(gtx) {
-		intro.apply(func(settings *config.Settings) { settings.AppIcon = config.AppIconDark })
-	}
-
-	if intro.iconLight.Clicked(gtx) {
-		intro.apply(func(settings *config.Settings) { settings.AppIcon = config.AppIconLight })
+	if icon := appIcons[intro.appIcon.Value]; icon != settings.AppIcon {
+		intro.apply(func(settings *config.Settings) { settings.AppIcon = icon })
 	}
 
 	if file := fonts.TerminalFonts[intro.termFont.Value]; file != settings.TerminalFont {
@@ -267,7 +264,7 @@ func (intro *Intro) update(gtx Context) bool {
 		intro.goTo(stepDone, now)
 	}
 
-	for {
+	for !intro.shell.IsOpen() {
 		ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
 
 		if !ok {
@@ -280,15 +277,17 @@ func (intro *Intro) update(gtx Context) bool {
 		}
 	}
 
-	if intro.skip.Clicked(gtx) {
-		intro.leave(now)
-		return false
-	}
-
 	_, changing := intro.shownStep(now)
 
 	if intro.back.Clicked(gtx) && !changing && intro.step > 0 {
 		intro.goTo(intro.step-1, now)
+	}
+
+	if intro.skip.Clicked(gtx) && !changing && intro.step < stepDone {
+		intro.password.SetText("")
+		intro.confirm.SetText("")
+		intro.goTo(intro.step+1, now)
+		return false
 	}
 
 	if intro.next.Clicked(gtx) && !changing {
@@ -355,8 +354,6 @@ func (intro *Intro) shutInput(gtx Context) {
 }
 
 func (intro *Intro) content(gtx Context, step int) {
-	ui := intro.app.Kit()
-	th := ui.Th
 	_, column := intro.places(gtx, gtx.Constraints.Max)
 	_, leaving := intro.shownStep(gtx.Now)
 
@@ -370,18 +367,7 @@ func (intro *Intro) content(gtx Context, step int) {
 	gtx.Constraints.Max.Y = max(gtx.Constraints.Max.Y-reserved, 0)
 	macro := op.Record(gtx.Ops)
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(intro.title(func(gtx Context) Dimensions {
-			return ui.Label(gtx, kit.TextStyle{Size: titleSize, Weight: font.SemiBold}, titles[step])
-		})),
-		layout.Rigid(intro.rise(1, func(gtx Context) Dimensions {
-			if says[step] == "" {
-				return Dimensions{}
-			}
-
-			return layout.Inset{Top: saysGap}.Layout(gtx, func(gtx Context) Dimensions {
-				return ui.Label(gtx, kit.TextStyle{Color: th.TextMuted, MaxLines: 3}, says[step])
-			})
-		})),
+		layout.Rigid(intro.title(titles[step])),
 		layout.Rigid(kit.Gap(26-bodyRoom)),
 		layout.Flexed(1, func(gtx Context) Dimensions { return intro.scrollBody(gtx, step) }),
 	)
@@ -397,7 +383,6 @@ func (intro *Intro) content(gtx Context, step int) {
 
 const (
 	titleSize = unit.Sp(34)
-	saysGap   = unit.Dp(8)
 	bodyRoom  = unit.Dp(18)
 )
 

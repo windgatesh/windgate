@@ -17,15 +17,19 @@ import (
 	"gioui.org/unit"
 
 	"github.com/windgatesh/windgate/internal/common/block"
+	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/mark"
 )
 
 const (
 	HomeMark    = unit.Dp(60)
-	homeSize    = unit.Sp(50)
-	homeSmall   = unit.Sp(34)
-	homeGap     = unit.Dp(34)
+	homeSize    = unit.Sp(62)
+	homeSmall   = unit.Sp(42)
+	homeGap     = unit.Dp(38)
+	startHeight = unit.Dp(46)
+	startSize   = unit.Sp(16)
+	startPress  = 0.05
 	homeRise    = unit.Dp(20)
 	homeStagger = 90 * time.Millisecond
 	homeTime    = 850 * time.Millisecond
@@ -38,9 +42,14 @@ const (
 
 	phraseSmall = 0.45
 	phraseFade  = 0.35
+	phrasePitch = 0.9
+	phraseLag   = 110 * time.Millisecond
 )
 
-var homePhrase = [...]string{"Your servers,", "one window."}
+var (
+	homePhrase = [...]string{"Your servers,", "one window."}
+	phraseInk  = [...]float32{0.6, 1}
+)
 
 var forwardKeys = map[key.Name]struct{}{key.NameReturn: {}, key.NameEnter: {}, key.NameSpace: {}, key.NameRightArrow: {}}
 
@@ -209,7 +218,7 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 			layout.Rigid(kit.Gap(homeGap)),
 			phraseRise(func(gtx Context) Dimensions { return intro.phrase(gtx, style, since, arriving) }),
 			layout.Rigid(kit.Gap(homeGap)),
-			rise(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.begin, kit.Primary, nil, "Get started") }),
+			rise(func(gtx Context) Dimensions { return intro.startButton(gtx) }),
 		)
 		intro.lift.Store(math.Float32bits(float32(dims.Size.Y-logo.Y) / 2))
 		return dims
@@ -233,47 +242,88 @@ func (intro *Intro) unlifted(gtx Context) float32 {
 }
 
 func (intro *Intro) phrase(gtx Context, style kit.TextStyle, since time.Duration, arriving bool) Dimensions {
-	shown := float32(1)
-
-	if arriving {
-		shown = block.Glide(float32(clamp01((since - phraseAt).Seconds() / phraseTime.Seconds())))
-	}
-
-	macro := op.Record(gtx.Ops)
 	gtx.Constraints.Min = image.Point{}
-	lines := make([]layout.FlexChild, 0, len(homePhrase))
+	var calls [len(homePhrase)]op.CallOp
+	var sizes [len(homePhrase)]image.Point
+	var whole image.Point
 
-	for _, line := range homePhrase {
-		lines = append(lines, layout.Rigid(func(gtx Context) Dimensions { return intro.app.Kit().Label(gtx, style, line) }))
+	for index, line := range homePhrase {
+		style.Color = kit.Fade(intro.app.Kit().Th.Text, phraseInk[index])
+		macro := op.Record(gtx.Ops)
+		sizes[index] = intro.app.Kit().Label(gtx, style, line).Size
+		calls[index] = macro.Stop()
+		whole = image.Pt(max(whole.X, sizes[index].X), whole.Y+int(float32(sizes[index].Y)*phrasePitch))
 	}
 
-	dims := layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx, lines...)
-	whole := macro.Stop()
+	gap := gtx.Dp(homeGap)
+	area := image.Rect(-whole.X, int(intro.unlifted(gtx))-gap, 2*whole.X, 3*whole.Y)
+	top := 0
 
-	if shown <= 0 {
-		gtx.Execute(op.InvalidateCmd{})
-		return dims
-	}
+	for index, call := range calls {
+		size := sizes[index]
+		place := f32.Pt(float32(whole.X-size.X)/2, float32(top)-float32(size.Y)*(1-phrasePitch)/2)
+		top += int(float32(size.Y) * phrasePitch)
+		shown := float32(1)
 
-	if shown < 1 {
-		gtx.Execute(op.InvalidateCmd{})
-		gap := gtx.Dp(homeGap)
+		if arriving {
+			lag := phraseAt + time.Duration(len(homePhrase)-1-index)*phraseLag
+			shown = glided(gtx, since-lag, phraseTime)
+		}
+
+		if shown <= 0 {
+			continue
+		}
+
 		scale := phraseSmall + (1-phraseSmall)*shown
-		top := f32.Pt(float32(dims.Size.X)/2, 0)
-		hidden := float32(dims.Size.Y)*phraseSmall + float32(gap)
-		area := image.Rect(-dims.Size.X, int(intro.unlifted(gtx))-gap, 2*dims.Size.X, 3*dims.Size.Y)
-
-		unveil(gtx, area, false, func() {
-			defer op.Affine(f32.AffineId().Scale(top, f32.Pt(scale, scale)).Offset(f32.Pt(0, -hidden*(1-shown)))).Push(gtx.Ops).Pop()
+		hidden := place.Y + float32(size.Y)*phraseSmall + float32(gap)
+		draw := func() {
+			moved := f32.AffineId().Scale(f32.Pt(float32(size.X)/2, 0), f32.Pt(scale, scale)).Offset(place.Sub(f32.Pt(0, hidden*(1-shown))))
+			defer op.Affine(moved).Push(gtx.Ops).Pop()
 			defer paint.PushOpacity(gtx.Ops, min(shown/phraseFade, 1)).Pop()
-			whole.Add(gtx.Ops)
-		})
+			call.Add(gtx.Ops)
+		}
 
-		return dims
+		if shown >= 1 {
+			draw()
+			continue
+		}
+
+		unveil(gtx, area, false, draw)
 	}
 
-	whole.Add(gtx.Ops)
-	return dims
+	return Dimensions{Size: whole}
+}
+
+func (intro *Intro) startButton(gtx Context) Dimensions {
+	ui := intro.app.Kit()
+	th := ui.Th
+	click := &intro.begin
+	hover := ui.Hover(gtx, kit.Key(click, cardKey), click.Hovered())
+	pressed := ui.Animated(gtx, kit.Key(click, cardKey+1), kit.B2F(click.Pressed()), kit.Fast)
+
+	return click.Layout(gtx, func(gtx Context) Dimensions {
+		macro := op.Record(gtx.Ops)
+		gtx.Constraints.Min = image.Pt(0, gtx.Dp(startHeight))
+		dims := layout.Inset{Left: 24, Right: 20}.Layout(gtx, func(gtx Context) Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx Context) Dimensions {
+					return ui.Label(gtx, kit.TextStyle{Size: startSize, Weight: font.SemiBold, Color: th.OnAccent}, "Get started")
+				}),
+				layout.Rigid(kit.Gap(10)),
+				layout.Rigid(func(gtx Context) Dimensions {
+					defer op.Affine(f32.AffineId().Offset(f32.Pt(float32(gtx.Dp(arrowReach))*hover, 0))).Push(gtx.Ops).Pop()
+					return icons.ArrowRight.Layout(gtx, 18, th.OnAccent)
+				}),
+			)
+		})
+		content := macro.Stop()
+		scale := 1 - startPress*pressed
+		defer op.Affine(f32.AffineId().Scale(layout.FPt(dims.Size).Div(2), f32.Pt(scale, scale))).Push(gtx.Ops).Pop()
+		kit.RRect(gtx, image.Rectangle{Max: dims.Size}, dims.Size.Y/2, kit.Lerp(th.Accent, th.AccentHover, hover))
+		content.Add(gtx.Ops)
+		kit.Cursor(gtx, dims.Size, pointer.CursorPointer)
+		return dims
+	})
 }
 
 func (intro *Intro) since(now time.Time) time.Duration {
