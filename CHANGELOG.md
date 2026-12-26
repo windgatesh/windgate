@@ -22,6 +22,7 @@ Windgate opens Remote Desktop hosts next to your terminals, any pane can fill th
 - The first launch opens from a black tile with the logo, which grows until it is the window while the logo moves to its place. On Windows this happens over the dimmed desktop. Any key or click skips ahead, and the desktop part is left out while something fills the screen.
 - Folds of silk move slowly behind the welcome, in the colors of the theme you choose.
 - The welcome shows a small Windgate that follows what you choose. It previews a theme when you point at it, types with your shell, font and cursor, fills the lock screen as you type your master password, and ticks each server as it is imported. The last step answers to the keys you press, and Ctrl+Shift+P opens Search Everywhere.
+- Finishing the welcome turns the small Windgate into the real one: it grows until it fills the window, and the start screen comes in as it settles.
 - Themes are picked from thumbnails, in the welcome and in Settings › Appearance.
 - Buttons, menus and checkboxes react when you point at them or press them.
 - The same block follows you in the app. It lands on the logo or the cursor when Windgate starts, waits in the middle while a host connects and then becomes the cursor.
