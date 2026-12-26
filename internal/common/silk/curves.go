@@ -3,12 +3,10 @@ package silk
 import "math"
 
 const (
-	toneSteps = 1024
-	toneReach = 8
-
-	middle   = 0.27
-	contrast = 1.7
-	ceiling  = 0.75
+	curveSteps = 1024
+	fadeReach  = 16
+	glareReach = 4
+	glareCurve = 2.4
 
 	turnFirst   = 2 * math.Pi
 	turnThird   = -turnFirst * turnFirst * turnFirst / 6
@@ -17,21 +15,35 @@ const (
 	turnNinth   = -turnSeventh * turnFirst * turnFirst / 72
 )
 
-var tones = tabulate()
-
-func tabulate() (table [toneSteps + 2]float64) {
-	for step := range table {
-		even := float64(step) * toneReach / toneSteps
-		table[step] = ceiling * (1 - math.Exp(-middle*math.Pow(even, contrast)/ceiling))
-	}
-
-	return table
+type curve struct {
+	values [curveSteps + 2]float64
+	reach  float64
 }
 
-func tone(even float64) float64 {
-	at := min(max(even, 0), toneReach) * (toneSteps / toneReach)
-	step := int(at)
-	return tones[step] + (tones[step+1]-tones[step])*(at-float64(step))
+var (
+	fades  = tabulate(fadeReach, func(at float64) float64 { return math.Exp(-at) })
+	glares = tabulate(glareReach, func(at float64) float64 { return math.Pow(at, glareCurve) })
+)
+
+func tabulate(reach float64, value func(at float64) float64) *curve {
+	curve := &curve{reach: reach}
+
+	for step := range curve.values {
+		curve.values[step] = value(float64(step) * reach / curveSteps)
+	}
+
+	return curve
+}
+
+func (curve *curve) at(position float64) float64 {
+	along := min(max(position, 0), curve.reach) * (curveSteps / curve.reach)
+	step := int(along)
+	return curve.values[step] + (curve.values[step+1]-curve.values[step])*(along-float64(step))
+}
+
+func bump(away, width float64) float64 {
+	away /= width
+	return fades.at(away * away)
 }
 
 func wave(angle float64) float64 {
@@ -40,4 +52,17 @@ func wave(angle float64) float64 {
 	bent := 0.25 - math.Abs(math.Abs(turn)-0.25)
 	square := bent * bent
 	return math.Copysign(bent*(turnFirst+square*(turnThird+square*(turnFifth+square*(turnSeventh+square*turnNinth)))), turn)
+}
+
+func swing(angle float64) float64 {
+	return 0.5 + 0.5*wave(angle)
+}
+
+func smooth(progress float64) float64 {
+	progress = min(max(progress, 0), 1)
+	return progress * progress * (3 - 2*progress)
+}
+
+func between(from, to, progress float64) float64 {
+	return from + (to-from)*progress
 }

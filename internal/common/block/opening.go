@@ -16,9 +16,9 @@ const (
 	gatherTime = 200 * time.Millisecond
 	gatherBy   = 0.06
 	GrowAt     = gatherAt + gatherTime
-	growTime   = 1120 * time.Millisecond
+	growTime   = 900 * time.Millisecond
 	Length     = GrowAt + growTime
-	liftAt     = GrowAt + 340*time.Millisecond
+	LiftAt     = Length - 60*time.Millisecond
 	liftTime   = 1000 * time.Millisecond
 	growRate   = 9
 
@@ -53,7 +53,7 @@ func Opening(elapsed time.Duration, size image.Point, scale, corner float32) Mom
 		Opacity: share(elapsed, appearFade),
 		Rim:     tileRim * (1 - grown),
 		Mark:    tileMark*tile + (1-tileMark*tile)*grown,
-		Lifted:  glide(elapsed-liftAt, liftTime),
+		Lifted:  glide(elapsed-LiftAt, liftTime),
 	}
 }
 

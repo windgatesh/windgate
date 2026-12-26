@@ -91,7 +91,7 @@ func (intro *Intro) shapes(gtx Context, stage stage) [blockCount]block.Shape {
 		return intro.keycaps(gtx, stage)
 	}
 
-	return all(intro.phraseEnd)
+	return all(intro.caretShape(gtx))
 }
 
 func (intro *Intro) keycaps(gtx Context, stage stage) (caps [blockCount]block.Shape) {
@@ -202,19 +202,19 @@ func (intro *Intro) scene(gtx Context) {
 
 	targets := intro.shapes(gtx, stage)
 
-	if intro.step == stepHome && intro.former == noStep && since < writeLength && !kit.Still() {
-		shape := intro.writing(since)
-		shape.Draw(gtx, paper(intro.app.Kit().Th))
-
+	if intro.step == stepHome {
 		for index := range intro.blocks {
-			intro.blocks[index].Set(shape)
+			intro.blocks[index].Set(targets[index])
 		}
 
-		gtx.Execute(op.InvalidateCmd{})
 		return
 	}
 
 	tint := intro.blockTint(visible)
+
+	if intro.former == stepHome {
+		tint = kit.Fade(tint, visible)
+	}
 
 	if intro.resting(gtx, since) {
 		tint = color.NRGBA{}
@@ -230,7 +230,7 @@ func (intro *Intro) scene(gtx Context) {
 	for index := blockCount - 1; index >= 0; index-- {
 		shape, _ := intro.blocks[index].Move(gtx, targets[index], block.MoveTime)
 
-		if since > settleTime {
+		if since > settleTime || intro.former == stepHome {
 			shape = targets[index]
 			intro.blocks[index].Set(shape)
 		}

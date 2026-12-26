@@ -84,12 +84,10 @@ type Intro struct {
 	former  int
 	cloth   cloth
 
-	lines     [len(homePhrase)]line
-	phraseEnd block.Shape
-	lift      atomic.Uint32
-	behind    op.CallOp
-	typedLen  int
-	skipped   atomic.Bool
+	lift     atomic.Uint32
+	behind   op.CallOp
+	typedLen int
+	skipped  atomic.Bool
 
 	finishArrival func()
 
@@ -367,9 +365,9 @@ func (intro *Intro) content(gtx Context, step int) {
 	gtx.Constraints = layout.Constraints{Min: image.Pt(column.Dx(), 0), Max: column.Size()}
 	macro := op.Record(gtx.Ops)
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx Context) Dimensions {
-			return intro.title(gtx, titles[step], kit.TextStyle{Size: titleSize, Weight: font.SemiBold})
-		}),
+		layout.Rigid(intro.rise(0, func(gtx Context) Dimensions {
+			return ui.Label(gtx, kit.TextStyle{Size: titleSize, Weight: font.SemiBold}, titles[step])
+		})),
 		layout.Rigid(intro.rise(1, func(gtx Context) Dimensions {
 			if says[step] == "" {
 				return Dimensions{}

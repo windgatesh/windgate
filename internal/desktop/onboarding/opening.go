@@ -29,15 +29,15 @@ const (
 	homeRise    = unit.Dp(20)
 	homeStagger = 90 * time.Millisecond
 	homeTime    = 850 * time.Millisecond
-	homeAt      = block.Length - 160*time.Millisecond
+	homeAt      = block.LiftAt
 	homeRested  = time.Minute
-	buttonAt    = writeLength - 200*time.Millisecond
+	phraseAt    = 140 * time.Millisecond
+	phraseTime  = 1150 * time.Millisecond
+	buttonAt    = 520 * time.Millisecond
 	markTime    = 900 * time.Millisecond
 
-	phraseGap    = 0.16
-	phraseWidth  = 0.3
-	phraseHeight = 0.86
-	phraseRound  = 0.08
+	phraseSmall = 0.45
+	phraseFade  = 0.35
 )
 
 var homePhrase = [...]string{"Your servers,", "one window."}
@@ -179,10 +179,11 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 		return layout.Rigid(func(gtx Context) Dimensions { return kit.Rise(gtx, shown, image.Pt(0, gtx.Dp(homeRise)), content) })
 	}
 
-	logoRise := rise
+	logoRise, phraseRise := rise, rise
 
 	if arriving {
 		logoRise = func(content layout.Widget) layout.FlexChild { return layout.Rigid(content) }
+		phraseRise = logoRise
 	}
 
 	gtx.Constraints = layout.Exact(size)
@@ -191,8 +192,7 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 			logoRise(func(gtx Context) Dimensions {
 				if arriving {
 					logo = mark.Size(gtx, ui.Th.Name, HomeMark)
-					unlifted := intro.Lift() * (1 - block.Opening(gtx.Now.Sub(intro.openAt), size, 1, 0).Lifted)
-					defer op.Affine(f32.AffineId().Offset(f32.Pt(0, unlifted))).Push(gtx.Ops).Pop()
+					defer op.Affine(f32.AffineId().Offset(f32.Pt(0, intro.unlifted(gtx)))).Push(gtx.Ops).Pop()
 					return mark.Paint(gtx, ui.Th.Name, HomeMark, paper(ui.Th))
 				}
 
@@ -207,12 +207,11 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 				return dims
 			}),
 			layout.Rigid(kit.Gap(homeGap)),
-			layout.Rigid(func(gtx Context) Dimensions { return intro.phrase(gtx, style, since, arriving) }),
+			phraseRise(func(gtx Context) Dimensions { return intro.phrase(gtx, style, since, arriving) }),
 			layout.Rigid(kit.Gap(homeGap)),
 			rise(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.begin, kit.Primary, nil, "Get started") }),
 		)
 		intro.lift.Store(math.Float32bits(float32(dims.Size.Y-logo.Y) / 2))
-		intro.placeLines(image.Pt((size.X-dims.Size.X)/2, (size.Y-dims.Size.Y)/2+logo.Y+gtx.Dp(homeGap)))
 		return dims
 	})
 }
@@ -226,13 +225,46 @@ func (intro *Intro) fadeHome(gtx Context, step int, opacity float32) {
 	intro.home(gtx, gtx.Constraints.Max)
 }
 
-func (intro *Intro) placeLines(at image.Point) {
-	for row := range intro.lines {
-		intro.lines[row].from += float32(at.X)
-		intro.lines[row].end = intro.lines[row].end.Move(at)
+func (intro *Intro) unlifted(gtx Context) float32 {
+	return intro.Lift() * (1 - block.Opening(gtx.Now.Sub(intro.openAt), gtx.Constraints.Max, 1, 0).Lifted)
+}
+
+func (intro *Intro) phrase(gtx Context, style kit.TextStyle, since time.Duration, arriving bool) Dimensions {
+	shown := float32(1)
+
+	if arriving {
+		shown = block.Glide(float32(clamp01((since - phraseAt).Seconds() / phraseTime.Seconds())))
 	}
 
-	intro.phraseEnd = intro.lines[len(intro.lines)-1].end
+	macro := op.Record(gtx.Ops)
+	gtx.Constraints.Min = image.Point{}
+	lines := make([]layout.FlexChild, 0, len(homePhrase))
+
+	for _, line := range homePhrase {
+		lines = append(lines, layout.Rigid(func(gtx Context) Dimensions { return intro.app.Kit().Label(gtx, style, line) }))
+	}
+
+	dims := layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx, lines...)
+	whole := macro.Stop()
+
+	if shown <= 0 {
+		gtx.Execute(op.InvalidateCmd{})
+		return dims
+	}
+
+	if shown < 1 {
+		gtx.Execute(op.InvalidateCmd{})
+		gap := gtx.Dp(homeGap)
+		scale := phraseSmall + (1-phraseSmall)*shown
+		top := f32.Pt(float32(dims.Size.X)/2, 0)
+		hidden := float32(dims.Size.Y)*phraseSmall + float32(gap)
+		defer clip.Rect(image.Rect(-dims.Size.X, int(intro.unlifted(gtx))-gap, 2*dims.Size.X, 3*dims.Size.Y)).Push(gtx.Ops).Pop()
+		defer op.Affine(f32.AffineId().Scale(top, f32.Pt(scale, scale)).Offset(f32.Pt(0, -hidden*(1-shown)))).Push(gtx.Ops).Pop()
+		defer paint.PushOpacity(gtx.Ops, min(shown/phraseFade, 1)).Pop()
+	}
+
+	whole.Add(gtx.Ops)
+	return dims
 }
 
 func (intro *Intro) since(now time.Time) time.Duration {

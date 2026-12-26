@@ -22,7 +22,7 @@ func ArrivalDim(elapsed time.Duration) float32 {
 }
 
 func ArrivalLook(th *theme.Theme, elapsed time.Duration) silk.Look {
-	return silk.Look{Base: theme.Solid(th.Window), Light: theme.Solid(th.Text), Strength: clothHome * clothArrived(elapsed), Calm: clothMiddle}
+	return clothLook(th, elapsed)
 }
 
 func (intro *Intro) Lift() float32 {
