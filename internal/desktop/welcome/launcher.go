@@ -88,7 +88,7 @@ func (screen *Screen) launcher(app base.Host, gtx Context, recent []vault.Host) 
 			for _, host := range recent {
 				rows = append(rows, func(gtx Context) Dimensions {
 					return layout.Inset{Left: launcherRowInset, Right: launcherRowInset}.Layout(gtx, func(gtx Context) Dimensions {
-						return screen.recentRow(app, gtx, host)
+						return screen.recentRow(app, gtx, host, launcherRowInset)
 					})
 				})
 			}
@@ -96,7 +96,7 @@ func (screen *Screen) launcher(app base.Host, gtx Context, recent []vault.Host) 
 			children = append(children,
 				layout.Rigid(kit.Gap(24)),
 				rise(func(gtx Context) Dimensions {
-					return layout.Inset{Left: 4, Bottom: 8}.Layout(gtx, func(gtx Context) Dimensions { return ui.PanelTitle(gtx, "Recent") })
+					return layout.Inset{Left: launcherPadding + 2*launcherRowInset, Bottom: 8}.Layout(gtx, func(gtx Context) Dimensions { return ui.PanelTitle(gtx, "Recent") })
 				}),
 				rise(func(gtx Context) Dimensions { return screen.card(gtx, rows...) }),
 			)

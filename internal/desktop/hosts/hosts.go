@@ -520,7 +520,7 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 			hostMenuEdit:      {Label: "Edit…", Icon: icons.Edit},
 			hostMenuDuplicate: {Label: "Duplicate", Icon: icons.Copy},
 			hostMenuMove:      {Label: "Move to folder…", Icon: icons.FolderOutline},
-			hostMenuCopy:      {Label: copyLabel(*host)},
+			hostMenuCopy:      {Label: copyLabel(*host), Icon: icons.Terminal},
 			hostMenuSep2:      kit.Separator(),
 			hostMenuDelete:    {Label: "Delete", Icon: icons.Delete, Danger: true},
 		}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
