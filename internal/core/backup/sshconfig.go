@@ -8,6 +8,7 @@ import (
 )
 
 func SSHConfig(hosts []vault.Host) []byte {
+	hosts = vault.SSHHosts(hosts)
 	aliases := map[string]string{}
 	used := map[string]bool{}
 

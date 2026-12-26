@@ -27,6 +27,24 @@ const (
 )
 
 const (
+	ProtocolSSH = ""
+	ProtocolRDP = "rdp"
+)
+
+const (
+	defaultSSHPort = 22
+	defaultRDPPort = 3389
+)
+
+func DefaultPort(protocol string) int {
+	if protocol == ProtocolRDP {
+		return defaultRDPPort
+	}
+
+	return defaultSSHPort
+}
+
+const (
 	ForwardLocal   = "local"
 	ForwardRemote  = "remote"
 	ForwardDynamic = "dynamic"
@@ -35,6 +53,7 @@ const (
 type Host struct {
 	ID             string    `json:"id"`
 	Label          string    `json:"label"`
+	Protocol       string    `json:"protocol,omitempty"`
 	Address        string    `json:"address"`
 	Port           int       `json:"port"`
 	Username       string    `json:"username"`
@@ -56,6 +75,8 @@ type Host struct {
 	OS             string    `json:"os,omitempty"`
 	SFTP           string    `json:"sftp,omitempty"`
 	SFTPDir        string    `json:"sftpDir,omitempty"`
+	Domain         string    `json:"domain,omitempty"`
+	KeepClipboard  bool      `json:"keepClipboard,omitempty"`
 	Created        time.Time `json:"created"`
 	LastUsed       time.Time `json:"lastUsed,omitzero"`
 }
@@ -66,7 +87,27 @@ const (
 	SFTPNever   = "never"
 )
 
+func (host Host) RDP() bool {
+	return host.Protocol == ProtocolRDP
+}
+
+func (host Host) EffectivePort() int {
+	if host.Port != 0 {
+		return host.Port
+	}
+
+	return DefaultPort(host.Protocol)
+}
+
+func SSHHosts(hosts []Host) []Host {
+	return slices.DeleteFunc(slices.Clone(hosts), Host.RDP)
+}
+
 func (host Host) OpensSFTP(byDefault bool) bool {
+	if host.RDP() {
+		return false
+	}
+
 	switch host.SFTP {
 	case SFTPAlways:
 		return true
@@ -92,8 +133,8 @@ func (host Host) Target() string {
 		address = host.Username + "@" + address
 	}
 
-	if host.Port != 0 && host.Port != 22 {
-		address += ":" + itoa(host.Port)
+	if port := host.EffectivePort(); port != DefaultPort(host.Protocol) {
+		address += ":" + itoa(port)
 	}
 
 	return address
@@ -270,9 +311,7 @@ func (vault *Vault) SaveHost(host Host) (Host, error) {
 		host.Created = time.Now()
 	}
 
-	if host.Port == 0 {
-		host.Port = 22
-	}
+	host.Port = host.EffectivePort()
 
 	err := vault.update(func(data *Data) {
 		data.Hosts = upsert(data.Hosts, host, func(host Host) string { return host.ID })

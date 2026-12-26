@@ -29,6 +29,7 @@ type Kind uint8
 const (
 	Local Kind = iota
 	SSH
+	RDP
 )
 
 type State uint8
@@ -69,7 +70,10 @@ type Options struct {
 
 	OnClipboard func(text string)
 	OnConnect   func(client *sshx.Client)
-	Dir         string
+
+	OnDesktopCopy  func(text string) bool
+	KeyboardLayout uint32
+	Dir           string
 }
 
 type Session struct {
@@ -86,6 +90,8 @@ type Session struct {
 	title     string
 	transport Transport
 	client    *sshx.Client
+	desktop   *desktop
+	view      desktopView
 	gen       int
 	started   time.Time
 
@@ -296,7 +302,7 @@ func (session *Session) Close() {
 	session.StopLog()
 
 	session.mu.Lock()
-	transport, client := session.transport, session.client
+	transport, client, desktop := session.transport, session.client, session.desktop
 
 	select {
 	case <-session.done:
@@ -306,6 +312,7 @@ func (session *Session) Close() {
 
 	session.mu.Unlock()
 	go release(transport, client)
+	go desktop.close()
 }
 
 func release(transport Transport, client *sshx.Client) {
@@ -329,6 +336,11 @@ func (session *Session) connect() {
 	cols, rows := session.opts.Cols, session.opts.Rows
 	dir := session.opts.Dir
 	session.mu.Unlock()
+
+	if session.Kind == RDP {
+		session.connectDesktop(gen)
+		return
+	}
 
 	if cwd := session.Dir(); cwd != "" {
 		dir = cwd
@@ -381,7 +393,7 @@ func (session *Session) connect() {
 		transport.Resize(session.term.Size())
 
 		if cmd := strings.TrimSpace(session.opts.Target.Host.StartupCommand); cmd != "" && session.opts.Target.Host.Tmux == "" {
-			session.SendOnly([]byte(cmd + ""))
+			session.SendOnly([]byte(cmd + ""))
 		}
 	}
 
@@ -397,7 +409,7 @@ func (session *Session) connect() {
 	session.readLoop(gen, transport)
 }
 
-func (session *Session) dialSSH(cols, rows int) (*sshx.Client, Transport, error) {
+func (session *Session) startSteps() sshx.Hooks {
 	session.mu.Lock()
 	session.steps = nil
 	session.mu.Unlock()
@@ -408,6 +420,10 @@ func (session *Session) dialSSH(cols, rows int) (*sshx.Client, Transport, error)
 		session.step(msg, false)
 	}
 
+	return hooks
+}
+
+func (session *Session) untilDone() (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		select {
@@ -416,6 +432,13 @@ func (session *Session) dialSSH(cols, rows int) (*sshx.Client, Transport, error)
 		case <-ctx.Done():
 		}
 	}()
+
+	return ctx, cancel
+}
+
+func (session *Session) dialSSH(cols, rows int) (*sshx.Client, Transport, error) {
+	hooks := session.startSteps()
+	ctx, cancel := session.untilDone()
 	defer cancel()
 
 	client, err := sshx.Dial(ctx, session.opts.Target, session.opts.Vault, hooks, session.opts.KeepAlive)
@@ -494,10 +517,11 @@ func (session *Session) closed(gen int, err error) {
 		session.err = err
 	}
 
-	transport, client := session.transport, session.client
-	session.transport, session.client = nil, nil
+	transport, client, desktop := session.transport, session.client, session.desktop
+	session.transport, session.client, session.desktop = nil, nil, nil
 	session.mu.Unlock()
 	release(transport, client)
+	desktop.close()
 
 	if session.Kind == SSH {
 		session.print("\r\n" + styleInfo + "Connection closed. Press Enter to reconnect." + styleReset + "\r\n")
@@ -524,7 +548,7 @@ func (session *Session) fail(gen int, err error) {
 		msg = "Server key rejected."
 	}
 
-	if session.Kind == SSH {
+	if session.Kind != Local {
 		session.step(msg, true)
 	}
 

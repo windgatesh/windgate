@@ -7,6 +7,8 @@ import (
 	"github.com/windgatesh/windgate/internal/core/vault"
 )
 
+const desktopScheme = "rdp://"
+
 func ParseQuickConnect(text string) (vault.Host, bool) {
 	fields := strings.Fields(strings.TrimSpace(text))
 
@@ -14,7 +16,12 @@ func ParseQuickConnect(text string) (vault.Host, bool) {
 		fields = fields[1:]
 	}
 
-	candidate := vault.Host{Port: 22, Auth: vault.AuthAgent}
+	candidate := vault.Host{Auth: vault.AuthAgent}
+
+	if len(fields) > 0 && strings.HasPrefix(fields[0], desktopScheme) {
+		fields[0] = strings.TrimPrefix(fields[0], desktopScheme)
+		candidate = vault.Host{Protocol: vault.ProtocolRDP, Auth: vault.AuthPassword}
+	}
 
 	for index := 0; index < len(fields); index++ {
 		field := fields[index]
@@ -43,9 +50,7 @@ func ParseQuickConnect(text string) (vault.Host, bool) {
 		}
 	}
 
-	if candidate.Port == 0 {
-		candidate.Port = 22
-	}
+	candidate.Port = candidate.EffectivePort()
 
 	return candidate, candidate.Address != ""
 }
