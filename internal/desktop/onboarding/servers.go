@@ -22,7 +22,7 @@ const (
 	serverRow   = 136
 	serverText  = 104
 	serverRows  = 3
-	serverLift  = 1.25
+	serverLift  = 1
 	entryDrop   = 0.14
 	serverOff   = 0.24
 	serverHover = 0.5
