@@ -2,6 +2,28 @@
 
 All notable changes to Windgate (formerly Boreal) are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+Windgate opens Remote Desktop hosts next to your terminals, and any pane can fill the whole screen.
+
+### Remote Desktop
+- Hosts can use RDP. Pick it when you add a host, or type `rdp://user@server` in Search Everywhere.
+- The remote desktop opens in a tab or a split pane, and its resolution and scaling follow the pane when the server allows it. Otherwise the picture is scaled to fit.
+- Text copied on either side can be pasted on the other. Each host can turn this off.
+- The keyboard button in the title bar sends Ctrl+Alt+Del, the Start menu or Task Manager.
+- RDP hosts can be reached through an SSH jump host.
+- The server's certificate is shown the first time you connect and again if it changes, before your password is sent.
+- AI clients connected over MCP can't use RDP hosts.
+
+### Full screen
+- F11, or the button in the title bar, hides the sidebar, the tabs and the panels and leaves only the pane you are in. Move the pointer to the top edge to see the bar. Programs in the terminal no longer receive F11.
+
+### Fixes
+- Full screen covers the exact monitor when the window was maximized, survives minimizing, and adjusts when the resolution or the scaling changes.
+- The first window is never larger than the screen.
+- In small windows the host form no longer runs off the right edge.
+- Opening a panel in a small window no longer squeezes the terminal to one column and breaks its lines.
+
 ## 1.1.0 (2026-12-24)
 
 SFTP gets a new panel with safer transfers, Windgate uses much less memory and processor time, and the interface moves more smoothly.
