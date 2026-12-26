@@ -3,6 +3,7 @@ package onboarding
 import (
 	"fmt"
 	"image"
+	"slices"
 
 	"gioui.org/font"
 	"gioui.org/layout"
@@ -21,64 +22,39 @@ import (
 )
 
 func (intro *Intro) look(gtx Context) Dimensions {
-	current := intro.app.Settings().Theme
-	rows := make([]layout.FlexChild, 0, len(theme.Names)/2+2)
+	selected := slices.Index(theme.Names, intro.app.Settings().Theme)
 
-	for start := 0; start < len(theme.Names); start += 2 {
-		choice := func(index int) layout.FlexChild {
-			return layout.Flexed(1, func(gtx Context) Dimensions {
-				if index >= len(theme.Names) {
-					return Dimensions{}
-				}
-
-				return intro.themeChoice(gtx, &intro.themes[index], theme.Names[index], theme.Labels[index], theme.Names[index] == current)
-			})
-		}
-
-		rows = append(rows, layout.Rigid(intro.rise(firstRow+start/4, func(gtx Context) Dimensions {
-			return layout.Flex{}.Layout(gtx, choice(start), layout.Rigid(kit.Gap(6)), choice(start+1))
-		})))
-	}
-
-	rows = append(rows, layout.Rigid(kit.Gap(20)), layout.Rigid(intro.rise(firstRow+3, intro.row("App icon", "", func(gtx Context) Dimensions {
-		return layout.Flex{}.Layout(gtx,
-			layout.Rigid(func(gtx Context) Dimensions { return intro.iconChoice(gtx, &intro.iconDark, false) }),
-			layout.Rigid(kit.Gap(10)),
-			layout.Rigid(func(gtx Context) Dimensions { return intro.iconChoice(gtx, &intro.iconLight, true) }),
-		)
-	}))))
-
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(intro.rise(firstRow, func(gtx Context) Dimensions {
+			return intro.themes.Layout(gtx, intro.app.Kit(), selected)
+		})),
+		layout.Rigid(kit.Gap(18)),
+		layout.Rigid(intro.rise(firstRow+2, intro.row("App icon", "", func(gtx Context) Dimensions {
+			return layout.Flex{}.Layout(gtx,
+				layout.Rigid(func(gtx Context) Dimensions { return intro.iconChoice(gtx, &intro.iconDark, false) }),
+				layout.Rigid(kit.Gap(10)),
+				layout.Rigid(func(gtx Context) Dimensions { return intro.iconChoice(gtx, &intro.iconLight, true) }),
+			)
+		}))),
+	)
 }
 
-func (intro *Intro) themeChoice(gtx Context, clk *widget.Clickable, name, label string, selected bool) Dimensions {
+func (intro *Intro) shortcuts(gtx Context) Dimensions {
 	ui := intro.app.Kit()
-	th := ui.Th
-	colors := theme.New(name)
-	on := ui.Animated(gtx, kit.Key(clk, chosenKey), kit.B2F(selected), kit.Normal)
-	hover := ui.Hover(gtx, kit.Key(clk, chosenKey+1), clk.Hovered())
+	rows := make([]layout.Widget, 0, len(shortcuts))
 
-	return clk.Layout(gtx, func(gtx Context) Dimensions {
-		size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(choiceHeight))
-		kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(choiceRadius), kit.Fade(th.Text, 0.09*on+0.04*hover*(1-on)))
-		gtx.Constraints = layout.Exact(size)
-		return layout.Inset{Left: 12, Right: 12}.Layout(gtx, func(gtx Context) Dimensions {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, func(gtx Context) Dimensions {
-					return ui.Label(gtx, kit.TextStyle{Color: kit.Lerp(th.TextMuted, th.Text, max(on, hover)), MaxLines: 1}, label)
-				}),
-				layout.Rigid(func(gtx Context) Dimensions {
-					swatch := image.Rect(0, 0, gtx.Dp(26), gtx.Dp(16))
-					kit.RRect(gtx, swatch, gtx.Dp(5), colors.Editor)
-					dot := gtx.Dp(6)
-					at := image.Pt((swatch.Max.X-dot)/2, (swatch.Max.Y-dot)/2)
-					kit.RRect(gtx, image.Rectangle{Min: at, Max: at.Add(image.Pt(dot, dot))}, gtx.Dp(2), colors.Accent)
-					kit.Border(gtx, swatch, gtx.Dp(5), 1, kit.Fade(th.Text, 0.22))
-					return Dimensions{Size: swatch.Max}
-				}),
-			)
-		})
-	})
+	for _, shortcut := range shortcuts {
+		rows = append(rows, intro.row(shortcut[0], "", func(gtx Context) Dimensions { return ui.Shortcut(gtx, shortcut[1]) }))
+	}
+
+	return intro.group(gtx, rows...)
+}
+
+var shortcuts = [][2]string{
+	{"New local terminal", "Ctrl+Shift+T"},
+	{"New host", "Ctrl+Shift+N"},
+	{"Split to the right", "Ctrl+Shift+D"},
+	{"Lock Windgate", "Ctrl+Shift+L"},
 }
 
 func (intro *Intro) iconChoice(gtx Context, clk *widget.Clickable, light bool) Dimensions {
@@ -90,16 +66,10 @@ func (intro *Intro) iconChoice(gtx Context, clk *widget.Clickable, light bool) D
 		ring := gtx.Dp(iconRing)
 		radius := int(float32(side) * iconTileCorner)
 		outer := image.Rect(0, 0, side+2*ring, side+2*ring)
-		line, width := th.Border, float32(1)
-
-		switch {
-		case selected:
-			line, width = th.Accent, 2
-		case clk.Hovered():
-			line = th.TextMuted
-		}
-
-		kit.Border(gtx, outer, radius+ring, width, line)
+		ui := intro.app.Kit()
+		chosen := ui.Animated(gtx, kit.Key(clk, chosenKey), kit.B2F(selected), kit.Slow)
+		hover := ui.Hover(gtx, kit.Key(clk, chosenKey+1), clk.Hovered())
+		kit.Border(gtx, outer, radius+ring, float32(gtx.Dp(2)), kit.Fade(th.Text, max(chosen, 0.3*hover)))
 
 		tile := op.Offset(image.Pt(ring, ring)).Push(gtx.Ops)
 		plate, glyph := mark.IconColors(light)
@@ -121,7 +91,7 @@ func (intro *Intro) terminal(gtx Context) Dimensions {
 		names[index] = profile.Name
 	}
 
-	return intro.card(gtx,
+	return intro.group(gtx,
 		intro.row("Default shell", "Opens in every new local tab.", func(gtx Context) Dimensions {
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(controlWidth))
 			return ui.Select(gtx, &intro.shell, names)
@@ -147,7 +117,7 @@ func (intro *Intro) security(gtx Context) Dimensions {
 	}
 
 	if intro.app.Vault().HasPassword() {
-		return intro.card(gtx, note("Your vault already has a master password. You can change it in Settings → Security."))
+		return intro.group(gtx, note("Your vault already has a master password. You can change it in Settings → Security."))
 	}
 
 	keyless := !intro.app.Vault().OSUnlock()
@@ -161,7 +131,15 @@ func (intro *Intro) security(gtx Context) Dimensions {
 	field := func(ed *widget.Editor, hint string) layout.FlexChild {
 		return layout.Rigid(func(gtx Context) Dimensions {
 			return layout.Inset{Top: 8}.Layout(gtx, func(gtx Context) Dimensions {
-				return ui.Field(gtx, ed, kit.FieldOpts{Icon: icons.Lock, Hint: hint, Invalid: intro.passErr != ""})
+				opts := kit.FieldOpts{Icon: icons.Lock, Hint: hint, Invalid: intro.passErr != ""}
+
+				if ed == &intro.confirm && intro.secured() {
+					opts.Trailing = func(gtx Context) Dimensions {
+						return layout.Inset{Right: 4}.Layout(gtx, func(gtx Context) Dimensions { return icons.Check.Layout(gtx, 18, th.Text) })
+					}
+				}
+
+				return ui.Field(gtx, ed, opts)
 			})
 		})
 	}
@@ -189,7 +167,7 @@ func (intro *Intro) security(gtx Context) Dimensions {
 	}
 
 	if keyless {
-		return intro.card(gtx, password, note("Windgate asks for this password every time it opens. If you forget it, Windgate can't open the vault again."))
+		return intro.group(gtx, password, note("Windgate asks for this password every time it opens. If you forget it, Windgate can't open the vault again."))
 	}
 
 	unlock := func(gtx Context) Dimensions {
@@ -203,7 +181,7 @@ func (intro *Intro) security(gtx Context) Dimensions {
 		)
 	}
 
-	return intro.card(gtx, password, unlock)
+	return intro.group(gtx, password, unlock)
 }
 
 func (intro *Intro) servers(gtx Context) Dimensions {
@@ -264,7 +242,7 @@ func (intro *Intro) servers(gtx Context) Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 }
 
-func (intro *Intro) card(gtx Context, rows ...layout.Widget) Dimensions {
+func (intro *Intro) group(gtx Context, rows ...layout.Widget) Dimensions {
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	items := make([]layout.FlexChild, 0, 2*len(rows))
 
@@ -306,8 +284,6 @@ func (intro *Intro) row(title, text string, control layout.Widget) layout.Widget
 }
 
 const (
-	choiceHeight   = 38
-	choiceRadius   = 10
 	iconTile       = 40
 	iconTileCorner = 0.22
 	iconTileMark   = 0.28

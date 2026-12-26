@@ -22,6 +22,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/fonts"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/theme"
+	"github.com/windgatesh/windgate/internal/common/themegrid"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/sshconfig"
 	"github.com/windgatesh/windgate/internal/core/vault"
@@ -49,6 +50,7 @@ const (
 	bodyGutter  = 12
 	noStep      = -1
 	firstRow    = 2
+	foundRows   = 6
 )
 
 var cursorStyles = []string{config.CursorBlock, config.CursorBar, config.CursorUnderline}
@@ -62,11 +64,11 @@ var titles = [steps]string{
 }
 
 var says = [steps]string{
-	stepLook:     "This is Windgate, in small. Try one.",
+	stepLook:     "Point at one to see it, click to keep it.",
 	stepTerminal: "The shell that opens with every new tab, and how it looks.",
-	stepSecurity: "Your hosts and keys are encrypted. The lock closes when both passwords match.",
+	stepSecurity: "Hosts and keys are encrypted. A password locks them.",
 	stepHosts:    "Import them, add one now, or do it later.",
-	stepDone:     "Hosts, commands and settings, from anywhere.",
+	stepDone:     "Search Everywhere finds hosts, commands and settings. Press the keys to try it.",
 }
 
 type Intro struct {
@@ -76,8 +78,11 @@ type Intro struct {
 	openAt   time.Time
 	begin    widget.Clickable
 	blocks   [blockCount]block.Block
-	caret    block.Block
-	shackle  shackle
+	replica  replica
+	card     vaultCard
+	visible  kit.Anim
+	raised   kit.Anim
+	held     [blockCount]bool
 	normal   *theme.Theme
 	found    []sshconfig.Entry
 	former   int
@@ -91,7 +96,7 @@ type Intro struct {
 	blocker bool
 	body    kit.ScrollList
 
-	themes    []widget.Clickable
+	themes    themegrid.Grid
 	iconDark  widget.Clickable
 	iconLight widget.Clickable
 	termFont  kit.Select
@@ -106,14 +111,18 @@ type Intro struct {
 	importSSH  widget.Clickable
 	addHost    widget.Clickable
 	imported   bool
+	importedAt time.Time
 	openEditor bool
+
+	openPalette bool
+	pressedKeys bool
 
 	back, next, skip widget.Clickable
 }
 
 func New(app base.Host) *Intro {
 	settings := app.Settings()
-	intro := &Intro{app: app, former: noStep, themes: make([]widget.Clickable, len(theme.Names))}
+	intro := &Intro{app: app, former: noStep}
 	intro.osUnlock.Value = true
 
 	for _, editor := range []*widget.Editor{&intro.password, &intro.confirm} {
@@ -141,7 +150,7 @@ func New(app base.Host) *Intro {
 	if home, err := os.UserHomeDir(); err == nil {
 		res, _ := sshconfig.Parse(filepath.Join(home, ".ssh", "config"))
 		intro.sshHosts = len(res.Entries)
-		intro.found = res.Entries[:min(len(res.Entries), blockCount)]
+		intro.found = res.Entries[:min(len(res.Entries), foundRows)]
 	}
 
 	return intro
@@ -166,6 +175,10 @@ func (intro *Intro) finish() bool {
 
 	if intro.openEditor {
 		intro.app.OpenDocked(base.Right, hosts.NewEditor(intro.app, hosts.Defaults()))
+	}
+
+	if intro.openPalette {
+		intro.app.ShowPalette()
 	}
 
 	return true
@@ -211,12 +224,11 @@ func (intro *Intro) update(gtx Context) bool {
 	now := gtx.Now
 	settings := intro.app.Settings()
 
-	for index := range intro.themes {
-		if intro.themes[index].Clicked(gtx) && theme.Names[index] != settings.Theme {
-			name := theme.Names[index]
-			intro.apply(func(settings *config.Settings) { settings.Theme = name })
-		}
+	if index, clicked := intro.themes.Clicked(gtx); clicked && theme.Names[index] != settings.Theme {
+		intro.apply(func(settings *config.Settings) { settings.Theme = theme.Names[index] })
 	}
+
+	intro.readKeys(gtx)
 
 	if intro.iconDark.Clicked(gtx) {
 		intro.apply(func(settings *config.Settings) { settings.AppIcon = config.AppIconDark })
@@ -244,7 +256,7 @@ func (intro *Intro) update(gtx Context) bool {
 	}
 
 	if intro.importSSH.Clicked(gtx) && !intro.imported {
-		intro.imported = true
+		intro.imported, intro.importedAt = true, now
 		intro.app.ImportSSHConfig()
 	}
 
@@ -293,7 +305,7 @@ func (intro *Intro) Layout(gtx Context) bool {
 	intro.normal = intro.app.Kit().Th
 	base := intro.normal.Window
 	base.A = 0xff
-	kit.Rect(gtx, image.Rectangle{Max: size}, base)
+	kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(base, 1-intro.gone(gtx.Now)))
 
 	if !intro.leaveAt.IsZero() {
 		return intro.farewell(gtx)
@@ -403,6 +415,8 @@ func (intro *Intro) stepBody(gtx Context, step int) Dimensions {
 		return intro.security(gtx)
 	case stepHosts:
 		return intro.servers(gtx)
+	case stepDone:
+		return intro.shortcuts(gtx)
 	}
 
 	return Dimensions{}

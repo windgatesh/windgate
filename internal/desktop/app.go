@@ -491,6 +491,12 @@ func (app *App) handleShortcuts(gtx Context) {
 			continue
 		}
 
+		if intro, welcome := app.modal.(*onboarding.Intro); welcome {
+			intro.Pressed(keyEvent)
+			app.Invalidate()
+			continue
+		}
+
 		if keyEvent.State != key.Press || app.modal != nil {
 			continue
 		}

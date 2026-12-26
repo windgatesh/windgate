@@ -25,7 +25,6 @@ const (
 	fadeFrom     = 0.8
 	flightFade   = 0.5
 	flightShut   = 0.2
-	launchCorner = unit.Dp(24)
 
 	spotWidth   = unit.Dp(10)
 	spotHeight  = unit.Dp(20)
@@ -84,7 +83,6 @@ func (pane *Pane) cursor(gtx Context) (shape block.Shape, ok bool) {
 type entrance struct {
 	clock   block.Clock
 	welcome bool
-	whole   bool
 	done    bool
 }
 
@@ -97,7 +95,8 @@ func (app *App) enter(gtx Context) {
 	}
 
 	if entrance.welcome {
-		*entrance = entranceFromWelcome()
+		*entrance = afterWelcome()
+		app.welcome.Rest(gtx.Now)
 	}
 
 	app.welcome.Await(!entrance.done && !kit.Still())
@@ -109,15 +108,9 @@ func (app *App) enter(gtx Context) {
 
 	size := gtx.Constraints.Max
 	elapsed := entrance.clock.Tick(gtx.Now)
-	from, shown, wait := block.Of(image.Rectangle{Max: size}, float32(gtx.Dp(launchCorner))), float32(1), time.Duration(0)
-
-	if !entrance.whole {
-		shown = kit.EaseOut(portion(float32(elapsed), 0, float32(launchAppear)))
-		from = block.Cursor(size, gtx.Metric.PxPerDp*(launchScale+(1-launchScale)*shown))
-		wait = launchHold
-	}
-
-	progress := portion(float32(elapsed), float32(wait), float32(wait+launchTime))
+	shown := kit.EaseOut(portion(float32(elapsed), 0, float32(launchAppear)))
+	from := block.Cursor(size, gtx.Metric.PxPerDp*(launchScale+(1-launchScale)*shown))
+	progress := portion(float32(elapsed), float32(launchHold), float32(launchHold+launchTime))
 
 	if progress >= 1 {
 		entrance.done = true
@@ -126,17 +119,15 @@ func (app *App) enter(gtx Context) {
 		return
 	}
 
-	if !entrance.whole {
-		kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(theme.Solid(app.th().Window), 1-kit.EaseOut(portion(progress, 0, flightFade))))
-	}
+	kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(theme.Solid(app.th().Window), 1-kit.EaseOut(portion(progress, 0, flightFade))))
 
 	shape := from.Toward(app.landing(gtx), block.Glide(progress))
 	shape.Draw(gtx, kit.Fade(theme.Solid(app.th().Text), shown*(1-app.vanished(progress))))
 	gtx.Execute(op.InvalidateCmd{})
 }
 
-func entranceFromWelcome() entrance {
-	return entrance{whole: true}
+func afterWelcome() entrance {
+	return entrance{done: true}
 }
 
 func (app *App) vanished(progress float32) float32 {

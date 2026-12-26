@@ -21,9 +21,10 @@ const (
 	riseReach   = unit.Dp(20)
 	sceneIn     = 260 * time.Millisecond
 	sceneFade   = 360 * time.Millisecond
-	leaveTime   = 620 * time.Millisecond
+	leaveTime   = 720 * time.Millisecond
+	leaveFade   = 0.4
 
-	columnWidth  = unit.Dp(420)
+	columnWidth  = unit.Dp(440)
 	columnShare  = 0.4
 	columnRight  = 0.06
 	sceneLeft    = 0.05
@@ -33,8 +34,7 @@ const (
 	bottomMargin = unit.Dp(28)
 	wideWindow   = unit.Dp(1000)
 	narrowShare  = 0.3
-	sceneWidth   = 540
-	sceneHeight  = 400
+	sceneHeight  = 420
 )
 
 func ease(progress float64) float64 {
@@ -109,21 +109,33 @@ func (intro *Intro) rise(order int, content layout.Widget) layout.Widget {
 	}
 }
 
+func (intro *Intro) gone(now time.Time) float32 {
+	if intro.leaveAt.IsZero() {
+		return 0
+	}
+
+	return kit.EaseOut(float32(clamp01((now.Sub(intro.leaveAt).Seconds()/leaveTime.Seconds() - leaveFade) / (1 - leaveFade))))
+}
+
 func (intro *Intro) farewell(gtx Context) bool {
 	size := gtx.Constraints.Max
-	whole := block.Of(image.Rectangle{Max: size}, 0)
 	intro.shutInput(gtx)
-	intro.shackle.draw(gtx, intro.stageOf(gtx, size), paper(intro.app.Kit().Th), false, true)
+	elapsed := gtx.Now.Sub(intro.leaveAt)
+
+	if elapsed >= leaveTime || kit.Still() {
+		return intro.finish()
+	}
+
+	progress := float32(elapsed.Seconds() / leaveTime.Seconds())
+	stage := intro.stageOf(gtx, size)
+	from := intro.frameShape(gtx, stage, 1)
+	faded := 1 - kit.EaseOut(float32(clamp01(float64(progress/leaveFade))))
+	intro.drawReplica(gtx, from.Toward(block.Of(image.Rectangle{Max: size}, 0), block.Glide(progress)), intro.step, faded)
 
 	for index := range intro.blocks {
-		shape, _ := intro.blocks[index].Move(gtx, whole, leaveTime)
-		shape.Draw(gtx, paper(intro.app.Kit().Th))
+		intro.blocks[index].Shape().Draw(gtx, kit.Fade(paper(intro.normal), faded))
 	}
 
-	if gtx.Now.Sub(intro.leaveAt) < leaveTime && !kit.Still() {
-		gtx.Execute(op.InvalidateCmd{})
-		return false
-	}
-
-	return intro.finish()
+	gtx.Execute(op.InvalidateCmd{})
+	return false
 }

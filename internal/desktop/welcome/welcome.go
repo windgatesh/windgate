@@ -45,6 +45,10 @@ func (screen *Screen) Await(awaiting bool) {
 	screen.awaiting = awaiting
 }
 
+func (screen *Screen) Rest(now time.Time) {
+	screen.shownAt, screen.landed = now.Add(-time.Minute), true
+}
+
 func (screen *Screen) recentHosts(store *vault.Vault) []vault.Host {
 	if rev := store.Revision(); !screen.hostsOK || rev != screen.hostsRev {
 		screen.hosts, screen.hostsRev, screen.hostsOK = RecentHosts(store, 3), rev, true
