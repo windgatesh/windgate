@@ -21,8 +21,9 @@ const (
 	titleText  = 36
 	titleDrift = 0.16
 	titleTight = -0.02
-	countText  = 22
-	countInk   = 0.7
+	countText  = 19
+	countGap   = 28
+	countInk   = 0.68
 	touchRoom  = 8
 
 	asideText = 19
@@ -94,9 +95,8 @@ func (intro *Intro) drawTitle(gtx Context, step int, down, shown float32) {
 
 	place := intro.count(step)
 	_, wide = count.spell(place)
-	_, back := count.spell(backName)
-	most := intro.forward.shape.X - 2*backGap*page.small - back - wide
-	count.write(gtx, place, f32.Pt(min(middle-wide/2, most), page.foot), kit.Fade(ink, countInk*shown))
+	under := page.foot + (forwardSide/2+countGap)*page.small
+	count.write(gtx, place, f32.Pt(intro.forward.shape.Center().X-wide/2, under), kit.Fade(ink, countInk*shown))
 }
 
 func (intro *Intro) count(step int) string {
