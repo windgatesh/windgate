@@ -34,9 +34,6 @@ const (
 )
 
 type Grid struct {
-	Tile  unit.Dp
-	Share float32
-
 	clicks []widget.Clickable
 	themes []*theme.Theme
 }
@@ -53,11 +50,6 @@ func (grid *Grid) ready() {
 	}
 }
 
-func (grid *Grid) Click(index int) {
-	grid.ready()
-	grid.clicks[index].Click()
-}
-
 func (grid *Grid) Clicked(gtx layout.Context) (index int, clicked bool) {
 	grid.ready()
 
@@ -70,63 +62,20 @@ func (grid *Grid) Clicked(gtx layout.Context) (index int, clicked bool) {
 	return 0, false
 }
 
-func (grid *Grid) Hovered() (index int, hovered bool) {
-	for index := range grid.clicks {
-		if grid.clicks[index].Hovered() {
-			return index, true
-		}
-	}
-
-	return 0, false
-}
-
 func (grid *Grid) Layout(gtx layout.Context, ui *kit.Kit, selected int) layout.Dimensions {
-	grid.ready()
-	every := make([]int, len(grid.themes))
-
-	for index := range every {
-		every[index] = index
-	}
-
-	return grid.LayoutOf(gtx, ui, selected, every)
-}
-
-func (grid *Grid) Shade(dark bool) (indices []int) {
-	grid.ready()
-
-	for index, built := range grid.themes {
-		if built.Dark == dark {
-			indices = append(indices, index)
-		}
-	}
-
-	return indices
-}
-
-func (grid *Grid) LayoutOf(gtx layout.Context, ui *kit.Kit, selected int, indices []int) layout.Dimensions {
 	grid.ready()
 	gap, margin := gtx.Dp(tileGap), gtx.Dp(ringGap)
 	room := gtx.Constraints.Max.X - 2*margin
-	tile := gtx.Dp(max(grid.Tile, 0))
-
-	if tile == 0 {
-		tile = gtx.Dp(tileWidth)
-	}
-
-	share := grid.Share
-
-	if share == 0 {
-		share = tileShare
-	}
+	tile := gtx.Dp(tileWidth)
 
 	columns := max((room+gap)/(tile+gap), 1)
 	width := (room - gap*(columns-1)) / columns
-	size := image.Pt(width, int(float32(width)*share))
+	size := image.Pt(width, int(float32(width)*tileShare))
 	height := size.Y + gtx.Dp(labelGap) + gtx.Dp(labelRoom)
-	rows := (len(indices) + columns - 1) / columns
+	rows := (len(grid.themes) + columns - 1) / columns
 
-	for place, index := range indices {
-		corner := image.Pt(margin+place%columns*(width+gap), margin+place/columns*(height+gap))
+	for index := range grid.themes {
+		corner := image.Pt(margin+index%columns*(width+gap), margin+index/columns*(height+gap))
 		offset := op.Offset(corner).Push(gtx.Ops)
 		grid.tile(gtx, ui, index, size, index == selected)
 		offset.Pop()

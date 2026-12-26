@@ -12,11 +12,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/kit"
 )
 
-const (
-	MoveTime = 800 * time.Millisecond
-	settled  = 0.5
-	tick     = 20 * time.Millisecond
-)
+const tick = 20 * time.Millisecond
 
 type Shape struct {
 	X, Y, Width, Height, Radius float32
@@ -64,49 +60,6 @@ func (shape Shape) Draw(gtx layout.Context, tint color.NRGBA) {
 	if area := shape.Area(); !area.Empty() && tint.A > 0 {
 		kit.RRect(gtx, area, shape.Corner(), tint)
 	}
-}
-
-func (shape Shape) near(other Shape) bool {
-	away := max(
-		math.Abs(float64(shape.X-other.X)), math.Abs(float64(shape.Y-other.Y)),
-		math.Abs(float64(shape.Width-other.Width)), math.Abs(float64(shape.Height-other.Height)),
-	)
-	return away <= settled
-}
-
-type Block struct {
-	x, y, width, height, radius kit.Anim
-	shape                       Shape
-	placed                      bool
-}
-
-func (block *Block) Set(shape Shape) {
-	block.x.Set(shape.X)
-	block.y.Set(shape.Y)
-	block.width.Set(shape.Width)
-	block.height.Set(shape.Height)
-	block.radius.Set(shape.Radius)
-	block.shape, block.placed = shape, true
-}
-
-func (block *Block) Shape() Shape {
-	return block.shape
-}
-
-func (block *Block) Move(gtx layout.Context, target Shape, dur time.Duration) (shape Shape, arrived bool) {
-	if !block.placed {
-		block.Set(target)
-	}
-
-	block.shape = Shape{
-		X:      block.x.Animate(gtx, target.X, dur),
-		Y:      block.y.Animate(gtx, target.Y, dur),
-		Width:  block.width.Animate(gtx, target.Width, dur),
-		Height: block.height.Animate(gtx, target.Height, dur),
-		Radius: block.radius.Animate(gtx, target.Radius, dur),
-	}
-
-	return block.shape, block.shape.near(target)
 }
 
 type Clock struct {

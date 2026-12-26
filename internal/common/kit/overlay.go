@@ -35,10 +35,7 @@ type MenuItem struct {
 	Disabled bool
 	Checked  bool
 	Depth    int
-	Face     Face
 }
-
-type Face func(gtx Context, tint color.NRGBA) Dimensions
 
 func Separator() MenuItem {
 	return MenuItem{}
@@ -55,7 +52,6 @@ type Menu struct {
 	Items     []MenuItem
 	Width     unit.Dp
 	MaxHeight unit.Dp
-	RowHeight unit.Dp
 
 	list       layout.List
 	open       bool
@@ -230,7 +226,7 @@ func (ui *Kit) menuCard(gtx Context, menu *Menu) Dimensions {
 	}
 
 	iconColumn := false
-	rowHeight := gtx.Dp(max(menu.RowHeight, menuItemH))
+	rowHeight := gtx.Dp(menuItemH)
 
 	for _, it := range menu.Items {
 		iconColumn = iconColumn || it.Icon != nil
@@ -325,11 +321,6 @@ func (ui *Kit) menuItem(gtx Context, clk *widget.Clickable, it MenuItem, height 
 					layout.Flexed(1, func(gtx Context) Dimensions {
 						gtx.Constraints.Min.Y = height
 						return layout.W.Layout(gtx, func(gtx Context) Dimensions {
-							if it.Face != nil {
-								gtx.Constraints.Min.Y = 0
-								return it.Face(gtx, fg)
-							}
-
 							style := TextStyle{Color: fg}
 
 							if it.Checked {
@@ -379,8 +370,7 @@ func (ui *Kit) shadow(gtx Context, size image.Point, radius int) {
 }
 
 type Select struct {
-	Value  int
-	Height unit.Dp
+	Value int
 
 	btn    widget.Clickable
 	menu   Menu
@@ -405,7 +395,6 @@ func (choices *Select) Update(gtx Context) bool {
 type Option struct {
 	Label string
 	Icon  *icons.Icon
-	Face  Face
 }
 
 func (ui *Kit) Select(gtx Context, choices *Select, options []string) Dimensions {
@@ -416,15 +405,6 @@ func (ui *Kit) Select(gtx Context, choices *Select, options []string) Dimensions
 	}
 
 	return ui.SelectOptions(gtx, choices, opts)
-}
-
-func (ui *Kit) optionFace(gtx Context, option Option, tint color.NRGBA) Dimensions {
-	if option.Face != nil {
-		gtx.Constraints.Min.Y = 0
-		return option.Face(gtx, tint)
-	}
-
-	return ui.Label(gtx, TextStyle{Color: tint}, option.Label)
 }
 
 func (ui *Kit) turnOption(gtx Context, open *Select, options []Option) Dimensions {
@@ -445,7 +425,7 @@ func (ui *Kit) turnOption(gtx Context, open *Select, options []Option) Dimension
 	tint, turned := ui.Th.Text, open.turn.Animate(gtx, 1, Slow)
 
 	if turned >= 1 || open.former >= len(options) {
-		return ui.optionFace(gtx, options[open.Value], tint)
+		return ui.Label(gtx, TextStyle{Color: tint}, options[open.Value].Label)
 	}
 
 	way := float32(1)
@@ -456,23 +436,22 @@ func (ui *Kit) turnOption(gtx Context, open *Select, options []Option) Dimension
 
 	reach := float32(gtx.Constraints.Max.Y) / 2
 	leaving := op.Affine(f32.AffineId().Offset(f32.Pt(0, -way*reach*turned))).Push(gtx.Ops)
-	ui.optionFace(gtx, options[open.former], Fade(tint, 1-turned))
+	ui.Label(gtx, TextStyle{Color: Fade(tint, 1-turned)}, options[open.former].Label)
 	leaving.Pop()
 	defer op.Affine(f32.AffineId().Offset(f32.Pt(0, way*reach*(1-turned)))).Push(gtx.Ops).Pop()
-	return ui.optionFace(gtx, options[open.Value], Fade(tint, turned))
+	return ui.Label(gtx, TextStyle{Color: Fade(tint, turned)}, options[open.Value].Label)
 }
 
 func (ui *Kit) SelectOptions(gtx Context, open *Select, options []Option) Dimensions {
 	th := ui.Th
 	open.Update(gtx)
-	fieldHeight := gtx.Dp(max(open.Height, th.FieldHeight))
-	open.menu.RowHeight = open.Height
+	fieldHeight := gtx.Dp(th.FieldHeight)
 
 	if open.btn.Clicked(gtx) {
 		items := make([]MenuItem, len(options))
 
 		for index, option := range options {
-			items[index] = MenuItem{Label: option.Label, Icon: option.Icon, Face: option.Face, Checked: index == open.Value}
+			items[index] = MenuItem{Label: option.Label, Icon: option.Icon, Checked: index == open.Value}
 		}
 
 		open.menu.Open(items, image.Pt(0, fieldHeight+gtx.Dp(2)))
