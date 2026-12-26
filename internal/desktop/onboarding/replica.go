@@ -65,7 +65,7 @@ var cameras = [steps]camera{
 	stepHome:     {0, 0, replicaWidth},
 	stepLook:     {0, 0, replicaWidth},
 	stepTerminal: {232, 0, 470},
-	stepSecurity: {0, 0, replicaWidth},
+	stepSecurity: {180, 122, 480},
 	stepHosts:    {0, 0, 430},
 	stepDone:     {0, 0, replicaWidth},
 }
@@ -76,7 +76,7 @@ type span struct {
 }
 
 type replica struct {
-	x, y, width, local, card, search kit.Anim
+	x, y, width, local, locked, search kit.Anim
 
 	seen   camera
 	frame  block.Shape
@@ -142,7 +142,7 @@ func (intro *Intro) drawReplica(gtx Context, frame block.Shape, step int, opacit
 
 	swapped := replica.swap.Animate(gtx, 1, peekTime)
 	local := replica.local.Animate(gtx, kit.B2F(step == stepTerminal), kit.Slow)
-	card := replica.card.Animate(gtx, kit.B2F(step == stepSecurity), kit.Slow)
+	locked := replica.locked.Animate(gtx, kit.B2F(step == stepSecurity), kit.Slow)
 	search := replica.search.Animate(gtx, kit.B2F(step == stepDone), kit.Slow)
 
 	if opacity <= 0 {
@@ -161,7 +161,7 @@ func (intro *Intro) drawReplica(gtx Context, frame block.Shape, step int, opacit
 			defer paint.PushOpacity(gtx.Ops, shown).Pop()
 		}
 
-		intro.app.Kit().With(th, func() { intro.window(gtx, th, local, search, step) })
+		intro.app.Kit().With(th, func() { intro.window(gtx, th, local, locked, search, step) })
 	}
 
 	if replica.former != nil && swapped < 1 {
@@ -169,11 +169,6 @@ func (intro *Intro) drawReplica(gtx Context, frame block.Shape, step int, opacit
 	}
 
 	paintWith(replica.theme, swapped)
-
-	if card > 0 {
-		shade := theme.Solid(replica.theme.Window)
-		kit.Rect(gtx, area, kit.Fade(shade, 0.72*card))
-	}
 
 	kit.Border(gtx, area, frame.Corner(), 1, kit.Fade(intro.normal.Text, 0.14))
 }
@@ -183,7 +178,7 @@ func box(left, top, width, height float32) image.Rectangle {
 	return image.Rect(px(left), px(top), px(left+width), px(top+height))
 }
 
-func (intro *Intro) window(gtx Context, th *theme.Theme, local, search float32, step int) {
+func (intro *Intro) window(gtx Context, th *theme.Theme, local, locked, search float32, step int) {
 	replica := &intro.replica
 	scale := replica.scale() / replicaDetail
 	origin := replica.place(0, 0)
@@ -202,6 +197,7 @@ func (intro *Intro) window(gtx Context, th *theme.Theme, local, search float32, 
 	fadeIn(gtx, 1-local, func() { intro.session(gtx, th) })
 	fadeIn(gtx, local, func() { intro.prompt(gtx, th) })
 	fadeIn(gtx, search, func() { intro.palette(gtx, th) })
+	fadeIn(gtx, locked, func() { intro.lockScreen(gtx, th) })
 }
 
 func fadeIn(gtx Context, opacity float32, draw func()) {
@@ -309,8 +305,10 @@ func (intro *Intro) hostRow(gtx Context, th *theme.Theme, entry host, index, ste
 	icon(gtx, symbol, replicaRail+15, top+9, 16, kit.Fade(tint, ghost))
 	intro.words(gtx, replicaRail+42, top+7, kit.TextStyle{Color: kit.Fade(th.Text, ghost)}, entry.name)
 
-	if step == stepHosts && solid > 0 {
-		icon(gtx, icons.Check, replicaSide-32, top+9, 16, kit.Fade(th.Text, solid))
+	if step == stepHosts && intro.imported {
+		tick := op.Offset(box(replicaSide-32, top+9, 0, 0).Min).Push(gtx.Ops)
+		kit.Tick(gtx, 16, th.Text, solid)
+		tick.Pop()
 	}
 }
 

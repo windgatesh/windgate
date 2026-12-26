@@ -56,19 +56,15 @@ const (
 var cursorStyles = []string{config.CursorBlock, config.CursorBar, config.CursorUnderline}
 
 var titles = [steps]string{
-	stepLook:     "Pick your look",
+	stepLook:     "Pick a theme",
 	stepTerminal: "Your terminal",
-	stepSecurity: "Protect your vault",
-	stepHosts:    "Bring your servers",
+	stepSecurity: "Set a master password",
+	stepHosts:    "Add your servers",
 	stepDone:     "Three keys away",
 }
 
 var says = [steps]string{
-	stepLook:     "Point at one to see it, click to keep it.",
-	stepTerminal: "The shell that opens with every new tab, and how it looks.",
-	stepSecurity: "Hosts and keys are encrypted. A password locks them.",
-	stepHosts:    "Import them, add one now, or do it later.",
-	stepDone:     "Search Everywhere finds hosts, commands and settings. Press the keys to try it.",
+	stepDone: "Press them to find anything.",
 }
 
 type Intro struct {
@@ -79,13 +75,14 @@ type Intro struct {
 	begin    widget.Clickable
 	blocks   [blockCount]block.Block
 	replica  replica
-	card     vaultCard
+	lock     lockView
 	visible  kit.Anim
 	raised   kit.Anim
 	held     [blockCount]bool
 	normal   *theme.Theme
 	found    []sshconfig.Entry
 	former   int
+	came     int
 	typedLen int
 	skipped  atomic.Bool
 
@@ -375,9 +372,14 @@ func (intro *Intro) content(gtx Context, step int) {
 		layout.Rigid(intro.rise(0, func(gtx Context) Dimensions {
 			return ui.Label(gtx, kit.TextStyle{Size: titleSize, Weight: font.SemiBold}, titles[step])
 		})),
-		layout.Rigid(kit.Gap(8)),
 		layout.Rigid(intro.rise(1, func(gtx Context) Dimensions {
-			return ui.Label(gtx, kit.TextStyle{Color: th.TextMuted, MaxLines: 3}, says[step])
+			if says[step] == "" {
+				return Dimensions{}
+			}
+
+			return layout.Inset{Top: saysGap}.Layout(gtx, func(gtx Context) Dimensions {
+				return ui.Label(gtx, kit.TextStyle{Color: th.TextMuted, MaxLines: 3}, says[step])
+			})
 		})),
 		layout.Rigid(kit.Gap(26)),
 		layout.Flexed(1, func(gtx Context) Dimensions { return intro.scrollBody(gtx, step) }),
@@ -389,7 +391,10 @@ func (intro *Intro) content(gtx Context, step int) {
 	content.Add(gtx.Ops)
 }
 
-const titleSize = unit.Sp(34)
+const (
+	titleSize = unit.Sp(34)
+	saysGap   = unit.Dp(8)
+)
 
 func (intro *Intro) scrollBody(gtx Context, step int) Dimensions {
 	gutter := gtx.Dp(bodyGutter)

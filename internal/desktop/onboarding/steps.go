@@ -13,7 +13,6 @@ import (
 
 	"github.com/windgatesh/windgate/internal/common/fonts"
 	"github.com/windgatesh/windgate/internal/common/icons"
-	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/mark"
 	"github.com/windgatesh/windgate/internal/common/theme"
@@ -92,11 +91,11 @@ func (intro *Intro) terminal(gtx Context) Dimensions {
 	}
 
 	return intro.group(gtx,
-		intro.row("Default shell", "Opens in every new local tab.", func(gtx Context) Dimensions {
+		intro.row("Default shell", "", func(gtx Context) Dimensions {
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(controlWidth))
 			return ui.Select(gtx, &intro.shell, names)
 		}),
-		intro.row("Font", "Used by every terminal.", func(gtx Context) Dimensions {
+		intro.row("Font", "", func(gtx Context) Dimensions {
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(controlWidth))
 			return ui.Select(gtx, &intro.termFont, fonts.TerminalFonts)
 		}),
@@ -121,8 +120,8 @@ func (intro *Intro) security(gtx Context) Dimensions {
 	}
 
 	keyless := !intro.app.Vault().OSUnlock()
-	hint := fmt.Sprintf("At least %d characters, or leave empty", minPassword)
-	text := "Optional. Asked when Windgate opens or locks."
+	hint := fmt.Sprintf("Optional, at least %d characters", minPassword)
+	text := ""
 
 	if keyless {
 		hint, text = fmt.Sprintf("At least %d characters", minPassword), "Required here, there's no system keyring on this "+vault.Device+"."
@@ -135,7 +134,7 @@ func (intro *Intro) security(gtx Context) Dimensions {
 
 				if ed == &intro.confirm && intro.secured() {
 					opts.Trailing = func(gtx Context) Dimensions {
-						return layout.Inset{Right: 4}.Layout(gtx, func(gtx Context) Dimensions { return icons.Check.Layout(gtx, 18, th.Text) })
+						return layout.Inset{Right: 4}.Layout(gtx, func(gtx Context) Dimensions { return kit.Tick(gtx, 18, th.Text, 1) })
 					}
 				}
 
@@ -146,7 +145,13 @@ func (intro *Intro) security(gtx Context) Dimensions {
 
 	password := func(gtx Context) Dimensions {
 		children := []layout.FlexChild{
-			layout.Rigid(note(text)),
+			layout.Rigid(func(gtx Context) Dimensions {
+				if text == "" {
+					return Dimensions{}
+				}
+
+				return note(text)(gtx)
+			}),
 			field(&intro.password, hint),
 			field(&intro.confirm, "Repeat it"),
 		}
@@ -173,10 +178,10 @@ func (intro *Intro) security(gtx Context) Dimensions {
 	unlock := func(gtx Context) Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx Context) Dimensions {
-				return ui.Checkbox(gtx, &intro.osUnlock, "Also open the vault with my "+vault.OSOwner+", without typing it")
+				return ui.Checkbox(gtx, &intro.osUnlock, "Also unlock with my "+vault.OSOwner)
 			}),
 			layout.Rigid(func(gtx Context) Dimensions {
-				return layout.Inset{Top: 6}.Layout(gtx, note("If you forget the master password and turn the "+vault.OSName+" option off, Windgate can't open the vault again."))
+				return layout.Inset{Top: 6}.Layout(gtx, note("A forgotten password can't be recovered."))
 			}),
 		)
 	}
@@ -202,8 +207,11 @@ func (intro *Intro) servers(gtx Context) Dimensions {
 						layout.Flexed(1, func(gtx Context) Dimensions {
 							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 								layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{Weight: font.Medium}, title) }),
-								layout.Rigid(kit.Gap(2)),
 								layout.Rigid(func(gtx Context) Dimensions {
+									if text == "" {
+										return Dimensions{}
+									}
+
 									return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, text)
 								}),
 							)
@@ -211,7 +219,7 @@ func (intro *Intro) servers(gtx Context) Dimensions {
 						layout.Rigid(kit.Gap(12)),
 						layout.Rigid(func(gtx Context) Dimensions {
 							if done {
-								return icons.Check.Layout(gtx, 18, th.Text)
+								return kit.Tick(gtx, 18, th.Text, 1)
 							}
 
 							return ui.Button(gtx, clk, kit.Secondary, nil, button)
@@ -229,17 +237,22 @@ func (intro *Intro) servers(gtx Context) Dimensions {
 
 	if intro.sshHosts > 0 {
 		children = append(children, option(&intro.importSSH, icons.DownloadOutline, "Import ~/.ssh/config",
-			fmt.Sprintf("I found %d hosts there. Their keys come along too.", intro.sshHosts), "Import", intro.imported))
+			found(intro.sshHosts), "Import", intro.imported))
 	}
 
 	children = append(children,
-		option(&intro.addHost, icons.PlusOutline, "Add a host", "Type the address, user and how to log in.", "Add", intro.openEditor),
-		layout.Rigid(intro.rise(firstRow+3, func(gtx Context) Dimensions {
-			return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, keys.Label("You can also skip this: local terminals work right away, and Ctrl+Shift+P connects to any user@host."))
-		})),
+		option(&intro.addHost, icons.PlusOutline, "Add a host", "", "Add", intro.openEditor),
 	)
 
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+}
+
+func found(count int) string {
+	if count == 1 {
+		return "1 host"
+	}
+
+	return fmt.Sprintf("%d hosts", count)
 }
 
 func (intro *Intro) group(gtx Context, rows ...layout.Widget) Dimensions {

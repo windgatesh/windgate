@@ -17,9 +17,8 @@ import (
 	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/common/kit"
+	"github.com/windgatesh/windgate/internal/common/theme"
 )
-
-type tintColor = color.NRGBA
 
 const (
 	blockCount = 3
@@ -83,7 +82,7 @@ func (intro *Intro) shapes(gtx Context, stage stage) [blockCount]block.Shape {
 	case stepLook, stepTerminal:
 		return all(intro.caretShape(gtx))
 	case stepSecurity:
-		return all(stage.shape(cardWidth, cardHeight, 26, 0, 0))
+		return all(intro.lockCaret())
 	case stepHosts:
 		at := intro.replica.place(0, 57)
 		scale := intro.replica.scale()
@@ -202,12 +201,22 @@ func (intro *Intro) scene(gtx Context) {
 	targets := intro.shapes(gtx, stage)
 	tint := paper(intro.app.Kit().Th)
 
-	if intro.step == stepLook || intro.step == stepTerminal {
+	switch intro.step {
+	case stepLook, stepTerminal:
 		tint = kit.Lerp(tint, intro.replica.theme.Cursor, visible)
+	case stepSecurity:
+		tint = theme.Solid(intro.replica.theme.Text)
 	}
 
 	if intro.resting(gtx, since) {
 		tint = color.NRGBA{}
+	}
+
+	held := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
+
+	if insideReplica(intro.came) && insideReplica(intro.step) {
+		held.Pop()
+		held = clip.Rect(intro.replica.frame.Area()).Push(gtx.Ops)
 	}
 
 	for index := blockCount - 1; index >= 0; index-- {
@@ -221,7 +230,9 @@ func (intro *Intro) scene(gtx Context) {
 		shape.Draw(gtx, tint)
 	}
 
-	if shown <= 0 || (step != stepHome && step != stepSecurity && step != stepDone) {
+	held.Pop()
+
+	if shown <= 0 || (step != stepHome && step != stepDone) {
 		return
 	}
 
@@ -232,8 +243,12 @@ func (intro *Intro) scene(gtx Context) {
 	})
 }
 
+func insideReplica(step int) bool {
+	return step != stepHome && step != stepDone
+}
+
 func (intro *Intro) resting(gtx Context, since time.Duration) bool {
-	if kit.Still() || since < settleTime || (intro.step != stepLook && intro.step != stepTerminal) {
+	if kit.Still() || since < settleTime || (intro.step != stepLook && intro.step != stepTerminal && intro.step != stepSecurity) {
 		return false
 	}
 
@@ -265,8 +280,6 @@ func (intro *Intro) inside(gtx Context, stage stage, step, index int, shown floa
 	switch step {
 	case stepHome:
 		draw(gtx.Constraints.Max, intro.home)
-	case stepSecurity:
-		draw(image.Pt(stage.size(cardWidth), stage.size(cardHeight)), func(gtx Context, size image.Point) { intro.vaultCard(gtx, stage, size) })
 	case stepDone:
 		draw(image.Pt(stage.size(90), stage.size(64)), func(gtx Context, _ image.Point) {
 			layout.Center.Layout(gtx, func(gtx Context) Dimensions {

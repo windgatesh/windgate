@@ -67,6 +67,7 @@ func (intro *Intro) places(gtx Context, size image.Point) (scene, column image.R
 }
 
 func (intro *Intro) goTo(step int, now time.Time) {
+	intro.came = intro.step
 	if step == intro.step {
 		return
 	}
