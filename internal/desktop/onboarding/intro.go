@@ -317,12 +317,14 @@ func (intro *Intro) update(gtx Context) bool {
 func (intro *Intro) Layout(gtx Context) bool {
 	size := gtx.Constraints.Max
 	intro.normal = intro.app.Kit().Th
-	base := intro.normal.Window
-	base.A = 0xff
-	kit.Rect(gtx, image.Rectangle{Max: size}, base)
+	cover := intro.cover(gtx.Now)
+	kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(theme.Solid(intro.normal.Window), cover))
 
-	if !intro.leaveAt.IsZero() {
-		intro.drawCloth(gtx)
+	if intro.Leaving() {
+		if cover == 1 {
+			intro.drawCloth(gtx)
+		}
+
 		return intro.farewell(gtx)
 	}
 

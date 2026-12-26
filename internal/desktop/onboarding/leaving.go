@@ -18,6 +18,7 @@ const (
 	leaveHold   = 150 * time.Millisecond
 	leaveGrow   = 980 * time.Millisecond
 	leaveTime   = leaveHold + leaveGrow
+	leaveClear  = 480 * time.Millisecond
 	leaveSwap   = 150 * time.Millisecond
 	leaveCome   = leaveHold + 90*time.Millisecond
 	leaveSettle = leaveHold + 280*time.Millisecond
@@ -42,13 +43,28 @@ func (intro *Intro) grown(now time.Time) float32 {
 	return block.Glide(float32(clamp01((now.Sub(intro.leaveAt) - leaveHold).Seconds() / leaveGrow.Seconds())))
 }
 
+func (intro *Intro) cover(now time.Time) float32 {
+	if !intro.Leaving() {
+		return 1
+	}
+
+	return 1 - kit.EaseOut(share(now.Sub(intro.leaveAt)-leaveTime, leaveClear))
+}
+
 func (intro *Intro) farewell(gtx Context) bool {
 	elapsed := gtx.Now.Sub(intro.leaveAt)
 
-	if elapsed >= leaveTime || kit.Still() {
+	if elapsed >= leaveTime+leaveClear || kit.Still() {
 		intro.behind.Add(gtx.Ops)
 		intro.shutInput(gtx)
 		return intro.finish()
+	}
+
+	if elapsed >= leaveTime {
+		intro.behind.Add(gtx.Ops)
+		intro.shutInput(gtx)
+		gtx.Execute(op.InvalidateCmd{})
+		return false
 	}
 
 	intro.leaveColumn(gtx, elapsed)
