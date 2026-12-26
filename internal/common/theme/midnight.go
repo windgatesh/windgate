@@ -129,7 +129,7 @@ const (
 	glassRaisedColor  = 0x2a2a2a
 	glassRaisedHover  = 0x383838
 	glassMutedText    = 0xb8b8b8
-	glassContentColor = 0x1c1c1c
+	glassContentColor = 0x0e0e0e
 	glassFaintText    = 0x8e8e8e
 
 	glassLineShare        = 0.20
