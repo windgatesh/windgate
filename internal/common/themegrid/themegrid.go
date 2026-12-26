@@ -26,7 +26,6 @@ const (
 	labelRoom  = unit.Dp(18)
 	ringGap    = unit.Dp(4)
 	ringWidth  = 2
-	lift       = unit.Dp(3)
 	pressScale = 0.05
 
 	chosenKey uint8 = 100
@@ -107,8 +106,7 @@ func (grid *Grid) tile(gtx layout.Context, ui *kit.Kit, index int, size image.Po
 	whole := image.Pt(size.X, size.Y+gtx.Dp(labelGap)+gtx.Dp(labelRoom))
 	gtx.Constraints = layout.Exact(whole)
 	scale := 1 - pressScale*press
-	raised := f32.Pt(0, -float32(gtx.Dp(lift))*hover*(1-press))
-	moved := f32.AffineId().Scale(layout.FPt(size).Div(2), f32.Pt(scale, scale)).Offset(raised)
+	moved := f32.AffineId().Scale(layout.FPt(size).Div(2), f32.Pt(scale, scale))
 
 	if chosen > 0 {
 		gap := gtx.Dp(ringGap)
@@ -121,7 +119,7 @@ func (grid *Grid) tile(gtx layout.Context, ui *kit.Kit, index int, size image.Po
 		transform := op.Affine(moved).Push(gtx.Ops)
 		box, radius := image.Rectangle{Max: size}, gtx.Dp(th.Radius)
 		thumbnail(gtx, grid.themes[index], size, radius)
-		kit.Border(gtx, box, radius, 1, kit.Fade(th.Text, 0.14+0.3*hover))
+		kit.Border(gtx, box, radius, 1, kit.Fade(th.Text, 0.14+0.4*hover))
 
 		transform.Pop()
 		defer op.Offset(image.Pt(0, size.Y+gtx.Dp(labelGap))).Push(gtx.Ops).Pop()
