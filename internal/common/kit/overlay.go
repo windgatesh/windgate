@@ -333,7 +333,7 @@ func (ui *Kit) menuItem(gtx Context, clk *widget.Clickable, it MenuItem, active,
 					layout.Rigid(func(gtx Context) Dimensions {
 						if it.Checked {
 							return layout.Inset{Left: 12}.Layout(gtx, func(gtx Context) Dimensions {
-								return icons.Check.Layout(gtx, 16, th.Accent)
+								return Tick(gtx, 16, th.Accent, 1)
 							})
 						}
 
