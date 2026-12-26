@@ -340,15 +340,7 @@ func (app *App) frame(gtx Context) bool {
 	app.kit.Redact = app.redactor()
 	app.bannerLift = 0
 
-	if intro, ok := app.modal.(*onboarding.Intro); !ok || intro.Leaving() {
-		app.chrome.shell(app, gtx)
-		app.dropOverlay(gtx)
-	}
-
-	app.toasts.Layout(gtx, app.kit, app.bannerLift)
-
-	app.palette.Layout(gtx)
-
+	app.underModal(gtx)
 	app.layoutModal(gtx)
 	app.systemLock()
 	app.idleLock(gtx)
@@ -359,6 +351,24 @@ func (app *App) frame(gtx Context) bool {
 	}
 
 	return false
+}
+
+func (app *App) underModal(gtx Context) {
+	intro, welcome := app.modal.(*onboarding.Intro)
+
+	if welcome && intro.Leaving() {
+		app.welcome.Arrive(intro.SettleAt())
+		macro := op.Record(gtx.Ops)
+		defer func() { intro.Behind(macro.Stop()) }()
+	}
+
+	if !welcome || intro.Leaving() {
+		app.chrome.shell(app, gtx)
+		app.dropOverlay(gtx)
+	}
+
+	app.toasts.Layout(gtx, app.kit, app.bannerLift)
+	app.palette.Layout(gtx)
 }
 
 func (app *App) lockedFrame(gtx Context) {

@@ -109,7 +109,7 @@ func (screen *Screen) logo(gtx Context, themeName string, size unit.Dp) Dimensio
 	progress := float32(1)
 
 	if !screen.shownAt.IsZero() && !kit.Still() {
-		progress = min(float32(gtx.Now.Sub(screen.shownAt).Seconds()/logoTime.Seconds()), 1)
+		progress = min(max(float32(gtx.Now.Sub(screen.shownAt).Seconds()/logoTime.Seconds()), 0), 1)
 	}
 
 	switch {

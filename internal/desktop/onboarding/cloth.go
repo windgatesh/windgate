@@ -3,8 +3,6 @@ package onboarding
 import (
 	"time"
 
-	"gioui.org/op/paint"
-
 	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/silk"
@@ -56,14 +54,10 @@ func (intro *Intro) drawCloth(gtx Context) {
 		arrived = 1
 	}
 
-	if gone := intro.gone(gtx.Now); gone > 0 {
-		defer paint.PushOpacity(gtx.Ops, 1-gone).Pop()
-	}
-
 	intro.cloth.silk.Layout(gtx, silk.Look{
 		Base:     theme.Solid(intro.normal.Window),
 		Light:    theme.Solid(intro.normal.Text),
-		Strength: level * arrived,
+		Strength: level * arrived * (1 - intro.grown(gtx.Now)),
 		Shift:    shift,
 		Calm:     calm,
 	}, elapsed)

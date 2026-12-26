@@ -214,14 +214,7 @@ func (intro *Intro) scene(gtx Context) {
 		return
 	}
 
-	tint := paper(intro.app.Kit().Th)
-
-	switch intro.step {
-	case stepLook, stepTerminal:
-		tint = kit.Lerp(tint, intro.replica.theme.Cursor, visible)
-	case stepSecurity:
-		tint = theme.Solid(intro.replica.theme.Text)
-	}
+	tint := intro.blockTint(visible)
 
 	if intro.resting(gtx, since) {
 		tint = color.NRGBA{}
@@ -251,6 +244,23 @@ func (intro *Intro) scene(gtx Context) {
 		return
 	}
 
+	intro.keyNames(gtx, stage, shown)
+}
+
+func (intro *Intro) blockTint(visible float32) color.NRGBA {
+	tint := paper(intro.app.Kit().Th)
+
+	switch intro.step {
+	case stepLook, stepTerminal:
+		return kit.Lerp(tint, intro.replica.theme.Cursor, visible)
+	case stepSecurity:
+		return theme.Solid(intro.replica.theme.Text)
+	}
+
+	return tint
+}
+
+func (intro *Intro) keyNames(gtx Context, stage stage, shown float32) {
 	intro.app.Kit().Inverted(func() {
 		for index := range intro.blocks {
 			intro.keycap(gtx, stage, index, shown)

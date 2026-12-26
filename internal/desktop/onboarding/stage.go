@@ -9,7 +9,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 
-	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/theme"
 )
@@ -21,8 +20,6 @@ const (
 	riseReach   = unit.Dp(20)
 	sceneIn     = 260 * time.Millisecond
 	sceneFade   = 360 * time.Millisecond
-	leaveTime   = 720 * time.Millisecond
-	leaveFade   = 0.4
 
 	columnWidth  = unit.Dp(440)
 	columnShare  = 0.4
@@ -107,39 +104,4 @@ func (intro *Intro) rise(order int, content layout.Widget) layout.Widget {
 
 		return kit.Rise(gtx, shown, image.Pt(0, reach), content)
 	}
-}
-
-func (intro *Intro) gone(now time.Time) float32 {
-	if intro.leaveAt.IsZero() {
-		return 0
-	}
-
-	return kit.EaseOut(float32(clamp01((now.Sub(intro.leaveAt).Seconds()/leaveTime.Seconds() - leaveFade) / (1 - leaveFade))))
-}
-
-func (intro *Intro) farewell(gtx Context) bool {
-	size := gtx.Constraints.Max
-	intro.shutInput(gtx)
-	elapsed := gtx.Now.Sub(intro.leaveAt)
-
-	if elapsed >= leaveTime || kit.Still() {
-		return intro.finish()
-	}
-
-	progress := float32(elapsed.Seconds() / leaveTime.Seconds())
-	stage := intro.stageOf(gtx, size)
-	from := intro.frameShape(gtx, stage, 1)
-	faded := 1 - kit.EaseOut(float32(clamp01(float64(progress/leaveFade))))
-	intro.fadeHome(gtx, intro.step, faded)
-
-	if intro.step != stepHome {
-		intro.drawReplica(gtx, from.Toward(block.Of(image.Rectangle{Max: size}, 0), block.Glide(progress)), intro.step, faded)
-	}
-
-	for index := range intro.blocks {
-		intro.blocks[index].Shape().Draw(gtx, kit.Fade(paper(intro.normal), faded))
-	}
-
-	gtx.Execute(op.InvalidateCmd{})
-	return false
 }

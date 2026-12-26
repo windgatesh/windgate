@@ -128,6 +128,11 @@ func (intro *Intro) replicaTheme() *theme.Theme {
 func (intro *Intro) drawReplica(gtx Context, frame block.Shape, step int, opacity float32) {
 	replica := &intro.replica
 	target := cameras[step]
+
+	if intro.Leaving() {
+		target = cameras[stepDone]
+	}
+
 	replica.frame = frame
 	replica.seen = camera{
 		x:     replica.x.Animate(gtx, target.x, block.MoveTime),
@@ -141,9 +146,9 @@ func (intro *Intro) drawReplica(gtx Context, frame block.Shape, step int, opacit
 	}
 
 	swapped := replica.swap.Animate(gtx, 1, peekTime)
-	local := replica.local.Animate(gtx, kit.B2F(step == stepTerminal), kit.Slow)
-	locked := replica.locked.Animate(gtx, kit.B2F(step == stepSecurity), kit.Slow)
-	search := replica.search.Animate(gtx, kit.B2F(step == stepDone), kit.Slow)
+	local := replica.local.Animate(gtx, kit.B2F(step == stepTerminal && !intro.Leaving()), kit.Slow)
+	locked := replica.locked.Animate(gtx, kit.B2F(step == stepSecurity && !intro.Leaving()), kit.Slow)
+	search := replica.search.Animate(gtx, kit.B2F(step == stepDone && !intro.Leaving()), kit.Slow)
 
 	if opacity <= 0 {
 		return

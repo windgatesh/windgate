@@ -86,6 +86,7 @@ type Intro struct {
 
 	phraseEnd block.Shape
 	lift      atomic.Uint32
+	behind    op.CallOp
 	typedLen  int
 	skipped   atomic.Bool
 
@@ -168,6 +169,11 @@ func (intro *Intro) leave(now time.Time) {
 	}
 
 	intro.leaveAt = now
+	intro.held, intro.pressedKeys = [blockCount]bool{true, true, true}, true
+
+	if intro.openPalette {
+		intro.app.ShowPalette()
+	}
 }
 
 func (intro *Intro) finish() bool {
@@ -175,10 +181,6 @@ func (intro *Intro) finish() bool {
 
 	if intro.openEditor {
 		intro.app.OpenDocked(base.Right, hosts.NewEditor(intro.app, hosts.Defaults()))
-	}
-
-	if intro.openPalette {
-		intro.app.ShowPalette()
 	}
 
 	return true
@@ -305,7 +307,7 @@ func (intro *Intro) Layout(gtx Context) bool {
 	intro.normal = intro.app.Kit().Th
 	base := intro.normal.Window
 	base.A = 0xff
-	kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(base, 1-intro.gone(gtx.Now)))
+	kit.Rect(gtx, image.Rectangle{Max: size}, base)
 
 	if !intro.leaveAt.IsZero() {
 		intro.drawCloth(gtx)

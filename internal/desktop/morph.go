@@ -89,7 +89,10 @@ func (app *App) enter(gtx Context) {
 
 	if entrance.welcome {
 		*entrance = afterWelcome()
-		app.welcome.Rest(gtx.Now)
+
+		if kit.Still() {
+			app.welcome.Rest(gtx.Now)
+		}
 	}
 
 	app.welcome.Await(!entrance.done && !kit.Still())
