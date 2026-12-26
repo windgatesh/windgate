@@ -159,11 +159,7 @@ func (stack *Stack) Layout(gtx Context, ui *kit.Kit, lift int) {
 		})
 		call := rec.Stop()
 
-		ap := it.appear.Animate(gtx, 1, kit.Slow)
-
-		if it.leaving {
-			ap = it.appear.Leave(gtx, 0, toastExit)
-		}
+		ap := it.shown(gtx)
 
 		if it.leaving && ap <= 0 {
 			it.gone = true
@@ -180,6 +176,14 @@ func (stack *Stack) Layout(gtx Context, ui *kit.Kit, lift int) {
 		off.Pop()
 		y -= int(float32(dims.Size.Y+gtx.Dp(8)) * ap)
 	}
+}
+
+func (it *toast) shown(gtx Context) float32 {
+	if it.leaving {
+		return it.appear.Leave(gtx, 0, toastExit)
+	}
+
+	return it.appear.Animate(gtx, 1, kit.Slow)
 }
 
 func (it *toast) layout(gtx Context, ui *kit.Kit) Dimensions {
