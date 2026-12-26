@@ -45,9 +45,13 @@ type Kit struct {
 	anims  map[animKey]*Anim
 	pruned time.Time
 
-	pointer f32.Point
-	window  image.Point
-	tip     tooltipState
+	pointer            f32.Point
+	frame              uint64
+	pressedAt          time.Time
+	turned, turnedFrom *theme.Theme
+	turnedMat          *material.Theme
+	window             image.Point
+	tip                tooltipState
 
 	narrow  bool
 	presses int
@@ -312,6 +316,7 @@ func (ui *Kit) SectionTitle(gtx Context, value string) Dimensions {
 }
 
 func (ui *Kit) ReadPointer(gtx Context) {
+	ui.frame++
 	ui.window = gtx.Constraints.Max
 
 	for {
@@ -327,6 +332,7 @@ func (ui *Kit) ReadPointer(gtx Context) {
 
 			if pointerEvent.Kind == pointer.Press {
 				ui.presses++
+				ui.pressedAt = time.Now()
 			}
 		}
 	}
@@ -339,6 +345,8 @@ func (ui *Kit) TrackPointer(gtx Context) {
 }
 
 func (ui *Kit) Pointer() f32.Point { return ui.pointer }
+
+func (ui *Kit) PressedAt() time.Time { return ui.pressedAt }
 
 func (ui *Kit) Presses() int { return ui.presses }
 
