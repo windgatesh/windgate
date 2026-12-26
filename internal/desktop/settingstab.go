@@ -220,13 +220,13 @@ func (chrome *chrome) settingsTabChip(app *App, gtx Context, x, width int) int {
 		gtx = gtx.Disabled()
 	}
 
+	if tab.row.Clicked(gtx) {
+		app.revealSettings()
+	}
+
 	if tab.close.Clicked(gtx) {
 		app.closeSettings()
 		gtx.Execute(op.InvalidateCmd{})
-	}
-
-	if tab.row.Clicked(gtx) {
-		app.revealSettings()
 	}
 
 	ui := app.kit
