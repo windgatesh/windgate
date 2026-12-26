@@ -24,12 +24,10 @@ type Look struct {
 	Open     float32
 	Gone     float32
 	Strength float32
-	Sparks   float32
 }
 
 type Silk struct {
 	drawn time.Time
-	field *field
 	image paint.ImageOp
 	last  Look
 	size  image.Point
@@ -49,13 +47,12 @@ func (silk *Silk) Layout(gtx layout.Context, look Look, elapsed time.Duration) {
 		seconds += elapsed.Seconds()
 	}
 
-	if due := moving && gtx.Now.Sub(silk.drawn) >= frameEvery; silk.field == nil || size != silk.size || due {
+	if due := moving && gtx.Now.Sub(silk.drawn) >= frameEvery; silk.drawn.IsZero() || size != silk.size || due {
 		silk.drawn = gtx.Now
 	}
 
 	if look != silk.last || silk.drawn.Equal(gtx.Now) {
-		silk.field = render(look, float64(size.X)/float64(size.Y), seconds)
-		silk.image = paint.NewImageOp(silk.field.image)
+		silk.image = paint.NewImageOp(render(look, float64(size.X)/float64(size.Y), seconds))
 		silk.last, silk.size = look, size
 	}
 
@@ -69,5 +66,4 @@ func (silk *Silk) Layout(gtx layout.Context, look Look, elapsed time.Duration) {
 	paint.PaintOp{}.Add(gtx.Ops)
 	scaled.Pop()
 	paintGrain(gtx.Ops, size)
-	silk.sparkle(gtx, look, seconds)
 }

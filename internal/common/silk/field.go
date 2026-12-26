@@ -25,13 +25,8 @@ const (
 	soak      = 1.7
 )
 
-type field struct {
-	image *image.RGBA
-	glow  [fieldHeight][fieldWidth]float32
-}
-
-func render(look Look, aspect, seconds float64) *field {
-	field := &field{image: image.NewRGBA(image.Rect(0, 0, fieldWidth, fieldHeight))}
+func render(look Look, aspect, seconds float64) *image.RGBA {
+	field := image.NewRGBA(image.Rect(0, 0, fieldWidth, fieldHeight))
 	var columns [fieldWidth]weave
 
 	for column := range columns {
@@ -45,9 +40,8 @@ func render(look Look, aspect, seconds float64) *field {
 			across := ((float64(column)+0.5)/fieldWidth - 0.5) * aspect
 			light := columns[column].light(down)
 			calm, open := look.calm(across, down), look.opened(across, down)
-			field.glow[row][column] = float32(smooth((light.luma()-0.05)/0.37) * open * between(0.35, 1, calm))
 			edge := 1 - vignette*(0.36*across*across+0.81*down*down)
-			field.image.SetRGBA(column, row, look.paint(light.scaled(power*calm*open*edge)))
+			field.SetRGBA(column, row, look.paint(light.scaled(power*calm*open*edge)))
 		}
 	})
 

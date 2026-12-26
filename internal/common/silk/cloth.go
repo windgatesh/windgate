@@ -19,7 +19,7 @@ type Cloth struct {
 }
 
 func Weave(look Look, size image.Point, elapsed time.Duration) *Cloth {
-	cloth := &Cloth{field: render(look, float64(size.X)/float64(size.Y), stillSeconds+elapsed.Seconds()).image, height: size.Y, columns: make([]int32, size.X)}
+	cloth := &Cloth{field: render(look, float64(size.X)/float64(size.Y), stillSeconds+elapsed.Seconds()), height: size.Y, columns: make([]int32, size.X)}
 
 	for x := range cloth.columns {
 		cloth.columns[x] = fieldAt(x, size.X, fieldWidth)

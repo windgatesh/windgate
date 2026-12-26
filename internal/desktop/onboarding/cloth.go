@@ -12,7 +12,6 @@ import (
 const (
 	clothIn  = 2600 * time.Millisecond
 	clothOut = 800 * time.Millisecond
-	sparksIn = 1400 * time.Millisecond
 )
 
 type cloth struct {
@@ -27,7 +26,6 @@ func clothLook(th *theme.Theme, elapsed time.Duration) silk.Look {
 		Base:     theme.Solid(th.Window),
 		Open:     1 - left*left,
 		Strength: 1,
-		Sparks:   share(elapsed-block.Length, sparksIn),
 	}
 }
 
@@ -36,7 +34,7 @@ func (intro *Intro) drawCloth(gtx Context) {
 	look := clothLook(intro.normal, elapsed)
 
 	if kit.Still() {
-		look.Open, look.Sparks = 1, 1
+		look.Open = 1
 	}
 
 	look.Gone = intro.cloth.gone.Animate(gtx, kit.B2F(intro.step != stepHome), clothOut)
