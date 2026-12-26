@@ -21,7 +21,7 @@ func TestDissolveKeepsThePreviousFrameWhileItRuns(t *testing.T) {
 	now := time.Now()
 	before := drawDissolve(&effect, now, false)
 
-	for _, elapsed := range []time.Duration{0, dissolveTime / 2} {
+	for _, elapsed := range []time.Duration{0, lockTime / 2} {
 		if drawDissolve(&effect, now.Add(elapsed), true) == before {
 			t.Fatalf("at %v the frozen frame was overwritten", elapsed)
 		}
@@ -31,7 +31,7 @@ func TestDissolveKeepsThePreviousFrameWhileItRuns(t *testing.T) {
 		}
 	}
 
-	drawDissolve(&effect, now.Add(dissolveTime), true)
+	drawDissolve(&effect, now.Add(lockTime), true)
 
 	if effect.running || effect.frozen != (op.CallOp{}) {
 		t.Fatal("the old frame must be dropped once the dissolve ends")

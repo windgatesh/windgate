@@ -214,10 +214,6 @@ func (tools *tools) panel(app *App, gtx Context, side base.Side) Dimensions {
 		defer paint.PushOpacity(gtx.Ops, progress*progress).Pop()
 	}
 
-	if side == base.Right && app.flight.flying {
-		defer paint.PushOpacity(gtx.Ops, app.flight.revealed).Pop()
-	}
-
 	panel := image.Rect(0, 0, full, height)
 
 	header := func(gtx Context) Dimensions {
@@ -352,10 +348,6 @@ func (app *App) OpenDocked(side base.Side, modal base.Modal) {
 	app.leaveFullscreen()
 	docker.Dialog().Docked = true
 
-	if side == base.Right && app.docked[side] == nil {
-		app.launchForm(false)
-	}
-
 	app.docked[side] = modal
 
 	if app.tools.open[side] >= 0 {
@@ -379,7 +371,6 @@ func (app *App) OpenIn(tool base.Tool, modal base.Modal) {
 func (app *App) undock(side base.Side) {
 	if side == base.Right && app.docked[side] != nil {
 		app.tools.leaving[side] = app.docked[side]
-		app.launchForm(true)
 	}
 
 	app.docked[side] = nil

@@ -83,8 +83,7 @@ type App struct {
 	welcome    *welcome.Screen
 	arriving   bool
 	entrance   entrance
-	flight     flight
-	lockCard   block.Shape
+	lockLogo   block.Shape
 	palette    *palette.Palette
 	toasts     toast.Stack
 	bannerLift int
@@ -231,13 +230,7 @@ func (app *App) compose(gtx Context) {
 	macro := op.Record(gtx.Ops)
 	locked := app.frame(gtx)
 	scene := macro.Stop()
-	app.dissolve.window, app.dissolve.tint = theme.Solid(app.th().Window), theme.Solid(app.th().Text)
-	app.dissolve.card = app.lockCard
-
-	if !locked {
-		app.dissolve.spot = app.landing(gtx)
-	}
-
+	app.dissolve.window = theme.Solid(app.th().Window)
 	app.dissolve.finish(gtx, scene, locked)
 	app.enter(gtx)
 }
@@ -350,7 +343,6 @@ func (app *App) frame(gtx Context) bool {
 	if intro, ok := app.modal.(*onboarding.Intro); !ok || intro.Leaving() {
 		app.chrome.shell(app, gtx)
 		app.dropOverlay(gtx)
-		app.layoutFlight(gtx)
 	}
 
 	app.toasts.Layout(gtx, app.kit, app.bannerLift)

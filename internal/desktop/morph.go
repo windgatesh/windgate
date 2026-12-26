@@ -4,7 +4,6 @@ import (
 	"image"
 	"time"
 
-	"gioui.org/f32"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -12,7 +11,6 @@ import (
 	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/theme"
-	"github.com/windgatesh/windgate/internal/desktop/base"
 	"github.com/windgatesh/windgate/internal/desktop/onboarding"
 )
 
@@ -20,17 +18,12 @@ const (
 	launchHold   = 260 * time.Millisecond
 	launchTime   = 640 * time.Millisecond
 	launchAppear = 120 * time.Millisecond
-	flightTime   = 520 * time.Millisecond
-	clickReach   = 600 * time.Millisecond
 	fadeFrom     = 0.8
 	flightFade   = 0.5
-	flightShut   = 0.2
 
 	spotWidth   = unit.Dp(10)
 	spotHeight  = unit.Dp(20)
 	spotRadius  = unit.Dp(3)
-	seedSize    = unit.Dp(16)
-	seedCorner  = unit.Dp(5)
 	launchScale = 0.6
 )
 
@@ -40,7 +33,7 @@ func portion(progress, from, to float32) float32 {
 
 func (app *App) landing(gtx Context) block.Shape {
 	if app.vault.Locked() {
-		return app.lockCard
+		return app.lockLogo
 	}
 
 	area := app.palette.Area
@@ -115,8 +108,6 @@ func (app *App) enter(gtx Context) {
 	if progress >= 1 {
 		entrance.done = true
 		app.welcome.Await(false)
-		gtx.Execute(op.InvalidateCmd{})
-		return
 	}
 
 	kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(theme.Solid(app.th().Window), 1-kit.EaseOut(portion(progress, 0, flightFade))))
@@ -131,72 +122,9 @@ func afterWelcome() entrance {
 }
 
 func (app *App) vanished(progress float32) float32 {
-	if app.ws.current() == nil && !app.vault.Locked() && !app.showingSettings() {
+	if app.vault.Locked() || (app.ws.current() == nil && !app.showingSettings()) {
 		return 0
 	}
 
 	return portion(progress, fadeFrom, 1)
-}
-
-type flight struct {
-	clock    block.Clock
-	revealed float32
-	origin   block.Shape
-	flying   bool
-	pending  bool
-	closing  bool
-}
-
-func (app *App) launchForm(closing bool) {
-	if kit.Still() || (closing && app.flight.origin == block.Shape{}) {
-		return
-	}
-
-	app.flight = flight{origin: app.flight.origin, flying: true, closing: closing, pending: !closing, revealed: kit.B2F(closing)}
-}
-
-func (app *App) layoutFlight(gtx Context) {
-	flight := &app.flight
-
-	if !flight.flying {
-		return
-	}
-
-	if flight.pending {
-		flight.origin, flight.pending = app.formSeed(gtx), false
-	}
-
-	progress := portion(float32(flight.clock.Tick(gtx.Now)), 0, float32(flightTime))
-
-	if progress >= 1 {
-		flight.flying = false
-		return
-	}
-
-	size, th := gtx.Constraints.Max, app.th()
-	left := size.X - min(gtx.Dp(app.tools.width[base.Right]), size.X) + gtx.Dp(formSheetGap)
-	panel := block.Of(image.Rect(left, gtx.Dp(headerHeight), size.X, size.Y), float32(gtx.Dp(th.RadiusLarge)))
-	from, to, moved := flight.origin, panel, block.Glide(progress)
-	flight.revealed = portion(progress, flightFade, 1)
-	shown := 1 - flight.revealed
-
-	if flight.closing {
-		from, to = panel, flight.origin
-		flight.revealed, shown = 1-portion(progress, 0, flightShut), 1-portion(progress, fadeFrom, 1)
-	}
-
-	shape := from.Toward(to, moved)
-	shape.Draw(gtx, kit.Fade(theme.Solid(th.Popup), shown))
-	kit.Border(gtx, shape.Area(), shape.Corner(), 1, kit.Fade(th.Divider, shown))
-	gtx.Execute(op.InvalidateCmd{})
-}
-
-func (app *App) formSeed(gtx Context) block.Shape {
-	if gtx.Now.Sub(app.kit.PressedAt()) > clickReach {
-		return app.landing(gtx)
-	}
-
-	side := float32(gtx.Dp(seedSize))
-	pointer := app.kit.Pointer()
-	return block.Around(f32.Pt(pointer.X, pointer.Y), side, side, float32(gtx.Dp(seedCorner)))
 }

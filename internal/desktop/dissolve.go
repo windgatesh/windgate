@@ -7,20 +7,20 @@ import (
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
-	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/kit"
 )
 
 const (
-	dissolveTime = 680 * time.Millisecond
-	dimShare     = 0.5
-	contentFrom  = 0.45
-	contentTo    = 0.85
-	contentGone  = 0.14
+	spreadTime = 680 * time.Millisecond
+	lockTime   = 420 * time.Millisecond
+	lockDepth  = 0.04
+	goneShare  = 0.4
+	comeShare  = 0.3
 )
 
 type dissolve struct {
@@ -36,9 +36,7 @@ type dissolve struct {
 	kicked  bool
 	turned  bool
 	origin  f32.Point
-
-	window, tint color.NRGBA
-	spot, card   block.Shape
+	window  color.NRGBA
 }
 
 func (dissolve *dissolve) kick(origin f32.Point) {
@@ -88,34 +86,29 @@ func (dissolve *dissolve) spread(gtx Context, scene op.CallOp, progress float32)
 }
 
 func (dissolve *dissolve) lock(gtx Context, scene op.CallOp, progress float32) {
-	dissolve.frozen.Add(gtx.Ops)
-	kit.Rect(gtx, image.Rectangle{Max: gtx.Constraints.Max}, kit.Fade(dissolve.window, kit.EaseOut(portion(progress, 0, dimShare))))
-	fadeScene(gtx, scene, portion(progress, contentTo, 1))
-	shape := dissolve.spot.Toward(dissolve.card, block.Glide(progress))
-	shape.Draw(gtx, dissolve.tint)
-	dissolve.inside(gtx, shape, scene, portion(progress, contentFrom, contentTo))
+	kit.Rect(gtx, image.Rectangle{Max: gtx.Constraints.Max}, dissolve.window)
+	fadeScene(gtx, 1-portion(progress, 0, goneShare), func() { sunk(gtx, dissolve.frozen, kit.EaseOut(progress)) })
+	fadeScene(gtx, portion(progress, comeShare, 1), func() { scene.Add(gtx.Ops) })
 }
 
 func (dissolve *dissolve) unlock(gtx Context, scene op.CallOp, progress float32) {
-	scene.Add(gtx.Ops)
-	kit.Rect(gtx, image.Rectangle{Max: gtx.Constraints.Max}, kit.Fade(dissolve.window, 1-kit.EaseOut(portion(progress, contentGone/2, 1))))
-	shape := dissolve.card.Toward(dissolve.spot, block.Glide(progress))
-	shape.Draw(gtx, kit.Fade(dissolve.tint, 1-portion(progress, fadeFrom, 1)))
-	dissolve.inside(gtx, shape, dissolve.frozen, 1-portion(progress, 0, contentGone))
-}
+	kit.Rect(gtx, image.Rectangle{Max: gtx.Constraints.Max}, dissolve.window)
+	fadeScene(gtx, kit.EaseOut(portion(progress, comeShare, 1)), func() { sunk(gtx, scene, 1-kit.EaseOut(progress)) })
 
-func (dissolve *dissolve) inside(gtx Context, shape block.Shape, scene op.CallOp, opacity float32) {
-	defer clip.UniformRRect(shape.Area(), shape.Corner()).Push(gtx.Ops).Pop()
-	defer clip.UniformRRect(dissolve.card.Area(), dissolve.card.Corner()).Push(gtx.Ops).Pop()
-	fadeScene(gtx, scene, opacity)
-}
-
-func fadeScene(gtx Context, scene op.CallOp, opacity float32) {
-	if opacity <= 0 {
-		return
+	if gone := portion(progress, 0, goneShare); gone < 1 {
+		fadeScene(gtx, 1-gone, func() { dissolve.frozen.Add(gtx.Ops) })
 	}
+}
 
+func fadeScene(gtx Context, opacity float32, draw func()) {
 	defer paint.PushOpacity(gtx.Ops, opacity).Pop()
+	draw()
+}
+
+func sunk(gtx Context, scene op.CallOp, depth float32) {
+	scale := 1 - lockDepth*depth
+	center := layout.FPt(gtx.Constraints.Max).Div(2)
+	defer op.Affine(f32.AffineId().Scale(center, f32.Pt(scale, scale))).Push(gtx.Ops).Pop()
 	scene.Add(gtx.Ops)
 }
 
@@ -142,7 +135,15 @@ func (dissolve *dissolve) progress(now time.Time) float32 {
 		return 1
 	}
 
-	return min(max(float32(now.Sub(dissolve.since))/float32(dissolveTime), 0), 1)
+	return min(max(float32(now.Sub(dissolve.since))/float32(dissolve.span()), 0), 1)
+}
+
+func (dissolve *dissolve) span() time.Duration {
+	if dissolve.turned {
+		return lockTime
+	}
+
+	return spreadTime
 }
 
 func (dissolve *dissolve) stop() {

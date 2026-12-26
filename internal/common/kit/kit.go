@@ -47,7 +47,6 @@ type Kit struct {
 
 	pointer            f32.Point
 	frame              uint64
-	pressedAt          time.Time
 	turned, turnedFrom *theme.Theme
 	turnedMat          *material.Theme
 	window             image.Point
@@ -332,7 +331,6 @@ func (ui *Kit) ReadPointer(gtx Context) {
 
 			if pointerEvent.Kind == pointer.Press {
 				ui.presses++
-				ui.pressedAt = time.Now()
 			}
 		}
 	}
@@ -345,8 +343,6 @@ func (ui *Kit) TrackPointer(gtx Context) {
 }
 
 func (ui *Kit) Pointer() f32.Point { return ui.pointer }
-
-func (ui *Kit) PressedAt() time.Time { return ui.pressedAt }
 
 func (ui *Kit) Presses() int { return ui.presses }
 
