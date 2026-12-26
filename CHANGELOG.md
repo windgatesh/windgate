@@ -4,7 +4,7 @@ All notable changes to Windgate (formerly Boreal) are listed here. Versions foll
 
 ## Unreleased
 
-Windgate opens Remote Desktop hosts next to your terminals, and any pane can fill the whole screen.
+Windgate opens Remote Desktop hosts next to your terminals, any pane can fill the whole screen, and Windgate opens and connects with motion of its own.
 
 ### Remote Desktop
 - Hosts can use RDP. Pick it when you add a host, or type `rdp://user@server` in Search Everywhere.
@@ -17,6 +17,17 @@ Windgate opens Remote Desktop hosts next to your terminals, and any pane can fil
 
 ### Full screen
 - F11, or the button in the title bar, hides the sidebar, the tabs and the panels and leaves only the pane you are in. Move the pointer to the top edge to see the bar. Programs in the terminal no longer receive F11.
+
+### Design
+- The first launch opens with a cursor that blinks and grows into the window. On Windows this happens over the dimmed desktop. Any key or click skips ahead, and the desktop part is left out while something fills the screen.
+- The welcome is one block that changes shape with each step: a small Windgate that shows the theme you pick, a terminal with your cursor style, a padlock that closes when both passwords match, the servers found in ~/.ssh/config and the keys that open Search Everywhere.
+- The same block follows you in the app. It lands on the logo or the cursor when Windgate starts, waits in the middle while a host connects and then becomes the cursor, and holds the password when Windgate is locked.
+- The host form grows from the button that opens it and goes back to it.
+- A new theme spreads from the pointer.
+- Rows in Hosts, Keychain, Snippets, Port forwarding and Known hosts open and close when you add or remove them.
+- More options in the host form, the settings pages, folders in SFTP, empty panels and the reconnect notice come and go smoothly.
+- Panels, tabs and menus keep their speed when you interrupt them, instead of starting over.
+- Windgate follows the Windows setting that turns off animations.
 
 ### Fixes
 - Full screen covers the exact monitor when the window was maximized, survives minimizing, and adjusts when the resolution or the scaling changes.
