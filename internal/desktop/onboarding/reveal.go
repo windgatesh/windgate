@@ -49,6 +49,12 @@ func slide(gtx Context, opacity, down float32, content layout.Widget) Dimensions
 	return content(gtx)
 }
 
+func slideAcross(gtx Context, opacity, right float32, content layout.Widget) Dimensions {
+	defer paint.PushOpacity(gtx.Ops, min(max(opacity, 0), 1)).Pop()
+	defer op.Affine(f32.AffineId().Offset(f32.Pt(right, 0))).Push(gtx.Ops).Pop()
+	return content(gtx)
+}
+
 func unveil(gtx Context, area image.Rectangle, below bool, draw func()) {
 	soft := gtx.Dp(veilSoft)
 	part := func(from, to int, opacity float32) {

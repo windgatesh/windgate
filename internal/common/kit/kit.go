@@ -45,12 +45,10 @@ type Kit struct {
 	anims  map[animKey]*Anim
 	pruned time.Time
 
-	pointer            f32.Point
-	frame              uint64
-	turned, turnedFrom *theme.Theme
-	turnedMat          *material.Theme
-	window             image.Point
-	tip                tooltipState
+	pointer f32.Point
+	frame   uint64
+	window  image.Point
+	tip     tooltipState
 
 	narrow  bool
 	presses int

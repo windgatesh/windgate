@@ -2,6 +2,7 @@ package onboarding
 
 import (
 	"image"
+	"strings"
 	"time"
 
 	"gioui.org/font"
@@ -12,6 +13,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/windgatesh/windgate/internal/common/icons"
+	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/theme"
 )
@@ -29,13 +31,14 @@ const (
 const (
 	pressEvery   = 3000 * time.Millisecond
 	pressWait    = 1500 * time.Millisecond
-	pressTime    = 460 * time.Millisecond
+	pressTime    = 640 * time.Millisecond
 	pressStagger = 90 * time.Millisecond
 	restTime     = pressTime + blockCount*pressStagger
 	turnLead     = 700 * time.Millisecond
 	hoverLead    = 260 * time.Millisecond
 
-	shortcutRow = unit.Dp(46)
+	shortcutRow = unit.Dp(50)
+	comboReach  = unit.Dp(10)
 	splitRoom   = 300
 	editorRoom  = 260
 )
@@ -170,10 +173,24 @@ func (intro *Intro) shortcut(gtx Context, index, height int) Dimensions {
 				layout.Flexed(1, func(gtx Context) Dimensions {
 					return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, Color: tint}, shortcuts[index].name)
 				}),
-				layout.Rigid(func(gtx Context) Dimensions { return ui.Shortcut(gtx, shortcuts[index].keys) }),
+				layout.Rigid(func(gtx Context) Dimensions { return intro.combination(gtx, shortcuts[index].keys, lit) }),
 			)
 		})
 	})
+}
+
+func (intro *Intro) combination(gtx Context, shortcut string, lit float32) Dimensions {
+	ui := intro.app.Kit()
+	names := strings.Split(keys.Label(shortcut), "+")
+	last := len(names) - 1
+
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx Context) Dimensions {
+			return slideAcross(gtx, lit, float32(gtx.Dp(comboReach))*(1-lit), func(gtx Context) Dimensions { return ui.Keycaps(gtx, names[:last]...) })
+		}),
+		layout.Rigid(kit.Gap(4)),
+		layout.Rigid(func(gtx Context) Dimensions { return ui.Keycaps(gtx, names[last]) }),
+	)
 }
 
 func (intro *Intro) splitPane(gtx Context, th *theme.Theme) {
@@ -192,16 +209,22 @@ func (intro *Intro) splitPane(gtx Context, th *theme.Theme) {
 }
 
 func (intro *Intro) hostPanel(gtx Context, th *theme.Theme) {
-	shown := intro.demo.editor.Animate(gtx, kit.B2F(intro.showing(showHost)), kit.Slow)
+	shown := intro.demo.editor.Animate(gtx, kit.B2F(intro.showing(showHost) || intro.step == stepHosts && intro.seeEditor), kit.Slow)
 
 	if shown <= 0 {
 		return
 	}
 
+	title := "New host"
+
+	if intro.step == stepHosts && intro.newHost.Value != nothing {
+		title = hostKinds[intro.newHost.Value].name
+	}
+
 	left := float32(replicaWidth) - editorRoom*shown
 	kit.Rect(gtx, box(left, replicaTop, editorRoom, replicaHeight), theme.Solid(th.Window))
 	kit.Rect(gtx, box(left, replicaTop, 1, replicaHeight), th.Divider)
-	intro.words(gtx, left+20, replicaTop+20, kit.TextStyle{Size: th.TextSizeLarge, Weight: font.SemiBold}, "New host")
+	intro.words(gtx, left+20, replicaTop+20, kit.TextStyle{Size: th.TextSizeLarge, Weight: font.SemiBold}, title)
 	corner := box(0, 0, lockRound, 0).Dx()
 
 	for index, name := range []string{"Name", "Address", "User"} {

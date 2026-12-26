@@ -133,6 +133,10 @@ func (intro *Intro) drawReplica(gtx Context, frame block.Shape, step int, opacit
 		target = cameras[stepDone]
 	}
 
+	if step == stepHosts && intro.seeEditor {
+		target.x = replicaWidth - target.width
+	}
+
 	replica.frame = frame
 	replica.seen = camera{
 		x:     replica.x.Animate(gtx, target.x, block.MoveTime),

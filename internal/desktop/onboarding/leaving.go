@@ -118,7 +118,7 @@ func (intro *Intro) leaveScene(gtx Context, frame block.Shape, shown float32) {
 func (intro *Intro) leaveKeys(gtx Context, stage stage) {
 	for index, shape := range intro.keycaps(gtx, stage) {
 		intro.blocks[index].Set(shape)
-		shape.Draw(gtx, paper(intro.normal))
+		intro.drawKey(gtx, stage, index, shape)
 	}
 
 	intro.keyNames(gtx, stage, 1)

@@ -26,16 +26,21 @@ const (
 	frameWidth  = 540
 	frameHeight = 366
 	frameRadius = 4
-	keyRadius   = 7
+	keyRadius   = 9
 	frameRise   = 26
 	frameHide   = 260 * time.Millisecond
 	frameShow   = 640 * time.Millisecond
 	frameFade   = 1.8
 	frameSmall  = 0.94
-	keysLift    = 44
-	keysDrop    = 164
+	keysLift    = 56
+	keysDrop    = 178
+	keyHeight   = 58
 
 	pressDepth = 5
+	keyTurn    = 0.3
+	keySide    = 0.07
+	keyFace    = 0.15
+	keyRim     = 0.3
 	settleTime = block.MoveTime
 
 	importTime    = 420 * time.Millisecond
@@ -97,9 +102,9 @@ func (intro *Intro) shapes(gtx Context, stage stage) [blockCount]block.Shape {
 
 func (intro *Intro) keycaps(gtx Context, stage stage) (caps [blockCount]block.Shape) {
 	caps = [blockCount]block.Shape{
-		stage.shape(78, 64, keyRadius, -90, keysDrop),
-		stage.shape(86, 64, keyRadius, 0, keysDrop),
-		stage.shape(70, 64, keyRadius, 86, keysDrop),
+		stage.shape(80, keyHeight, keyRadius, -84, keysDrop),
+		stage.shape(88, keyHeight, keyRadius, 8, keysDrop),
+		stage.shape(64, keyHeight, keyRadius, 92, keysDrop),
 	}
 
 	for index := range caps {
@@ -247,6 +252,11 @@ func (intro *Intro) scene(gtx Context) {
 			intro.blocks[index].Set(shape)
 		}
 
+		if intro.step == stepDone {
+			intro.drawKey(gtx, stage, index, shape)
+			continue
+		}
+
 		shape.Draw(gtx, tint)
 	}
 
@@ -273,11 +283,25 @@ func (intro *Intro) blockTint(visible float32) color.NRGBA {
 }
 
 func (intro *Intro) keyNames(gtx Context, stage stage, shown float32) {
-	intro.app.Kit().Inverted(func() {
-		for index := range intro.blocks {
-			intro.keycap(gtx, stage, index, shown)
-		}
-	})
+	for index := range intro.blocks {
+		intro.keycap(gtx, stage, index, shown)
+	}
+}
+
+func (intro *Intro) keyLight(gtx Context, index int) float32 {
+	raised := intro.raised.Value(gtx.Now)
+	return max(1-raised, intro.pressed(gtx, index))
+}
+
+func (intro *Intro) drawKey(gtx Context, stage stage, index int, shape block.Shape) {
+	th := intro.normal
+	lit, raised := intro.keyLight(gtx, index), intro.raised.Value(gtx.Now)
+	base := shape
+	base.Y += (1 - intro.pressed(gtx, index)) * pressDepth * stage.unit
+	window, ink := theme.Solid(th.Window), paper(th)
+	base.Draw(gtx, kit.Fade(kit.Lerp(window, ink, keySide), raised))
+	shape.Draw(gtx, kit.Lerp(kit.Lerp(window, ink, keyFace), ink, lit))
+	kit.Border(gtx, shape.Area(), shape.Corner(), gtx.Metric.PxPerDp, kit.Fade(kit.Lerp(window, ink, keyRim), raised*(1-lit)))
 }
 
 func insideReplica(step int) bool {
@@ -311,9 +335,10 @@ func (intro *Intro) keycap(gtx Context, stage stage, index int, shown float32) {
 	size := image.Pt(stage.size(90), stage.size(64))
 	defer op.Offset(area.Min.Add(area.Max).Sub(size).Div(2)).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(size)
+	tint := kit.Lerp(paper(intro.normal), theme.Solid(intro.normal.Window), (intro.keyLight(gtx, index)-keyTurn)/keyTurn)
 	label := func(gtx Context, value string) {
 		layout.Center.Layout(gtx, func(gtx Context) Dimensions {
-			return intro.app.Kit().Label(gtx, kit.TextStyle{Size: stageText(gtx, stage, 17), Weight: font.Medium}, value)
+			return intro.app.Kit().Label(gtx, kit.TextStyle{Size: stageText(gtx, stage, 17), Weight: font.Medium, Color: tint}, value)
 		})
 	}
 

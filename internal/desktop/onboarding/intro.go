@@ -96,7 +96,7 @@ type Intro struct {
 
 	themes   themegrid.Grid
 	termFont choice
-	shell    kit.Select
+	shell    choice
 	cursor   choice
 	appIcon  choice
 	demo     demo
@@ -107,10 +107,10 @@ type Intro struct {
 
 	sshHosts   int
 	importSSH  widget.Clickable
-	addHost    widget.Clickable
+	newHost    choice
+	seeEditor  bool
 	imported   bool
 	importedAt time.Time
-	openEditor bool
 
 	openPalette bool
 	pressedKeys bool
@@ -122,6 +122,8 @@ func New(app base.Host) *Intro {
 	settings := app.Settings()
 	intro := &Intro{app: app, former: noStep}
 	intro.osUnlock.Value = true
+	intro.newHost = choice{Value: nothing, optional: true}
+	intro.themes.Tile = themeTile
 
 	for _, editor := range []*widget.Editor{&intro.password, &intro.confirm} {
 		editor.SingleLine, editor.Mask = true, '•'
@@ -180,8 +182,11 @@ func (intro *Intro) leave(now time.Time) {
 func (intro *Intro) finish() bool {
 	intro.apply(func(settings *config.Settings) { settings.Onboarded = true })
 
-	if intro.openEditor {
-		intro.app.OpenDocked(base.Right, hosts.NewEditor(intro.app, hosts.Defaults()))
+	if picked := intro.newHost.Value; picked != nothing {
+		host := hosts.Defaults()
+		host.Protocol = hostKinds[picked].protocol
+		host.Port = vault.DefaultPort(host.Protocol)
+		intro.app.OpenDocked(base.Right, hosts.NewEditor(intro.app, host))
 	}
 
 	return true
@@ -255,16 +260,11 @@ func (intro *Intro) update(gtx Context) bool {
 	}
 
 	if intro.importSSH.Clicked(gtx) && !intro.imported {
-		intro.imported, intro.importedAt = true, now
+		intro.imported, intro.importedAt, intro.seeEditor = true, now, false
 		intro.app.ImportSSHConfig()
 	}
 
-	if intro.addHost.Clicked(gtx) {
-		intro.openEditor = true
-		intro.goTo(stepDone, now)
-	}
-
-	for !intro.shell.IsOpen() {
+	for {
 		ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
 
 		if !ok {
@@ -363,27 +363,25 @@ func (intro *Intro) content(gtx Context, step int) {
 
 	defer op.Offset(column.Min).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Constraints{Min: image.Pt(column.Dx(), 0), Max: column.Size()}
-	reserved := gtx.Dp(footerGap - bodyRoom + footerHeight)
-	gtx.Constraints.Max.Y = max(gtx.Constraints.Max.Y-reserved, 0)
-	macro := op.Record(gtx.Ops)
-	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+	height := min(column.Dy(), gtx.Dp(blockHeight))
+	defer op.Offset(image.Pt(0, (column.Dy()-height)/2)).Push(gtx.Ops).Pop()
+	bar := height - gtx.Dp(footerHeight)
+	gtx.Constraints.Max.Y = max(bar-gtx.Dp(footerGap-bodyRoom), 0)
+	layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(intro.title(titles[step])),
 		layout.Rigid(kit.Gap(26-bodyRoom)),
 		layout.Flexed(1, func(gtx Context) Dimensions { return intro.scrollBody(gtx, step) }),
 	)
-	content := macro.Stop()
-	top := max((column.Dy()-dims.Size.Y-reserved)/2, 0)
-	placed := op.Offset(image.Pt(0, top)).Push(gtx.Ops)
-	content.Add(gtx.Ops)
-	placed.Pop()
 
-	gtx.Constraints.Max.Y = column.Dy()
-	intro.placeBar(gtx, step, top+dims.Size.Y+gtx.Dp(footerGap-bodyRoom))
+	defer op.Offset(image.Pt(0, bar)).Push(gtx.Ops).Pop()
+	gtx.Constraints.Max.Y = gtx.Dp(footerHeight)
+	intro.placeBar(gtx, step)
 }
 
 const (
-	titleSize = unit.Sp(34)
-	bodyRoom  = unit.Dp(18)
+	titleSize   = unit.Sp(34)
+	bodyRoom    = unit.Dp(18)
+	blockHeight = unit.Dp(580)
 )
 
 func (intro *Intro) scrollBody(gtx Context, step int) Dimensions {

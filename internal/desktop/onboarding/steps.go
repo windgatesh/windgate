@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"image"
 	"slices"
+	"strings"
 
-	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -18,6 +18,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/vault"
+	"github.com/windgatesh/windgate/internal/platform/shell"
 )
 
 func (intro *Intro) look(gtx Context) Dimensions {
@@ -35,17 +36,22 @@ func (intro *Intro) look(gtx Context) Dimensions {
 }
 
 func (intro *Intro) iconCard(gtx Context, index int, lit float32) {
-	ui := intro.app.Kit()
+	th := intro.app.Kit().Th
+	size := gtx.Constraints.Max
+	side, small, gap := gtx.Dp(iconTile), gtx.Dp(dockTile), gtx.Dp(dockGap)
 
-	layout.Inset{Left: cardPad, Right: cardPad}.Layout(gtx, func(gtx Context) Dimensions {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx Context) Dimensions { return appTile(gtx, index == 1) }),
-			layout.Rigid(kit.Gap(cardPad)),
-			layout.Rigid(func(gtx Context) Dimensions {
-				return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, Color: kit.Lerp(ui.Th.TextMuted, ui.Th.Text, lit)}, iconNames[index])
-			}),
-		)
-	})
+	for place := 1; place <= dockSide; place++ {
+		away := side/2 + gap + (place-1)*(small+gap)
+		tint := kit.Fade(th.Text, (dockInk+dockInk*lit)/float32(place))
+
+		for _, left := range []int{size.X/2 + away, size.X/2 - away - small} {
+			tile := image.Rect(left, (size.Y-small)/2, left+small, (size.Y+small)/2)
+			kit.RRect(gtx, tile, int(float32(small)*iconTileCorner), tint)
+		}
+	}
+
+	defer op.Offset(image.Pt((size.X-side)/2, (size.Y-side)/2)).Push(gtx.Ops).Pop()
+	appTile(gtx, index == 1)
 }
 
 func appTile(gtx Context, light bool) Dimensions {
@@ -62,15 +68,14 @@ func appTile(gtx Context, light bool) Dimensions {
 }
 
 func (intro *Intro) terminal(gtx Context) Dimensions {
-	profiles := make([]kit.Option, len(intro.app.Profiles()))
-
-	for index, profile := range intro.app.Profiles() {
-		profiles[index] = kit.Option{Label: profile.Name, Icon: icons.Shell(profile.ID)}
-	}
+	profiles := intro.app.Profiles()
 
 	return intro.group(gtx,
 		intro.labelled("Default shell", func(gtx Context) Dimensions {
-			return intro.app.Kit().SelectOptions(gtx, &intro.shell, profiles)
+			return intro.cards(gtx, &intro.shell, len(profiles), stackedCard, func(gtx Context, index int, lit float32) {
+				th := intro.app.Kit().Th
+				intro.stacked(gtx, icons.Shell(profiles[index].ID), shellName(profiles[index]), kit.Lerp(th.TextMuted, th.Text, lit))
+			})
 		}),
 		intro.labelled("Font", func(gtx Context) Dimensions {
 			return intro.cards(gtx, &intro.termFont, len(fonts.TerminalFonts), fontCard, intro.fontCard)
@@ -79,6 +84,14 @@ func (intro *Intro) terminal(gtx Context) Dimensions {
 			return intro.cards(gtx, &intro.cursor, len(cursorStyles), cursorCard, intro.cursorCard)
 		}),
 	)
+}
+
+func shellName(profile shell.Profile) string {
+	if profile.ID == "cmd" {
+		return "Cmd"
+	}
+
+	return strings.TrimPrefix(profile.Name, "Windows ")
 }
 
 func (intro *Intro) fontCard(gtx Context, index int, lit float32) {
@@ -96,11 +109,15 @@ func (intro *Intro) fontCard(gtx Context, index int, lit float32) {
 }
 
 func (intro *Intro) cursorCard(gtx Context, index int, lit float32) {
-	ui := intro.app.Kit()
-	tint := kit.Lerp(ui.Th.TextMuted, ui.Th.Text, lit)
+	th := intro.app.Kit().Th
+	tint := kit.Lerp(th.TextMuted, th.Text, lit)
+	off := intro.cursor.Value == index && !kit.Still() && gtx.Now.Sub(intro.stepAt)%caretBeat >= caretBeat/2
 
 	layout.Center.Layout(gtx, func(gtx Context) Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx Context) Dimensions {
+				return intro.inFont(gtx, fonts.TerminalFonts[intro.termFont.Value], cursorSample, kit.Fade(tint, 0.6), "~\u00a0$\u00a0")
+			}),
 			layout.Rigid(func(gtx Context) Dimensions {
 				size := image.Pt(gtx.Dp(cursorWidth), gtx.Dp(cursorHeight))
 				area, thin := image.Rectangle{Max: size}, gtx.Dp(cursorThin)
@@ -112,12 +129,11 @@ func (intro *Intro) cursorCard(gtx Context, index int, lit float32) {
 					area.Min.Y = area.Max.Y - thin
 				}
 
-				kit.Rect(gtx, area.Add(image.Pt((size.X-area.Dx())/2, 0)), tint)
+				if !off {
+					kit.Rect(gtx, area, tint)
+				}
+
 				return Dimensions{Size: size}
-			}),
-			layout.Rigid(kit.Gap(10)),
-			layout.Rigid(func(gtx Context) Dimensions {
-				return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, Color: tint}, cursorNames[index])
 			}),
 		)
 	})
@@ -208,17 +224,27 @@ func (intro *Intro) security(gtx Context) Dimensions {
 }
 
 func (intro *Intro) servers(gtx Context) Dimensions {
-	var rows []layout.FlexChild
+	var rows []layout.Widget
 
 	if intro.sshHosts > 0 {
-		rows = append(rows,
-			layout.Rigid(intro.rise(firstRow, intro.action(&intro.importSSH, icons.DownloadOutline, "Import ~/.ssh/config", found(intro.sshHosts), intro.imported))),
-			layout.Rigid(kit.Gap(cardGap)),
-		)
+		rows = append(rows, intro.importCard)
 	}
 
-	rows = append(rows, layout.Rigid(intro.rise(firstRow+1, intro.action(&intro.addHost, icons.PlusOutline, "Add a host", "SSH or RDP", intro.openEditor))))
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+	rows = append(rows, intro.labelled("Add a host", func(gtx Context) Dimensions {
+		former := intro.newHost.Value
+		dims := intro.cards(gtx, &intro.newHost, len(hostKinds), stackedCard, func(gtx Context, index int, lit float32) {
+			th := intro.app.Kit().Th
+			intro.stacked(gtx, hostKinds[index].symbol, hostKinds[index].name, kit.Lerp(th.TextMuted, th.Text, lit))
+		})
+
+		if intro.newHost.Value != former {
+			intro.seeEditor = intro.newHost.Value != nothing
+		}
+
+		return dims
+	}))
+
+	return intro.group(gtx, rows...)
 }
 
 func found(count int) string {
@@ -249,12 +275,19 @@ const (
 	iconTileCorner = 0.22
 	iconTileMark   = 0.3
 	iconRim        = 0.16
-	iconCard       = unit.Dp(76)
+	iconCard       = unit.Dp(88)
+	dockTile       = unit.Dp(26)
+	dockGap        = unit.Dp(10)
+	dockSide       = 2
+	dockInk        = 0.09
+	stackedCard    = unit.Dp(80)
+	themeTile      = unit.Dp(70)
 	fontCard       = unit.Dp(84)
-	fontSample     = unit.Sp(24)
-	cursorCard     = unit.Dp(48)
-	cursorWidth    = unit.Dp(9)
-	cursorHeight   = unit.Dp(18)
+	fontSample     = unit.Sp(26)
+	cursorCard     = unit.Dp(56)
+	cursorSample   = unit.Sp(17)
+	cursorWidth    = unit.Dp(10)
+	cursorHeight   = unit.Dp(20)
 	cursorThin     = unit.Dp(2)
 	rowGap         = 22
 
@@ -262,6 +295,11 @@ const (
 )
 
 var (
-	iconNames   = []string{"Dark", "Light"}
-	cursorNames = []string{"Block", "Bar", "Underline"}
+	hostKinds = []struct {
+		symbol         *icons.Icon
+		name, protocol string
+	}{
+		{icons.Terminal, "SSH", vault.ProtocolSSH},
+		{icons.LucideMonitor, "Remote Desktop", vault.ProtocolRDP},
+	}
 )

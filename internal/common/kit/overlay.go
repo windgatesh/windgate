@@ -375,10 +375,6 @@ type Select struct {
 	menu  Menu
 }
 
-func (choices *Select) IsOpen() bool {
-	return choices.menu.IsOpen()
-}
-
 func (choices *Select) Update(gtx Context) bool {
 	if index, ok := choices.menu.Chosen(); ok && index != choices.Value {
 		choices.Value = index

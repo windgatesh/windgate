@@ -2,7 +2,6 @@ package onboarding
 
 import (
 	"image"
-	"time"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -14,28 +13,23 @@ import (
 const (
 	footerGap    = unit.Dp(30)
 	footerHeight = unit.Dp(34)
-	footerTime   = 420 * time.Millisecond
 	footerOrder  = firstRow + 3
 	ghostInset   = 14
+	nextWidth    = unit.Dp(134)
 )
 
 type bar struct {
-	top, skip kit.Anim
+	skip kit.Anim
 }
 
-func (intro *Intro) placeBar(gtx Context, step, top int) {
-	if now := gtx.Now.Sub(intro.stepAt); now > stepExit+footerTime || intro.former == stepHome {
-		intro.bar.top.Set(float32(top))
-	}
-
-	at := intro.bar.top.Animate(gtx, float32(top), footerTime)
+func (intro *Intro) placeBar(gtx Context, step int) {
 	content := func(gtx Context) Dimensions { return intro.footer(gtx, step) }
 
 	if intro.former == stepHome || intro.step == stepHome {
 		content = intro.rise(footerOrder, content)
 	}
 
-	slide(gtx, 1, at, content)
+	content(gtx)
 }
 
 func (intro *Intro) footer(gtx Context, step int) Dimensions {
@@ -61,7 +55,10 @@ func (intro *Intro) footer(gtx Context, step int) Dimensions {
 		}), layout.Rigid(kit.Gap(8)))
 	}
 
-	children = append(children, layout.Rigid(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.next, kit.Primary, nil, next) }))
+	children = append(children, layout.Rigid(func(gtx Context) Dimensions {
+		gtx.Constraints.Min.X = gtx.Dp(nextWidth)
+		return ui.Button(gtx, &intro.next, kit.Primary, nil, next)
+	}))
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 }

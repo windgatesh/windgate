@@ -34,6 +34,8 @@ const (
 )
 
 type Grid struct {
+	Tile unit.Dp
+
 	clicks []widget.Clickable
 	themes []*theme.Theme
 }
@@ -81,7 +83,13 @@ func (grid *Grid) Layout(gtx layout.Context, ui *kit.Kit, selected int) layout.D
 	grid.ready()
 	gap, margin := gtx.Dp(tileGap), gtx.Dp(ringGap)
 	room := gtx.Constraints.Max.X - 2*margin
-	columns := max((room+gap)/(gtx.Dp(tileWidth)+gap), 1)
+	tile := gtx.Dp(max(grid.Tile, 0))
+
+	if tile == 0 {
+		tile = gtx.Dp(tileWidth)
+	}
+
+	columns := max((room+gap)/(tile+gap), 1)
 	width := (room - gap*(columns-1)) / columns
 	size := image.Pt(width, int(float32(width)*tileShare))
 	height := size.Y + gtx.Dp(labelGap) + gtx.Dp(labelRoom)
@@ -122,11 +130,14 @@ func (grid *Grid) tile(gtx layout.Context, ui *kit.Kit, index int, size image.Po
 		kit.Border(gtx, box, radius, 1, kit.Fade(th.Text, 0.14+0.4*hover))
 
 		transform.Pop()
-		defer op.Offset(image.Pt(0, size.Y+gtx.Dp(labelGap))).Push(gtx.Ops).Pop()
-		gtx.Constraints = layout.Constraints{Min: image.Pt(size.X, 0), Max: image.Pt(size.X, gtx.Dp(labelRoom))}
-		ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Align: text.Middle, Color: kit.Lerp(th.TextMuted, th.Text, max(chosen, hover))}, theme.Labels[index])
 		return layout.Dimensions{Size: whole}
 	})
+
+	spill := 2 * gtx.Dp(tileGap)
+	offset := op.Offset(image.Pt(-spill/2, size.Y+gtx.Dp(labelGap))).Push(gtx.Ops)
+	gtx.Constraints = layout.Constraints{Min: image.Pt(size.X+spill, 0), Max: image.Pt(size.X+spill, gtx.Dp(labelRoom))}
+	ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Align: text.Middle, Color: kit.Lerp(th.TextMuted, th.Text, max(chosen, hover))}, theme.Labels[index])
+	offset.Pop()
 
 	area := clip.Rect{Max: whole}.Push(gtx.Ops)
 	pass := pointer.PassOp{}.Push(gtx.Ops)
