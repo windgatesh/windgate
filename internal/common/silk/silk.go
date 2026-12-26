@@ -17,7 +17,6 @@ import (
 const (
 	frameEvery   = 33 * time.Millisecond
 	stillSeconds = 20
-	followRate   = 0.1
 )
 
 type Look struct {
@@ -26,7 +25,6 @@ type Look struct {
 	Gone     float32
 	Strength float32
 	Sparks   float32
-	Pointer  f32.Point
 }
 
 type Silk struct {
@@ -35,10 +33,9 @@ type Silk struct {
 	image paint.ImageOp
 	last  Look
 	size  image.Point
-	at    f32.Point
 }
 
-func (silk *Silk) Layout(gtx layout.Context, look Look, elapsed time.Duration, pointer f32.Point) {
+func (silk *Silk) Layout(gtx layout.Context, look Look, elapsed time.Duration) {
 	size := gtx.Constraints.Max
 
 	if size.X <= 0 || size.Y <= 0 || look.Strength <= 0 || look.Gone >= 1 {
@@ -53,11 +50,8 @@ func (silk *Silk) Layout(gtx layout.Context, look Look, elapsed time.Duration, p
 	}
 
 	if due := moving && gtx.Now.Sub(silk.drawn) >= frameEvery; silk.field == nil || size != silk.size || due {
-		silk.follow(pointer, size)
 		silk.drawn = gtx.Now
 	}
-
-	look.Pointer = silk.at
 
 	if look != silk.last || silk.drawn.Equal(gtx.Now) {
 		silk.field = render(look, float64(size.X)/float64(size.Y), seconds)
@@ -76,13 +70,4 @@ func (silk *Silk) Layout(gtx layout.Context, look Look, elapsed time.Duration, p
 	scaled.Pop()
 	paintGrain(gtx.Ops, size)
 	silk.sparkle(gtx, look, seconds)
-}
-
-func (silk *Silk) follow(pointer f32.Point, size image.Point) {
-	if pointer == (f32.Point{}) || kit.Still() {
-		return
-	}
-
-	toward := f32.Pt(pointer.X/float32(size.X)*2-1, pointer.Y/float32(size.Y)*2-1)
-	silk.at = silk.at.Add(toward.Sub(silk.at).Mul(followRate))
 }

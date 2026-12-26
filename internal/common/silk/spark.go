@@ -27,19 +27,18 @@ const (
 )
 
 type sparkLayer struct {
-	pitch          unit.Dp
-	speed, gain    float64
-	reach          float64
-	least          float64
-	sharpness      int
-	pointed        bool
-	followsPointer float64
+	pitch       unit.Dp
+	speed, gain float64
+	reach       float64
+	least       float64
+	sharpness   int
+	pointed     bool
 }
 
 var sparkLayers = [...]sparkLayer{
-	{pitch: 15, speed: 0.5, gain: 0.75, sharpness: 3, followsPointer: 0.012},
-	{pitch: 27, speed: 1.05, gain: 0.45, reach: 5, sharpness: 5, pointed: true, followsPointer: 0.026},
-	{pitch: 58, speed: 1.6, gain: 1, reach: 15, least: 0.10, sharpness: 5, pointed: true, followsPointer: 0.040},
+	{pitch: 15, speed: 0.5, gain: 0.75, sharpness: 3},
+	{pitch: 27, speed: 1.05, gain: 0.45, reach: 5, sharpness: 5, pointed: true},
+	{pitch: 58, speed: 1.6, gain: 1, reach: 15, least: 0.10, sharpness: 5, pointed: true},
 }
 
 type sparkKey struct {
@@ -63,9 +62,8 @@ func (silk *Silk) scatter(gtx layout.Context, look Look, index int, layer sparkL
 	size := gtx.Constraints.Max
 	scale := gtx.Metric.PxPerDp
 	pitch := float64(layer.pitch) * float64(scale)
-	follow := layer.followsPointer * float64(size.Y)
-	movedX := driftAcross*seconds*layer.speed*float64(scale) - float64(look.Pointer.X)*follow
-	movedY := -driftDown*seconds*layer.speed*float64(scale) - float64(look.Pointer.Y)*follow
+	movedX := driftAcross * seconds * layer.speed * float64(scale)
+	movedY := -driftDown * seconds * layer.speed * float64(scale)
 
 	for row := int(math.Floor(movedY / pitch)); float64(row)*pitch-movedY < float64(size.Y); row++ {
 		for column := int(math.Floor(movedX / pitch)); float64(column)*pitch-movedX < float64(size.X); column++ {

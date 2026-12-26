@@ -93,23 +93,21 @@ type weave struct {
 func (look Look) weaveAt(across, seconds float64) weave {
 	seconds *= pace
 	closed, gone := 1-float64(look.Open), float64(look.Gone)
-	pointX, pointY := float64(look.Pointer.X), float64(look.Pointer.Y)
 
-	far, near := across-pointX*0.012, across-pointX*0.032
-	background := 0.12 - 0.26*wave(far*1.25+0.2-seconds*0.5) - 0.10*far + closed*0.3 + pointY*0.012
+	background := 0.12 - 0.26*wave(across*1.25+0.2-seconds*0.5) - 0.10*across + closed*0.3
 
-	bend := 0.20*wave(near*1.55+0.35+0.22*wave(seconds)) + 0.035*wave(near*3.6-seconds*1.2)
-	main := 0.29 - bend - 0.13*near + closed*0.42 + gone*0.55 + pointY*0.032
-	width := 0.40 + 0.13*wave(near*1.7+seconds*0.8) + 0.05*wave(near*3.9-seconds)
+	bend := 0.20*wave(across*1.55+0.35+0.22*wave(seconds)) + 0.035*wave(across*3.6-seconds*1.2)
+	main := 0.29 - bend - 0.13*across + closed*0.42 + gone*0.55
+	width := 0.40 + 0.13*wave(across*1.7+seconds*0.8) + 0.05*wave(across*3.9-seconds)
 
-	crossing := 0.33 + 0.16*wave(near*2-1.1+0.3*wave(seconds*0.8)) - 0.06*near + closed*0.5 + gone*0.6 + pointY*0.032
-	crossed := 0.17 + 0.06*wave(near*2.7-seconds)
-	share := crossingShare * smooth(0.9-math.Abs(near-0.15)*0.5)
+	crossing := 0.33 + 0.16*wave(across*2-1.1+0.3*wave(seconds*0.8)) - 0.06*across + closed*0.5 + gone*0.6
+	crossed := 0.17 + 0.06*wave(across*2.7-seconds)
+	share := crossingShare * smooth(0.9-math.Abs(across-0.15)*0.5)
 
 	return weave{
-		background: ribbonAt(background, 1, 0.62, far*1.5+2, seconds*0.6, backgroundShare),
-		main:       ribbonAt(main, 1, width, near*2.4+seconds*0.3, seconds, 1),
-		crossing:   ribbonAt(crossing, -1, crossed, near*3.1-seconds*0.4, seconds*1.2, share),
+		background: ribbonAt(background, 1, 0.62, across*1.5+2, seconds*0.6, backgroundShare),
+		main:       ribbonAt(main, 1, width, across*2.4+seconds*0.3, seconds, 1),
+		crossing:   ribbonAt(crossing, -1, crossed, across*3.1-seconds*0.4, seconds*1.2, share),
 		drift:      0.02 * wave(across*2.3-seconds),
 	}
 }

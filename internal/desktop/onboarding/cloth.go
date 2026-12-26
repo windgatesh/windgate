@@ -41,5 +41,5 @@ func (intro *Intro) drawCloth(gtx Context) {
 
 	look.Gone = intro.cloth.gone.Animate(gtx, kit.B2F(intro.step != stepHome), clothOut)
 	look.Strength = 1 - intro.grown(gtx.Now)
-	intro.cloth.silk.Layout(gtx, look, elapsed, intro.app.Kit().Pointer())
+	intro.cloth.silk.Layout(gtx, look, elapsed)
 }
