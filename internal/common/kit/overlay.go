@@ -429,15 +429,10 @@ func (ui *Kit) SelectOptions(gtx Context, open *Select, options []Option) Dimens
 
 		size := image.Pt(width, height)
 		area := image.Rectangle{Max: size}
+		active := max(ui.Hover(gtx, Key(open, keyHover), open.btn.Hovered()), ui.Animated(gtx, Key(open, keyActive), B2F(open.menu.IsOpen()), Fast))
 		RRect(gtx, area, gtx.Dp(th.RadiusSmall), th.Field)
-
-		line := th.FieldLine
-
-		if open.menu.IsOpen() {
-			line = th.TextFaint
-		}
-
-		Border(gtx, area, gtx.Dp(th.RadiusSmall), 1, line)
+		RRect(gtx, area, gtx.Dp(th.RadiusSmall), Fade(th.Hover, active))
+		Border(gtx, area, gtx.Dp(th.RadiusSmall), 1, Lerp(th.FieldLine, th.TextFaint, active))
 
 		gtx.Constraints = layout.Exact(size)
 		layout.Inset{Left: 8, Right: 4}.Layout(gtx, func(gtx Context) Dimensions {
@@ -458,7 +453,7 @@ func (ui *Kit) SelectOptions(gtx Context, open *Select, options []Option) Dimens
 					})
 				}),
 				layout.Rigid(func(gtx Context) Dimensions {
-					return icons.ExpandMore.Layout(gtx, 18, th.TextMuted)
+					return icons.ExpandMore.Layout(gtx, 18, Lerp(th.TextMuted, th.Text, active))
 				}),
 			)
 		})

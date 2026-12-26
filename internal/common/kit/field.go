@@ -200,6 +200,7 @@ func (ui *Kit) Toggle(gtx Context, toggle *widget.Bool) Dimensions {
 func (ui *Kit) Checkbox(gtx Context, toggle *widget.Bool, label string) Dimensions {
 	th := ui.Th
 	progress := ui.Animated(gtx, Key(toggle, keyActive), B2F(toggle.Value), Fast)
+	hover := ui.Hover(gtx, Key(toggle, keyHover), toggle.Hovered())
 
 	return toggle.Layout(gtx, func(gtx Context) Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -207,7 +208,7 @@ func (ui *Kit) Checkbox(gtx Context, toggle *widget.Bool, label string) Dimensio
 				size := gtx.Dp(18)
 				area := image.Rect(0, 0, size, size)
 				RRect(gtx, area, gtx.Dp(5), Lerp(th.Field, th.Accent, progress))
-				Border(gtx, area, gtx.Dp(5), 1, Lerp(th.FieldLine, th.Accent, progress))
+				Border(gtx, area, gtx.Dp(5), 1, Lerp(Lerp(th.FieldLine, th.TextMuted, hover), th.Accent, progress))
 
 				if progress > 0 {
 					icons.Check.Layout(gtx, 18, Fade(th.OnAccent, progress))

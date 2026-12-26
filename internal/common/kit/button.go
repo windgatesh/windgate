@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -30,6 +31,7 @@ const (
 	flatButtonPadX   = unit.Dp(14)
 	iconButton       = unit.Dp(30)
 	iconSize         = unit.Dp(18)
+	buttonPress      = 0.03
 )
 
 func (ui *Kit) Button(gtx Context, clk *widget.Clickable, kind ButtonKind, ic *icons.Icon, label string) Dimensions {
@@ -102,7 +104,10 @@ func (ui *Kit) Button(gtx Context, clk *widget.Clickable, kind ButtonKind, ic *i
 		}
 
 		call := rec.Stop()
+		scale := 1 - buttonPress*progress
+		pressed := op.Affine(f32.AffineId().Scale(layout.FPt(dims.Size).Div(2), f32.Pt(scale, scale))).Push(gtx.Ops)
 		call.Add(gtx.Ops)
+		pressed.Pop()
 		Cursor(gtx, dims.Size, pointer.CursorPointer)
 		return dims
 	})
