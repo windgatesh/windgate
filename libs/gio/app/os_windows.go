@@ -96,6 +96,10 @@ func osMain() {
 	select {}
 }
 
+// BeforeShow, if set, is called with the handle of every new window before the
+// window is first shown. It runs on the thread of the window.
+var BeforeShow func(hwnd uintptr)
+
 func newWindow(win *callbacks, options []Option) {
 	done := make(chan struct{})
 	go func() {
@@ -123,6 +127,9 @@ func newWindow(win *callbacks, options []Option) {
 		}
 		winMap.Store(w.hwnd, w)
 		defer winMap.Delete(w.hwnd)
+		if BeforeShow != nil {
+			BeforeShow(uintptr(w.hwnd))
+		}
 		w.Configure(options)
 		w.ProcessEvent(Win32ViewEvent{HWND: uintptr(w.hwnd)})
 		windows.SetForegroundWindow(w.hwnd)
