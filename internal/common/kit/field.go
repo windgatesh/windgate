@@ -170,12 +170,14 @@ func (ui *Kit) FormRow(gtx Context, label string, labelWidth unit.Dp, content Wi
 const (
 	toggleOffMix   = 0.4
 	toggleHoverMix = 0.3
+	toggleStretch  = unit.Dp(4)
 )
 
 func (ui *Kit) Toggle(gtx Context, toggle *widget.Bool) Dimensions {
 	th := ui.Th
 	progress := ui.Animated(gtx, Key(toggle, keyActive), B2F(toggle.Value), Normal)
 	hv := ui.Hover(gtx, Key(toggle, keyHover), toggle.Hovered())
+	press := ui.Animated(gtx, Key(toggle, keyPress), B2F(toggle.Pressed()), Fast)
 
 	return toggle.Layout(gtx, func(gtx Context) Dimensions {
 		width, height := gtx.Dp(36), gtx.Dp(20)
@@ -184,14 +186,15 @@ func (ui *Kit) Toggle(gtx Context, toggle *widget.Bool) Dimensions {
 
 		pad := gtx.Dp(3)
 		knob := height - 2*pad
-		x := pad + int(float32(width-knob-2*pad)*progress)
+		wide := knob + int(float32(gtx.Dp(toggleStretch))*press)
+		x := pad + int(float32(width-wide-2*pad)*progress)
 		knobOff := th.Text
 
 		if !th.Dark {
 			knobOff = th.Editor
 		}
 
-		RRect(gtx, image.Rect(x, pad, x+knob, pad+knob), knob/2, Lerp(knobOff, th.OnAccent, progress))
+		RRect(gtx, image.Rect(x, pad, x+wide, pad+knob), knob/2, Lerp(knobOff, th.OnAccent, progress))
 		Cursor(gtx, image.Pt(width, height), pointer.CursorPointer)
 		return Dimensions{Size: image.Pt(width, height)}
 	})
