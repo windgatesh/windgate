@@ -14,8 +14,8 @@ const (
 	clothSlide = 2 * block.MoveTime
 	clothShift = 0.22
 	clothHome  = 1
-	clothSteps = 0.5
-	clothDone  = 0.7
+	clothSteps = 0.65
+	clothDone  = 0.8
 
 	clothMiddle = 0.5
 )

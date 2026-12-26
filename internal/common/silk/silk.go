@@ -4,8 +4,6 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"runtime"
-	"sync"
 	"time"
 
 	"gioui.org/f32"
@@ -20,7 +18,7 @@ import (
 const (
 	frameEvery   = 33 * time.Millisecond
 	stillSeconds = 6
-	maxPainters  = 6
+	opaque       = 255
 )
 
 type Look struct {
@@ -71,26 +69,16 @@ func (silk *Silk) Layout(gtx layout.Context, look Look, elapsed time.Duration) {
 
 func render(look Look, aspect, seconds float64) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, fieldWidth, fieldHeight))
-
-	painters := min(runtime.NumCPU(), maxPainters)
-	var group sync.WaitGroup
-
-	for painter := range painters {
-		group.Go(func() {
-			for row := painter * fieldHeight / painters; row < (painter+1)*fieldHeight/painters; row++ {
-				look.paintRow(img, row, aspect, seconds)
-			}
-		})
-	}
-
-	group.Wait()
+	relief := spare.Get().(*relief)
+	defer spare.Put(relief)
+	relief.shape(aspect, seconds, float64(look.Shift))
+	eachRow(fieldHeight, func(row int) { look.paintRow(img, relief, row) })
 	return img
 }
 
-func (look Look) paintRow(img *image.RGBA, row int, aspect, seconds float64) {
+func (look Look) paintRow(img *image.RGBA, relief *relief, row int) {
 	for column := range fieldWidth {
-		across, down := (float64(column)+0.5)/fieldWidth, (float64(row)+0.5)/fieldHeight
-		glow := float64(look.Strength) * brightest * sheen(across*aspect, down, seconds, float64(look.Shift), aspect, float64(look.Calm))
+		glow := float64(look.Strength) * relief.glow(row, column, float64(look.Calm))
 		mix := func(base, light uint8) uint8 {
 			return uint8(math.Round(float64(base) + (float64(light)-float64(base))*glow))
 		}
