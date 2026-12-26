@@ -17,6 +17,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/fonts"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/theme"
+	"github.com/windgatesh/windgate/internal/common/themegrid"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/desktop/base"
 	"github.com/windgatesh/windgate/internal/desktop/dialogs"
@@ -66,7 +67,8 @@ type Dialog struct {
 	upward  bool
 
 	pages       []widget.Clickable
-	theme       kit.Select
+	theme       int
+	themes      themegrid.Grid
 	cur         kit.Segmented
 	clip        kit.Segmented
 	shell       kit.Select
@@ -128,7 +130,7 @@ func New(app base.Host) *Dialog {
 
 	for index, name := range theme.Names {
 		if name == settings.Theme {
-			dialog.theme.Value = index
+			dialog.theme = index
 		}
 	}
 
@@ -224,7 +226,7 @@ func fontChoices(families []string, selected string, scanned bool) []string {
 func (dialog *Dialog) collect(app base.Host) config.Settings {
 	settings, live := dialog.saved, app.Settings()
 	settings.SFTPSort, settings.SFTPReverse, settings.SFTPHideHidden, settings.SFTPFollow = live.SFTPSort, live.SFTPReverse, live.SFTPHideHidden, live.SFTPFollow
-	settings.Theme = theme.Names[dialog.theme.Value]
+	settings.Theme = theme.Names[dialog.theme]
 	settings.CursorStyle = cursorStyles[dialog.cur.Value]
 	settings.Clipboard = clipboardModes[dialog.clip.Value]
 	settings.TerminalFont = dialog.fontNames[dialog.termFont.Value]

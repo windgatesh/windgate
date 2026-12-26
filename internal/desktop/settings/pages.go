@@ -12,7 +12,6 @@ import (
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/common/kit"
-	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/desktop/base"
@@ -217,7 +216,13 @@ func (dialog *Dialog) appearancePage(app base.Host, page page) []layout.FlexChil
 
 	return []layout.FlexChild{
 		page.group("Theme",
-			page.item("Theme", "Colors for the whole app.", page.choose(&dialog.theme, theme.Labels)),
+			page.block(func(gtx Context) Dimensions {
+				if index, clicked := dialog.themes.Clicked(gtx); clicked {
+					dialog.theme = index
+				}
+
+				return dialog.themes.Layout(gtx, page.ui, dialog.theme)
+			}),
 			page.item("Accent color", "Buttons, switches and the active item.", func(gtx Context) Dimensions { return dialog.swatches(app, gtx) }),
 		),
 		page.group("Window", window...),
