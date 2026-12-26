@@ -19,7 +19,7 @@ Windgate opens Remote Desktop hosts next to your terminals, any pane can fill th
 - F11, or the button in the title bar, hides the sidebar, the tabs and the panels and leaves only the pane you are in. Move the pointer to the top edge to see the bar. Programs in the terminal no longer receive F11.
 
 ### Design
-- The first launch opens in black: a cursor blinks and the window grows behind it. On Windows this happens over the dimmed desktop. Any key or click skips ahead, and the desktop part is left out while something fills the screen.
+- The first launch opens from a black tile with the logo, which grows until it is the window while the logo moves to its place. On Windows this happens over the dimmed desktop. Any key or click skips ahead, and the desktop part is left out while something fills the screen.
 - Folds of silk move slowly behind the welcome, in the colors of the theme you choose.
 - The welcome shows a small Windgate that follows what you choose. It previews a theme when you point at it, types with your shell, font and cursor, fills the lock screen as you type your master password, and ticks each server as it is imported. The last step answers to the keys you press, and Ctrl+Shift+P opens Search Everywhere.
 - Themes are picked from thumbnails, in the welcome and in Settings › Appearance.
