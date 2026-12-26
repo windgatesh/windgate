@@ -18,7 +18,7 @@ Any pane can fill the whole screen, and Windgate opens and connects with motion 
 - Shells, cursors and the app icon are picked from cards that show how they look, and the font from a list where each one is written in itself. Changing it turns the letters of the small terminal one by one.
 - The password step keeps both fields together, with a line that fills up to the minimum length, a button to see what you typed and two cards to choose whether your Windows user opens the vault too.
 - Servers can be added in the welcome by typing `user@server`. They join the ones found in `~/.ssh/config`, which can be imported all at once.
-- The window background, solid, Mica or Acrylic, can be picked in the welcome. With Mica or Acrylic, Settings, the start screen and the side forms now let the blur through too.
+- Themes are split into dark and light in the welcome, and the app icon and a solid or Acrylic background have a step of their own. Mica stays in Settings › Appearance. With Mica or Acrylic, Settings, the start screen and the side forms now let the blur through too.
 - Drop-down lists roll to the new value when it changes.
 - The last step presses each shortcut and the small Windgate does what it says. Point at one to see it.
 - Skip moves to the next step instead of closing the welcome. Escape still closes it.

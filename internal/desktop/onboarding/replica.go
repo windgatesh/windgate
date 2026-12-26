@@ -8,7 +8,6 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/font"
-	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
@@ -53,12 +52,6 @@ const (
 	ansiMagenta = 5
 )
 
-var (
-	deskBlue   = color.NRGBA{R: 0x3d, G: 0x7b, B: 0xe0, A: 0x90}
-	deskViolet = color.NRGBA{R: 0x8a, G: 0x4f, B: 0xd8, A: 0x70}
-	deskTeal   = color.NRGBA{R: 0x2f, G: 0xb5, B: 0xa6, A: 0x80}
-)
-
 type host struct {
 	name, system string
 }
@@ -72,6 +65,7 @@ type camera struct {
 var cameras = [steps]camera{
 	stepHome:     {0, 0, replicaWidth},
 	stepLook:     {0, 0, replicaWidth},
+	stepWindow:   {0, 0, replicaWidth},
 	stepTerminal: {232, 0, 470},
 	stepSecurity: {180, 122, 480},
 	stepHosts:    {0, 0, 430},
@@ -176,7 +170,7 @@ func (intro *Intro) drawReplica(gtx Context, frame block.Shape, step int, opacit
 			defer paint.PushOpacity(gtx.Ops, shown).Pop()
 		}
 
-		intro.app.Kit().With(th, func() { intro.window(gtx, th, local, locked, search, step) })
+		intro.app.Kit().With(th, func() { intro.smallWindow(gtx, th, local, locked, search, step) })
 	}
 
 	if replica.former != nil && swapped < 1 {
@@ -193,7 +187,7 @@ func box(left, top, width, height float32) image.Rectangle {
 	return image.Rect(px(left), px(top), px(left+width), px(top+height))
 }
 
-func (intro *Intro) window(gtx Context, th *theme.Theme, local, locked, search float32, step int) {
+func (intro *Intro) smallWindow(gtx Context, th *theme.Theme, local, locked, search float32, step int) {
 	replica := &intro.replica
 	scale := replica.scale() / replicaDetail
 	origin := replica.place(0, 0)
@@ -227,15 +221,7 @@ func (intro *Intro) windowFill(gtx Context, th *theme.Theme) {
 	}
 
 	defer clip.Rect(area).Push(gtx.Ops).Pop()
-	wash := func(from, to f32.Point, tint color.NRGBA) {
-		paint.LinearGradientOp{Stop1: from, Color1: tint, Stop2: to, Color2: kit.Fade(tint, 0)}.Add(gtx.Ops)
-		paint.PaintOp{}.Add(gtx.Ops)
-	}
-	corner := layout.FPt(area.Max)
-	wash(f32.Point{}, corner.Mul(0.6), deskBlue)
-	wash(f32.Pt(0, corner.Y), f32.Pt(corner.X*0.4, corner.Y*0.3), deskViolet)
-	wash(f32.Pt(corner.X, 0), f32.Pt(corner.X*0.5, corner.Y*0.5), deskTeal)
-	kit.Rect(gtx, area, th.Window)
+	frost(gtx, area, th.Text, frostInk)
 }
 
 func fadeIn(gtx Context, opacity float32, draw func()) {

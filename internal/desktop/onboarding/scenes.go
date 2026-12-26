@@ -85,7 +85,7 @@ func (intro *Intro) shapes(gtx Context, stage stage) [blockCount]block.Shape {
 	}
 
 	switch intro.step {
-	case stepLook, stepTerminal:
+	case stepLook, stepWindow, stepTerminal:
 		return all(intro.caretShape(gtx))
 	case stepSecurity:
 		return all(intro.lockCaret())
@@ -273,7 +273,7 @@ func (intro *Intro) blockTint(visible float32) color.NRGBA {
 	tint := paper(intro.app.Kit().Th)
 
 	switch intro.step {
-	case stepLook, stepTerminal:
+	case stepLook, stepWindow, stepTerminal:
 		return kit.Lerp(tint, intro.replica.theme.Cursor, visible)
 	case stepSecurity:
 		return theme.Solid(intro.replica.theme.Text)

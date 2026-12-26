@@ -37,6 +37,7 @@ type (
 const (
 	stepHome = iota
 	stepLook
+	stepWindow
 	stepTerminal
 	stepSecurity
 	stepHosts
@@ -52,7 +53,7 @@ const (
 	foundRows   = 6
 )
 
-var backdropKinds = []string{config.BackdropNone, config.BackdropMica, config.BackdropAcrylic}
+var backdropKinds = []string{config.BackdropNone, config.BackdropAcrylic}
 
 var cursorStyles = []string{config.CursorBlock, config.CursorBar, config.CursorUnderline}
 
@@ -60,6 +61,7 @@ var appIcons = []string{config.AppIconDark, config.AppIconLight}
 
 var titles = [steps]string{
 	stepLook:     "Pick a theme",
+	stepWindow:   "Make it yours",
 	stepTerminal: "Your terminal",
 	stepSecurity: "Set a master password",
 	stepHosts:    "Add your servers",
@@ -98,7 +100,7 @@ type Intro struct {
 
 	themes   themegrid.Grid
 	termFont kit.Select
-	backdrop kit.Segmented
+	backdrop choice
 	letters  letters
 	room     int
 	shell    choice
@@ -129,9 +131,9 @@ func New(app base.Host) *Intro {
 	settings := app.Settings()
 	intro := &Intro{app: app, former: noStep}
 	intro.termFont.Height = selectHeight
-	intro.backdrop.Value = max(slices.Index(backdropKinds, settings.Backdrop), 0)
+	intro.backdrop.Value = slices.Index(backdropKinds, settings.Backdrop)
 	intro.address.SingleLine, intro.address.Submit = true, true
-	intro.themes.Tile = themeTile
+	intro.themes.Tile, intro.themes.Share = themeTile, themeShare
 
 	for _, editor := range []*widget.Editor{&intro.password, &intro.confirm} {
 		editor.SingleLine, editor.Submit, editor.Mask = true, true, hiddenLetter
@@ -257,8 +259,8 @@ func (intro *Intro) update(gtx Context) bool {
 		intro.apply(func(settings *config.Settings) { settings.CursorStyle = command })
 	}
 
-	if kind := backdropKinds[intro.backdrop.Value]; kind != settings.Backdrop {
-		intro.apply(func(settings *config.Settings) { settings.Backdrop = kind })
+	if picked := intro.backdrop.Value; picked != nothing && backdropKinds[picked] != settings.Backdrop {
+		intro.apply(func(settings *config.Settings) { settings.Backdrop = backdropKinds[picked] })
 	}
 
 	if typedLen := intro.password.Len() + intro.confirm.Len(); typedLen != intro.typedLen {
@@ -412,6 +414,8 @@ func (intro *Intro) stepBody(gtx Context, step int) Dimensions {
 	switch step {
 	case stepLook:
 		return intro.look(gtx)
+	case stepWindow:
+		return intro.window(gtx)
 	case stepTerminal:
 		return intro.terminal(gtx)
 	case stepSecurity:

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -17,62 +16,18 @@ import (
 	"github.com/windgatesh/windgate/internal/common/mark"
 	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/config"
-	"github.com/windgatesh/windgate/internal/platform/backdrop"
 	"github.com/windgatesh/windgate/internal/platform/shell"
 )
 
 func (intro *Intro) look(gtx Context) Dimensions {
-	selected := slices.Index(theme.Names, intro.app.Settings().Theme)
-
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(intro.rise(firstRow, func(gtx Context) Dimensions {
-			return intro.themes.Layout(gtx, intro.app.Kit(), selected)
-		})),
-		layout.Rigid(kit.Gap(rowGap)),
-		layout.Rigid(intro.rise(firstRow+2, intro.labelled("App icon", func(gtx Context) Dimensions {
-			return intro.cards(gtx, &intro.appIcon, len(appIcons), gtx.Dp(iconCard), intro.iconCard)
-		}))),
-		layout.Rigid(func(gtx Context) Dimensions {
-			if !backdrop.Supported() {
-				return Dimensions{}
-			}
-
-			return layout.Inset{Top: backdropGap}.Layout(gtx, intro.rise(firstRow+3, intro.windowRow))
-		}),
-	)
+	return intro.group(gtx, intro.themesOf("Dark", true), intro.themesOf("Light", false))
 }
 
-func (intro *Intro) windowRow(gtx Context) Dimensions {
-	ui := intro.app.Kit()
-
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Flexed(1, func(gtx Context) Dimensions {
-			return ui.Label(gtx, kit.TextStyle{Weight: font.Medium}, "Window")
-		}),
-		layout.Rigid(func(gtx Context) Dimensions {
-			gtx.Constraints.Min.X = 0
-			return ui.Segmented(gtx, &intro.backdrop, []string{"Solid", "Mica", "Acrylic"})
-		}),
-	)
-}
-
-func (intro *Intro) iconCard(gtx Context, index int, lit float32) {
-	th := intro.app.Kit().Th
-	size := gtx.Constraints.Max
-	side, small, gap := gtx.Dp(iconTile), gtx.Dp(dockTile), gtx.Dp(dockGap)
-
-	for place := 1; place <= dockSide; place++ {
-		away := side/2 + gap + (place-1)*(small+gap)
-		tint := kit.Fade(th.Text, (dockInk+dockInk*lit)/float32(place))
-
-		for _, left := range []int{size.X/2 + away, size.X/2 - away - small} {
-			tile := image.Rect(left, (size.Y-small)/2, left+small, (size.Y+small)/2)
-			kit.RRect(gtx, tile, int(float32(small)*iconTileCorner), tint)
-		}
-	}
-
-	defer op.Offset(image.Pt((size.X-side)/2, (size.Y-side)/2)).Push(gtx.Ops).Pop()
-	appTile(gtx, index == 1)
+func (intro *Intro) themesOf(name string, dark bool) layout.Widget {
+	return intro.labelled(name, func(gtx Context) Dimensions {
+		selected := slices.Index(theme.Names, intro.app.Settings().Theme)
+		return intro.themes.LayoutOf(gtx, intro.app.Kit(), selected, intro.themes.Shade(dark))
+	})
 }
 
 func appTile(gtx Context, light bool) Dimensions {
@@ -182,18 +137,13 @@ func (intro *Intro) group(gtx Context, rows ...layout.Widget) Dimensions {
 }
 
 const (
-	iconTile       = 44
+	iconTile       = 64
 	iconTileCorner = 0.22
 	iconTileMark   = 0.3
 	iconRim        = 0.16
-	iconCard       = unit.Dp(76)
-	backdropGap    = unit.Dp(18)
-	dockTile       = unit.Dp(26)
-	dockGap        = unit.Dp(10)
-	dockSide       = 2
-	dockInk        = 0.09
 	stackedCard    = unit.Dp(80)
 	themeTile      = unit.Dp(70)
+	themeShare     = 0.8
 	tallCard       = unit.Dp(104)
 	terminalTaken  = unit.Dp(190)
 	selectHeight   = unit.Dp(48)

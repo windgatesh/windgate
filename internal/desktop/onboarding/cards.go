@@ -54,8 +54,8 @@ func (intro *Intro) card(gtx Context, click *widget.Clickable, size image.Point,
 		defer op.Affine(f32.AffineId().Scale(layout.FPt(size).Div(2), f32.Pt(scale, scale))).Push(gtx.Ops).Pop()
 		kit.RRect(gtx, area, radius, th.Field)
 		kit.RRect(gtx, area, radius, kit.Fade(th.Hover, max(hover, chosen)))
-		kit.Border(gtx, area, radius, 1+(cardRing-1)*chosen, kit.Lerp(kit.Lerp(th.FieldLine, th.TextFaint, hover), th.Text, chosen))
 		content(gtx, hover)
+		kit.Border(gtx, area, radius, 1+(cardRing-1)*chosen, kit.Lerp(kit.Lerp(th.FieldLine, th.TextFaint, hover), th.Text, chosen))
 		kit.Cursor(gtx, size, pointer.CursorPointer)
 		return Dimensions{Size: size}
 	})
