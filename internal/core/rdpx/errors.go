@@ -41,7 +41,7 @@ func Explain(err error, port int) (title, hint string) {
 		return "The server's encryption is too old", "It only offers legacy RDP security. Turn on TLS or Network Level Authentication on the server."
 	case has("does not match pinned"):
 		return "The server certificate changed", "It changed between the check and the sign-in, so Windgate didn't send the password. Try again."
-	case has("connection refused"):
+	case sshx.Refused(err) || has("connection refused"):
 		return "Connection refused", "Nothing is accepting connections on port " + strconv.Itoa(port) + ". Is Remote Desktop turned on there?"
 	case has("password expired", "password must change", "0xc0000071", "0xc0000224"):
 		return "The password has expired", "Change it on the server, then update it here."
@@ -49,7 +49,7 @@ func Explain(err error, port int) (title, hint string) {
 		return "The account is locked", "Too many failed sign-ins. Wait or ask an administrator to unlock it."
 	case has("server reported error", "authentication likely failed", "logon failure"):
 		return "Sign-in failed", "The server refused the credentials. Check the username, password and domain."
-	case strings.HasPrefix(msg, "nla:") && has("eof", "reset by peer", "forcibly closed"):
+	case strings.HasPrefix(msg, "nla:") && (sshx.Dropped(err) || has("eof", "reset by peer", "forcibly closed")):
 		return "Sign-in failed", "The server closed the connection while signing in. Check the username, password and domain."
 	case has("tls handshake"):
 		return "Couldn't secure the connection", "The server doesn't support TLS 1.2, which Windgate needs."
