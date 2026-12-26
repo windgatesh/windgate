@@ -67,7 +67,6 @@ func (intro *Intro) places(gtx Context, size image.Point) (scene, column image.R
 }
 
 func (intro *Intro) goTo(step int, now time.Time) {
-	intro.came = intro.step
 	if step == intro.step {
 		return
 	}
@@ -131,7 +130,11 @@ func (intro *Intro) farewell(gtx Context) bool {
 	stage := intro.stageOf(gtx, size)
 	from := intro.frameShape(gtx, stage, 1)
 	faded := 1 - kit.EaseOut(float32(clamp01(float64(progress/leaveFade))))
-	intro.drawReplica(gtx, from.Toward(block.Of(image.Rectangle{Max: size}, 0), block.Glide(progress)), intro.step, faded)
+	intro.fadeHome(gtx, intro.step, faded)
+
+	if intro.step != stepHome {
+		intro.drawReplica(gtx, from.Toward(block.Of(image.Rectangle{Max: size}, 0), block.Glide(progress)), intro.step, faded)
+	}
 
 	for index := range intro.blocks {
 		intro.blocks[index].Shape().Draw(gtx, kit.Fade(paper(intro.normal), faded))

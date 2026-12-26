@@ -36,7 +36,7 @@ func (app *App) arrive(window uintptr) {
 		return
 	}
 
-	plate := block.Plate{Tint: theme.Solid(app.th().Text)}
+	plate := block.Plate{Base: theme.Solid(app.th().Window), Tint: theme.Solid(app.th().Text)}
 
 	shown := splash.Show(window, splash.Scene{
 		Length: onboarding.ArrivalLength,

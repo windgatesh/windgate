@@ -91,7 +91,7 @@ func (intro *Intro) shapes(gtx Context, stage stage) [blockCount]block.Shape {
 		return intro.keycaps(gtx, stage)
 	}
 
-	return all(block.Of(image.Rectangle{Max: gtx.Constraints.Max}, 0))
+	return all(intro.phraseEnd)
 }
 
 func (intro *Intro) keycaps(gtx Context, stage stage) (caps [blockCount]block.Shape) {
@@ -181,7 +181,7 @@ func (intro *Intro) scene(gtx Context) {
 	size := gtx.Constraints.Max
 	stage := intro.stageOf(gtx, size)
 	step, leaving := intro.shownStep(gtx.Now)
-	since := gtx.Now.Sub(intro.stepAt)
+	since := intro.since(gtx.Now)
 	shown := kit.EaseOut(float32(clamp01((since - sceneIn).Seconds() / sceneFade.Seconds())))
 
 	if leaving {
@@ -198,6 +198,14 @@ func (intro *Intro) scene(gtx Context) {
 
 	visible := intro.visible.Animate(gtx, kit.B2F(intro.step != stepHome), block.MoveTime)
 	intro.drawReplica(gtx, intro.frameShape(gtx, stage, visible), intro.step, visible)
+	intro.fadeHome(gtx, step, shown)
+
+	if intro.blocks[0].Shape() == (block.Shape{}) {
+		for index := range intro.blocks {
+			intro.blocks[index].Set(block.Cursor(size, gtx.Metric.PxPerDp))
+		}
+	}
+
 	targets := intro.shapes(gtx, stage)
 	tint := paper(intro.app.Kit().Th)
 
@@ -214,7 +222,7 @@ func (intro *Intro) scene(gtx Context) {
 
 	held := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
 
-	if insideReplica(intro.came) && insideReplica(intro.step) {
+	if insideReplica(intro.former) && insideReplica(intro.step) {
 		held.Pop()
 		held = clip.Rect(intro.replica.frame.Area()).Push(gtx.Ops)
 	}
@@ -222,7 +230,7 @@ func (intro *Intro) scene(gtx Context) {
 	for index := blockCount - 1; index >= 0; index-- {
 		shape, _ := intro.blocks[index].Move(gtx, targets[index], block.MoveTime)
 
-		if intro.step != stepHome && since > settleTime {
+		if since > settleTime {
 			shape = targets[index]
 			intro.blocks[index].Set(shape)
 		}
@@ -232,23 +240,23 @@ func (intro *Intro) scene(gtx Context) {
 
 	held.Pop()
 
-	if shown <= 0 || (step != stepHome && step != stepDone) {
+	if shown <= 0 || step != stepDone {
 		return
 	}
 
 	intro.app.Kit().Inverted(func() {
 		for index := range intro.blocks {
-			intro.inside(gtx, stage, step, index, shown)
+			intro.keycap(gtx, stage, index, shown)
 		}
 	})
 }
 
 func insideReplica(step int) bool {
-	return step != stepHome && step != stepDone
+	return step != noStep && step != stepHome && step != stepDone
 }
 
 func (intro *Intro) resting(gtx Context, since time.Duration) bool {
-	if kit.Still() || since < settleTime || (intro.step != stepLook && intro.step != stepTerminal && intro.step != stepSecurity) {
+	if kit.Still() || since < settleTime || intro.step == stepHosts || intro.step == stepDone {
 		return false
 	}
 
@@ -261,32 +269,22 @@ func (intro *Intro) resting(gtx Context, since time.Duration) bool {
 	return beat >= caretBeat/2
 }
 
-func (intro *Intro) inside(gtx Context, stage stage, step, index int, shown float32) {
+func (intro *Intro) keycap(gtx Context, stage stage, index int, shown float32) {
 	shape := intro.blocks[index].Shape()
 	area := shape.Area()
 
-	if area.Empty() || (index > 0 && step != stepDone) {
+	if area.Empty() {
 		return
 	}
 
 	defer clip.UniformRRect(area, shape.Corner()).Push(gtx.Ops).Pop()
 	defer paint.PushOpacity(gtx.Ops, shown).Pop()
-	draw := func(size image.Point, content func(gtx Context, size image.Point)) {
-		defer op.Offset(area.Min.Add(area.Max).Sub(size).Div(2)).Push(gtx.Ops).Pop()
-		gtx.Constraints = layout.Exact(size)
-		content(gtx, size)
-	}
-
-	switch step {
-	case stepHome:
-		draw(gtx.Constraints.Max, intro.home)
-	case stepDone:
-		draw(image.Pt(stage.size(90), stage.size(64)), func(gtx Context, _ image.Point) {
-			layout.Center.Layout(gtx, func(gtx Context) Dimensions {
-				return intro.app.Kit().Label(gtx, kit.TextStyle{Size: stageText(gtx, stage, 17), Weight: font.Medium}, paletteKeys()[index])
-			})
-		})
-	}
+	size := image.Pt(stage.size(90), stage.size(64))
+	defer op.Offset(area.Min.Add(area.Max).Sub(size).Div(2)).Push(gtx.Ops).Pop()
+	gtx.Constraints = layout.Exact(size)
+	layout.Center.Layout(gtx, func(gtx Context) Dimensions {
+		return intro.app.Kit().Label(gtx, kit.TextStyle{Size: stageText(gtx, stage, 17), Weight: font.Medium}, paletteKeys()[index])
+	})
 }
 
 func stageText(gtx Context, stage stage, size float32) unit.Sp {

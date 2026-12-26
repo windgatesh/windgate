@@ -71,20 +71,22 @@ type Intro struct {
 	app  base.Host
 	step int
 
-	openAt   time.Time
-	begin    widget.Clickable
-	blocks   [blockCount]block.Block
-	replica  replica
-	lock     lockView
-	visible  kit.Anim
-	raised   kit.Anim
-	held     [blockCount]bool
-	normal   *theme.Theme
-	found    []sshconfig.Entry
-	former   int
-	came     int
-	typedLen int
-	skipped  atomic.Bool
+	openAt  time.Time
+	begin   widget.Clickable
+	blocks  [blockCount]block.Block
+	replica replica
+	lock    lockView
+	visible kit.Anim
+	raised  kit.Anim
+	held    [blockCount]bool
+	normal  *theme.Theme
+	found   []sshconfig.Entry
+	former  int
+	cloth   cloth
+
+	phraseEnd block.Shape
+	typedLen  int
+	skipped   atomic.Bool
 
 	finishArrival func()
 
@@ -305,12 +307,15 @@ func (intro *Intro) Layout(gtx Context) bool {
 	kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(base, 1-intro.gone(gtx.Now)))
 
 	if !intro.leaveAt.IsZero() {
+		intro.drawCloth(gtx)
 		return intro.farewell(gtx)
 	}
 
 	if intro.opening(gtx) {
 		return false
 	}
+
+	intro.drawCloth(gtx)
 
 	intro.shutInput(gtx)
 
@@ -328,17 +333,8 @@ func (intro *Intro) Layout(gtx Context) bool {
 		intro.content(gtx, step)
 	}
 
-	intro.titleBar(gtx)
+	intro.app.TitleBar(gtx)
 	return false
-}
-
-func (intro *Intro) titleBar(gtx Context) {
-	if intro.blocks[0].Shape().Area().Max.X < gtx.Constraints.Max.X-gtx.Dp(controlsWidth) {
-		intro.app.TitleBar(gtx)
-		return
-	}
-
-	intro.app.Kit().Inverted(func() { intro.app.TitleBar(gtx) })
 }
 
 func (intro *Intro) shutInput(gtx Context) {
@@ -352,8 +348,6 @@ func (intro *Intro) shutInput(gtx Context) {
 		}
 	}
 }
-
-const controlsWidth = unit.Dp(130)
 
 func (intro *Intro) content(gtx Context, step int) {
 	ui := intro.app.Kit()

@@ -10,15 +10,15 @@ import (
 	"gioui.org/op"
 )
 
-func TestCursorGrowsIntoTheWindow(t *testing.T) {
+func TestWindowGrowsBehindTheCursor(t *testing.T) {
 	size := image.Pt(600, 400)
 	pixels := make([]byte, size.X*size.Y*pixelBytes)
-	plate := Plate{Tint: color.NRGBA{R: 240, G: 240, B: 240, A: 255}, Corner: 8, Scale: 1}
+	plate := Plate{Base: color.NRGBA{R: 10, G: 10, B: 10, A: 255}, Tint: color.NRGBA{R: 240, G: 240, B: 240, A: 255}, Corner: 8, Scale: 1}
 	at := func(x, y int) [2]byte {
 		offset := (y*size.X + x) * pixelBytes
 		return [2]byte{pixels[offset], pixels[offset+3]}
 	}
-	light, nothing := [2]byte{240, 255}, [2]byte{}
+	light, dark, nothing := [2]byte{240, 255}, [2]byte{10, 255}, [2]byte{}
 
 	for _, test := range []struct {
 		elapsed              time.Duration
@@ -26,7 +26,7 @@ func TestCursorGrowsIntoTheWindow(t *testing.T) {
 	}{
 		{appearTime, light, nothing, nothing},
 		{blinkOff, nothing, nothing, nothing},
-		{Length, light, light, nothing},
+		{Length, light, dark, nothing},
 	} {
 		plate.Paint(pixels, size, test.elapsed)
 

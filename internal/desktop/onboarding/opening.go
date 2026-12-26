@@ -11,6 +11,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
 
@@ -20,7 +21,7 @@ import (
 )
 
 const (
-	homePhrase  = "Your servers,\none window."
+	homePhrase  = "Your servers,\n" + phraseLast
 	homeMark    = unit.Dp(60)
 	homeSize    = unit.Sp(50)
 	homeSmall   = unit.Sp(34)
@@ -28,10 +29,16 @@ const (
 	homeRise    = unit.Dp(20)
 	homeStagger = 90 * time.Millisecond
 	homeTime    = 850 * time.Millisecond
-	homeAt      = block.Length - 260*time.Millisecond
+	homeAt      = block.Length + 220*time.Millisecond
 	homeRested  = time.Minute
 	markTime    = 900 * time.Millisecond
-	homeShare   = 0.9
+
+	phraseLast   = "one window."
+	phraseLines  = 2
+	phraseGap    = 0.16
+	phraseWidth  = 0.3
+	phraseHeight = 0.86
+	phraseRound  = 0.08
 )
 
 var forwardKeys = map[key.Name]struct{}{key.NameReturn: {}, key.NameEnter: {}, key.NameSpace: {}, key.NameRightArrow: {}}
@@ -61,8 +68,8 @@ func (intro *Intro) opening(gtx Context) bool {
 		return false
 	}
 
-	shape, opacity := block.Opening(elapsed, gtx.Constraints.Max, gtx.Metric.PxPerDp, 0)
-	shape.Draw(gtx, kit.Fade(paper(intro.app.Kit().Th), opacity))
+	_, cursor, opacity := block.Opening(elapsed, gtx.Constraints.Max, gtx.Metric.PxPerDp, 0)
+	cursor.Draw(gtx, kit.Fade(paper(intro.app.Kit().Th), opacity))
 
 	if intro.finishArrival != nil {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(hiddenFrame)})
@@ -114,13 +121,10 @@ func (intro *Intro) homeInput(gtx Context) {
 
 func (intro *Intro) home(gtx Context, size image.Point) {
 	ui := intro.app.Kit()
-	since := gtx.Now.Sub(intro.stepAt)
+	since := intro.since(gtx.Now)
 
-	switch {
-	case intro.step != stepHome:
+	if intro.step != stepHome {
 		since = homeRested
-	case intro.former == noStep:
-		since = gtx.Now.Sub(intro.openAt) - homeAt
 	}
 
 	phraseSize := homeSize
@@ -129,6 +133,8 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 		phraseSize = homeSmall
 	}
 
+	style := kit.TextStyle{Size: phraseSize, Weight: font.SemiBold, Align: text.Middle, MaxLines: phraseLines}
+	var logo, phrase image.Point
 	order := 0
 	rise := func(content layout.Widget) layout.FlexChild {
 		shown := kit.EaseOut(float32(clamp01((since - time.Duration(order)*homeStagger).Seconds() / homeTime.Seconds())))
@@ -147,7 +153,7 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 
 	gtx.Constraints = layout.Exact(size)
 	layout.Center.Layout(gtx, func(gtx Context) Dimensions {
-		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+		dims := layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
 			rise(func(gtx Context) Dimensions {
 				progress := float32(clamp01(since.Seconds() / markTime.Seconds()))
 
@@ -155,16 +161,49 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 					progress = 1
 				}
 
-				return mark.Assemble(gtx, ui.Th.Name, homeMark, ui.Th.Text, progress, 1)
+				dims := mark.Assemble(gtx, ui.Th.Name, homeMark, ui.Th.Text, progress, 1)
+				logo = dims.Size
+				return dims
 			}),
 			layout.Rigid(kit.Gap(homeGap)),
 			rise(func(gtx Context) Dimensions {
-				return ui.Label(gtx, kit.TextStyle{Size: phraseSize, Weight: font.SemiBold, Align: text.Middle, MaxLines: 2}, homePhrase)
+				dims := ui.Label(gtx, style, homePhrase)
+				phrase = dims.Size
+				return dims
 			}),
 			layout.Rigid(kit.Gap(homeGap)),
 			rise(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.begin, kit.Primary, nil, "Get started") }),
 		)
+		line := float32(phrase.Y) / phraseLines
+		top := float32(size.Y-dims.Size.Y)/2 + float32(logo.Y+gtx.Dp(homeGap)) + line*(phraseLines-1)
+		left := float32(size.X+intro.lastLine(gtx, style))/2 + line*phraseGap
+		intro.phraseEnd = block.Shape{X: left, Y: top + line*(1-phraseHeight)/2, Width: line * phraseWidth, Height: line * phraseHeight, Radius: line * phraseRound}
+		return dims
 	})
+}
+
+func (intro *Intro) fadeHome(gtx Context, step int, opacity float32) {
+	if step != stepHome {
+		return
+	}
+
+	defer paint.PushOpacity(gtx.Ops, opacity).Pop()
+	intro.home(gtx, gtx.Constraints.Max)
+}
+
+func (intro *Intro) lastLine(gtx Context, style kit.TextStyle) int {
+	defer op.Record(gtx.Ops).Stop()
+	gtx.Constraints.Min = image.Point{}
+	style.MaxLines = 1
+	return intro.app.Kit().Label(gtx, style, phraseLast).Size.X
+}
+
+func (intro *Intro) since(now time.Time) time.Duration {
+	if intro.step == stepHome && intro.former == noStep {
+		return now.Sub(intro.openAt) - homeAt
+	}
+
+	return now.Sub(intro.stepAt)
 }
 
 func share(elapsed, whole time.Duration) float32 {

@@ -13,6 +13,7 @@ const (
 )
 
 type Plate struct {
+	Base   color.NRGBA
 	Tint   color.NRGBA
 	Corner int
 	Scale  float32
@@ -25,12 +26,17 @@ func (plate Plate) Paint(pixels []byte, size image.Point, elapsed time.Duration)
 
 	clear(pixels[:size.X*size.Y*pixelBytes])
 
-	shape, opacity := Opening(elapsed, size, plate.Scale, float32(plate.Corner))
+	window, cursor, opacity := Opening(elapsed, size, plate.Scale, float32(plate.Corner))
+	draw := func(shape Shape, tint color.NRGBA) {
+		if opacity <= 0 || shape.Width <= 0 {
+			return
+		}
 
-	if opacity > 0 {
 		center := shape.Center()
-		fill(pixels, size, box{center.X, center.Y, shape.Width, shape.Height, shape.Radius}, plate.Tint, opacity)
+		fill(pixels, size, box{center.X, center.Y, shape.Width, shape.Height, shape.Radius}, tint, opacity)
 	}
+	draw(window, plate.Base)
+	draw(cursor, plate.Tint)
 
 	plate.trim(pixels, size)
 }

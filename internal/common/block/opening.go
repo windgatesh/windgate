@@ -26,21 +26,21 @@ func Cursor(size image.Point, scale float32) Shape {
 	return Around(layout.FPt(size).Div(2), CursorWidth*scale, CursorHeight*scale, CursorRadius*scale)
 }
 
-func Opening(elapsed time.Duration, size image.Point, scale, corner float32) (shape Shape, opacity float32) {
+func Opening(elapsed time.Duration, size image.Point, scale, corner float32) (window, cursor Shape, opacity float32) {
 	appeared := glide(elapsed, appearTime)
 
 	if elapsed >= blinkOff && elapsed < blinkOn {
-		return Shape{}, 0
+		return Shape{}, Shape{}, 0
 	}
 
-	cursor := Cursor(size, scale*(0.6+0.4*appeared))
+	cursor = Cursor(size, scale*(0.6+0.4*appeared))
 
 	if elapsed < growAt {
-		return cursor, appeared
+		return Shape{}, cursor, appeared
 	}
 
 	whole := Shape{Width: float32(size.X), Height: float32(size.Y), Radius: corner}
-	return cursor.Toward(whole, glide(elapsed-growAt, growTime)), 1
+	return cursor.Toward(whole, glide(elapsed-growAt, growTime)), cursor, 1
 }
 
 func glide(elapsed, whole time.Duration) float32 {
