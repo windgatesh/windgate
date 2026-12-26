@@ -13,7 +13,7 @@ Any pane can fill the whole screen, and Windgate opens and connects with motion 
 - The first launch opens from a black tile with the logo, which grows until it is the window while the logo moves to its place. On Windows this happens over the dimmed desktop. Any key or click skips ahead, and the desktop part is left out while something fills the screen.
 - The welcome opens on two ribbons of light that cross slowly under the text, in the colors of the theme. Light themes get them as ink.
 - The welcome phrase comes out from behind the logo as the logo rises. When you start, the logo moves to the corner and the button to the lower right, where it stays.
-- The welcome asks one thing at a time, in large type: the theme, the window background, the font, your servers and the password. Choose with the wheel, the arrows, a drag or a click, and go back with Escape or Back. The title at the top says what to do and which step you are on.
+- The welcome asks one thing at a time, in large type: the theme, the window background, the font, your servers and the password. Choose with the wheel, the arrows, a drag or a click, and go back with Escape or Back. The title at the top says what to do, and the number at the bottom which step you are on.
 - Choosing a theme spreads its colors from its name to the whole window. Each font is written in itself with the cursor at the end, and clicking the cursor changes its shape.
 - The servers in `~/.ssh/config` are listed in the welcome. Click one to leave it out, or write `user@server` in the field below to add another. They are saved when you finish.
 - The master password has its own field, which can show what you typed. Each letter shows for a moment before it becomes a dot, and it is asked twice.

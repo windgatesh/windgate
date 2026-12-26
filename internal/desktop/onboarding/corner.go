@@ -19,13 +19,10 @@ const (
 	flightTime = 950 * time.Millisecond
 	cornerMark = 22
 	titleText  = 36
-	titleGap   = 26
 	titleDrift = 0.16
 	titleTight = -0.02
 	countText  = 22
-	countGap   = 18
-	countDrop  = 4
-	countInk   = 0.55
+	countInk   = 0.7
 	touchRoom  = 8
 
 	asideText = 19
@@ -70,29 +67,36 @@ func (intro *Intro) drawCorner(gtx Context, shown float32) {
 	flying := op.Affine(f32.AffineId().Scale(f32.Point{}, f32.Pt(scale, scale)).Offset(place)).Push(gtx.Ops)
 	mark.Paint(gtx, "", HomeMark, soft(kit.Fade(intro.ink(gtx.Now), shown)))
 	flying.Pop()
-	intro.drawTitles(gtx, page.left+float32(size.X)*scale+titleGap*page.small, page.head, flown*shown)
+	intro.drawTitles(gtx, flown*shown)
 }
 
-func (intro *Intro) drawTitles(gtx Context, left, center, shown float32) {
+func (intro *Intro) drawTitles(gtx Context, shown float32) {
 	former, came := intro.passage.phases(gtx.Now, intro.page)
 
 	if former.shown > 0 {
-		intro.drawTitle(gtx, intro.passage.former, left, center+former.down*titleDrift, shown*max(2*former.shown-1, 0))
+		intro.drawTitle(gtx, intro.passage.former, former.down*titleDrift, shown*max(2*former.shown-1, 0))
 	}
 
-	intro.drawTitle(gtx, intro.step, left, center+came.down*titleDrift, shown*max(2*came.shown-1, 0))
+	intro.drawTitle(gtx, intro.step, came.down*titleDrift, shown*max(2*came.shown-1, 0))
 }
 
-func (intro *Intro) drawTitle(gtx Context, step int, left, center, shown float32) {
+func (intro *Intro) drawTitle(gtx Context, step int, down, shown float32) {
 	if step == stepHome {
 		return
 	}
 
-	small, ink := intro.page.small, intro.ink(gtx.Now)
-	title := intro.label(titleText * small)
+	page, ink := intro.page, intro.ink(gtx.Now)
+	middle := float32(page.size.X) / 2
+	title, count := intro.label(titleText*page.small), intro.label(countText*page.small)
 	title.tracking = titleTight
-	width := title.write(gtx, stepTitles[step], f32.Pt(left, center), kit.Fade(ink, shown))
-	intro.label(countText*small).write(gtx, intro.count(step), f32.Pt(left+width+countGap*small, center+countDrop*small), kit.Fade(ink, countInk*shown))
+	_, wide := title.spell(stepTitles[step])
+	title.write(gtx, stepTitles[step], f32.Pt(middle-wide/2, page.head+down), kit.Fade(ink, shown))
+
+	place := intro.count(step)
+	_, wide = count.spell(place)
+	_, back := count.spell(backName)
+	most := intro.forward.shape.X - 2*backGap*page.small - back - wide
+	count.write(gtx, place, f32.Pt(min(middle-wide/2, most), page.foot), kit.Fade(ink, countInk*shown))
 }
 
 func (intro *Intro) count(step int) string {
