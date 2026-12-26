@@ -15,7 +15,11 @@ Any pane can fill the whole screen, and Windgate opens and connects with motion 
 - The welcome phrase comes out from behind the logo as the logo rises.
 - Step titles rise out of a soft edge, going back plays the motion the other way, and the title, Back, Skip and Continue stay in the same place in every step.
 - The welcome shows a small Windgate that follows what you choose. It previews a theme when you point at it, types with your shell, font and cursor, fills the lock screen as you type your master password, and ticks each server as it is imported. The last step answers to the keys you press, and Ctrl+Shift+P opens Search Everywhere.
-- Shells, fonts, cursors and the app icon are picked from cards that show how they look. The hosts found in `~/.ssh/config` are listed before you import them, and you can start a new host from there.
+- Shells, cursors and the app icon are picked from cards that show how they look, and the font from a list where each one is written in itself. Changing it turns the letters of the small terminal one by one.
+- The password step keeps both fields together, with a line that fills up to the minimum length, a button to see what you typed and two cards to choose whether your Windows user opens the vault too.
+- Servers can be added in the welcome by typing `user@server`. They join the ones found in `~/.ssh/config`, which can be imported all at once.
+- The window background, solid, Mica or Acrylic, can be picked in the welcome. With Mica or Acrylic, Settings, the start screen and the side forms now let the blur through too.
+- Drop-down lists roll to the new value when it changes.
 - The last step presses each shortcut and the small Windgate does what it says. Point at one to see it.
 - Skip moves to the next step instead of closing the welcome. Escape still closes it.
 - Finishing the welcome turns the small Windgate into the real one: it grows until it fills the window, and the start screen comes in as it settles.

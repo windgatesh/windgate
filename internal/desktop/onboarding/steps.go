@@ -1,15 +1,15 @@
 package onboarding
 
 import (
-	"fmt"
 	"image"
+	"image/color"
 	"slices"
 	"strings"
 
+	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
-	"gioui.org/widget"
 
 	"github.com/windgatesh/windgate/internal/common/fonts"
 	"github.com/windgatesh/windgate/internal/common/icons"
@@ -17,7 +17,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/mark"
 	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/config"
-	"github.com/windgatesh/windgate/internal/core/vault"
+	"github.com/windgatesh/windgate/internal/platform/backdrop"
 	"github.com/windgatesh/windgate/internal/platform/shell"
 )
 
@@ -30,8 +30,29 @@ func (intro *Intro) look(gtx Context) Dimensions {
 		})),
 		layout.Rigid(kit.Gap(rowGap)),
 		layout.Rigid(intro.rise(firstRow+2, intro.labelled("App icon", func(gtx Context) Dimensions {
-			return intro.cards(gtx, &intro.appIcon, len(appIcons), iconCard, intro.iconCard)
+			return intro.cards(gtx, &intro.appIcon, len(appIcons), gtx.Dp(iconCard), intro.iconCard)
 		}))),
+		layout.Rigid(func(gtx Context) Dimensions {
+			if !backdrop.Supported() {
+				return Dimensions{}
+			}
+
+			return layout.Inset{Top: backdropGap}.Layout(gtx, intro.rise(firstRow+3, intro.windowRow))
+		}),
+	)
+}
+
+func (intro *Intro) windowRow(gtx Context) Dimensions {
+	ui := intro.app.Kit()
+
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Flexed(1, func(gtx Context) Dimensions {
+			return ui.Label(gtx, kit.TextStyle{Weight: font.Medium}, "Window")
+		}),
+		layout.Rigid(func(gtx Context) Dimensions {
+			gtx.Constraints.Min.X = 0
+			return ui.Segmented(gtx, &intro.backdrop, []string{"Solid", "Mica", "Acrylic"})
+		}),
 	)
 }
 
@@ -69,19 +90,21 @@ func appTile(gtx Context, light bool) Dimensions {
 
 func (intro *Intro) terminal(gtx Context) Dimensions {
 	profiles := intro.app.Profiles()
+	shells := intro.stretched(gtx, terminalTaken, 2, stackedCard, tallCard)
+	cursors := intro.stretched(gtx, terminalTaken, 2, cursorCard, stackedCard)
 
 	return intro.group(gtx,
 		intro.labelled("Default shell", func(gtx Context) Dimensions {
-			return intro.cards(gtx, &intro.shell, len(profiles), stackedCard, func(gtx Context, index int, lit float32) {
+			return intro.cards(gtx, &intro.shell, len(profiles), shells, func(gtx Context, index int, lit float32) {
 				th := intro.app.Kit().Th
 				intro.stacked(gtx, icons.Shell(profiles[index].ID), shellName(profiles[index]), kit.Lerp(th.TextMuted, th.Text, lit))
 			})
 		}),
 		intro.labelled("Font", func(gtx Context) Dimensions {
-			return intro.cards(gtx, &intro.termFont, len(fonts.TerminalFonts), fontCard, intro.fontCard)
+			return intro.app.Kit().SelectOptions(gtx, &intro.termFont, intro.fontOptions())
 		}),
 		intro.labelled("Cursor", func(gtx Context) Dimensions {
-			return intro.cards(gtx, &intro.cursor, len(cursorStyles), cursorCard, intro.cursorCard)
+			return intro.cards(gtx, &intro.cursor, len(cursorStyles), cursors, intro.cursorCard)
 		}),
 	)
 }
@@ -94,18 +117,22 @@ func shellName(profile shell.Profile) string {
 	return strings.TrimPrefix(profile.Name, "Windows ")
 }
 
-func (intro *Intro) fontCard(gtx Context, index int, lit float32) {
-	th := intro.app.Kit().Th
-	family := fonts.TerminalFonts[index]
-	tint := kit.Lerp(th.TextMuted, th.Text, lit)
+func (intro *Intro) fontOptions() []kit.Option {
+	options := make([]kit.Option, len(fonts.TerminalFonts))
 
-	layout.Center.Layout(gtx, func(gtx Context) Dimensions {
-		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx Context) Dimensions { return intro.inFont(gtx, family, fontSample, tint, "Ag=>") }),
-			layout.Rigid(kit.Gap(4)),
-			layout.Rigid(func(gtx Context) Dimensions { return intro.inFont(gtx, family, th.TextSizeSmall, tint, family) }),
-		)
-	})
+	for index, family := range fonts.TerminalFonts {
+		options[index] = kit.Option{Label: family, Face: func(gtx Context, tint color.NRGBA) Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx Context) Dimensions { return intro.inFont(gtx, family, fontName, tint, family) }),
+				layout.Rigid(func(gtx Context) Dimensions {
+					return intro.inFont(gtx, family, fontName, kit.Fade(tint, 0.5), "=>\u00a0!=\u00a00Oo")
+				}),
+				layout.Rigid(kit.Gap(10)),
+			)
+		}}
+	}
+
+	return options
 }
 
 func (intro *Intro) cursorCard(gtx Context, index int, lit float32) {
@@ -139,122 +166,6 @@ func (intro *Intro) cursorCard(gtx Context, index int, lit float32) {
 	})
 }
 
-func (intro *Intro) security(gtx Context) Dimensions {
-	ui := intro.app.Kit()
-	th := ui.Th
-
-	note := func(text string) layout.Widget {
-		return func(gtx Context) Dimensions {
-			return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 3}, text)
-		}
-	}
-
-	if intro.app.Vault().HasPassword() {
-		return intro.group(gtx, note("Your vault already has a master password. You can change it in Settings → Security."))
-	}
-
-	keyless := !intro.app.Vault().OSUnlock()
-	hint := fmt.Sprintf("Optional, at least %d characters", minPassword)
-	text := ""
-
-	if keyless {
-		hint, text = fmt.Sprintf("At least %d characters", minPassword), "Required here, there's no system keyring on this "+vault.Device+"."
-	}
-
-	field := func(ed *widget.Editor, hint string) layout.FlexChild {
-		return layout.Rigid(func(gtx Context) Dimensions {
-			return layout.Inset{Top: 8}.Layout(gtx, func(gtx Context) Dimensions {
-				opts := kit.FieldOpts{Icon: icons.Lock, Hint: hint, Invalid: intro.passErr != ""}
-
-				if ed == &intro.confirm && intro.secured() {
-					opts.Trailing = func(gtx Context) Dimensions {
-						return layout.Inset{Right: 4}.Layout(gtx, func(gtx Context) Dimensions { return kit.Tick(gtx, 18, th.Text, 1) })
-					}
-				}
-
-				return ui.Field(gtx, ed, opts)
-			})
-		})
-	}
-
-	password := func(gtx Context) Dimensions {
-		children := []layout.FlexChild{
-			layout.Rigid(func(gtx Context) Dimensions {
-				if text == "" {
-					return Dimensions{}
-				}
-
-				return note(text)(gtx)
-			}),
-			field(&intro.password, hint),
-			field(&intro.confirm, "Repeat it"),
-		}
-
-		if intro.passErr != "" {
-			intro.lastErr = intro.passErr
-		}
-
-		children = append(children, layout.Rigid(func(gtx Context) Dimensions {
-			return ui.Reveal(gtx, &intro.passErr, intro.passErr != "", func(gtx Context) Dimensions {
-				return layout.Inset{Top: 8}.Layout(gtx, func(gtx Context) Dimensions {
-					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.Danger, MaxLines: 3}, intro.lastErr)
-				})
-			})
-		}))
-
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
-	}
-
-	if keyless {
-		return intro.group(gtx, password, note("Windgate asks for this password every time it opens. If you forget it, Windgate can't open the vault again."))
-	}
-
-	unlock := func(gtx Context) Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx Context) Dimensions {
-				return ui.Checkbox(gtx, &intro.osUnlock, "Also unlock with my "+vault.OSOwner)
-			}),
-			layout.Rigid(func(gtx Context) Dimensions {
-				return layout.Inset{Top: 6}.Layout(gtx, note("A forgotten password can't be recovered."))
-			}),
-		)
-	}
-
-	return intro.group(gtx, password, unlock)
-}
-
-func (intro *Intro) servers(gtx Context) Dimensions {
-	var rows []layout.Widget
-
-	if intro.sshHosts > 0 {
-		rows = append(rows, intro.importCard)
-	}
-
-	rows = append(rows, intro.labelled("Add a host", func(gtx Context) Dimensions {
-		former := intro.newHost.Value
-		dims := intro.cards(gtx, &intro.newHost, len(hostKinds), stackedCard, func(gtx Context, index int, lit float32) {
-			th := intro.app.Kit().Th
-			intro.stacked(gtx, hostKinds[index].symbol, hostKinds[index].name, kit.Lerp(th.TextMuted, th.Text, lit))
-		})
-
-		if intro.newHost.Value != former {
-			intro.seeEditor = intro.newHost.Value != nothing
-		}
-
-		return dims
-	}))
-
-	return intro.group(gtx, rows...)
-}
-
-func found(count int) string {
-	if count == 1 {
-		return "1 host"
-	}
-
-	return fmt.Sprintf("%d hosts", count)
-}
-
 func (intro *Intro) group(gtx Context, rows ...layout.Widget) Dimensions {
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	items := make([]layout.FlexChild, 0, 2*len(rows))
@@ -275,15 +186,18 @@ const (
 	iconTileCorner = 0.22
 	iconTileMark   = 0.3
 	iconRim        = 0.16
-	iconCard       = unit.Dp(88)
+	iconCard       = unit.Dp(76)
+	backdropGap    = unit.Dp(18)
 	dockTile       = unit.Dp(26)
 	dockGap        = unit.Dp(10)
 	dockSide       = 2
 	dockInk        = 0.09
 	stackedCard    = unit.Dp(80)
 	themeTile      = unit.Dp(70)
-	fontCard       = unit.Dp(84)
-	fontSample     = unit.Sp(26)
+	tallCard       = unit.Dp(104)
+	terminalTaken  = unit.Dp(190)
+	selectHeight   = unit.Dp(48)
+	fontName       = unit.Sp(15)
 	cursorCard     = unit.Dp(56)
 	cursorSample   = unit.Sp(17)
 	cursorWidth    = unit.Dp(10)
@@ -292,13 +206,4 @@ const (
 	rowGap         = 22
 
 	chosenKey uint8 = 100
-)
-
-var (
-	hostKinds = []struct {
-		symbol *icons.Icon
-		name   string
-	}{
-		{icons.Terminal, "SSH"},
-	}
 )

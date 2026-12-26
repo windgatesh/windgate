@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -26,7 +27,6 @@ import (
 	"github.com/windgatesh/windgate/internal/core/sshconfig"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/desktop/base"
-	"github.com/windgatesh/windgate/internal/desktop/hosts"
 )
 
 type (
@@ -51,6 +51,8 @@ const (
 	firstRow    = 2
 	foundRows   = 6
 )
+
+var backdropKinds = []string{config.BackdropNone, config.BackdropMica, config.BackdropAcrylic}
 
 var cursorStyles = []string{config.CursorBlock, config.CursorBar, config.CursorUnderline}
 
@@ -95,20 +97,25 @@ type Intro struct {
 	body    kit.ScrollList
 
 	themes   themegrid.Grid
-	termFont choice
+	termFont kit.Select
+	backdrop kit.Segmented
+	letters  letters
+	room     int
 	shell    choice
 	cursor   choice
 	appIcon  choice
 	demo     demo
 
 	password, confirm widget.Editor
-	osUnlock          widget.Bool
+	openWith          choice
+	peek              widget.Clickable
 	passErr, lastErr  string
 
 	sshHosts   int
 	importSSH  widget.Clickable
-	newHost    choice
-	seeEditor  bool
+	address    widget.Editor
+	addServer  widget.Clickable
+	servers    []*server
 	imported   bool
 	importedAt time.Time
 
@@ -121,12 +128,13 @@ type Intro struct {
 func New(app base.Host) *Intro {
 	settings := app.Settings()
 	intro := &Intro{app: app, former: noStep}
-	intro.osUnlock.Value = true
-	intro.newHost = choice{Value: nothing, optional: true}
+	intro.termFont.Height = selectHeight
+	intro.backdrop.Value = max(slices.Index(backdropKinds, settings.Backdrop), 0)
+	intro.address.SingleLine, intro.address.Submit = true, true
 	intro.themes.Tile = themeTile
 
 	for _, editor := range []*widget.Editor{&intro.password, &intro.confirm} {
-		editor.SingleLine, editor.Mask = true, '•'
+		editor.SingleLine, editor.Submit, editor.Mask = true, true, hiddenLetter
 	}
 
 	for index, terminalFont := range fonts.TerminalFonts {
@@ -155,6 +163,7 @@ func New(app base.Host) *Intro {
 		res, _ := sshconfig.Parse(filepath.Join(home, ".ssh", "config"))
 		intro.sshHosts = len(res.Entries)
 		intro.found = res.Entries[:min(len(res.Entries), foundRows)]
+		intro.listFound()
 	}
 
 	return intro
@@ -181,10 +190,6 @@ func (intro *Intro) leave(now time.Time) {
 
 func (intro *Intro) finish() bool {
 	intro.apply(func(settings *config.Settings) { settings.Onboarded = true })
-
-	if intro.newHost.Value != nothing {
-		intro.app.OpenDocked(base.Right, hosts.NewEditor(intro.app, hosts.Defaults()))
-	}
 
 	return true
 }
@@ -216,7 +221,7 @@ func (intro *Intro) savePassword() bool {
 		return false
 	}
 
-	if !keyless && !intro.osUnlock.Value {
+	if !keyless && intro.openWith.Value == openPassword {
 		store.SetOSUnlock(false)
 	}
 
@@ -252,16 +257,23 @@ func (intro *Intro) update(gtx Context) bool {
 		intro.apply(func(settings *config.Settings) { settings.CursorStyle = command })
 	}
 
+	if kind := backdropKinds[intro.backdrop.Value]; kind != settings.Backdrop {
+		intro.apply(func(settings *config.Settings) { settings.Backdrop = kind })
+	}
+
 	if typedLen := intro.password.Len() + intro.confirm.Len(); typedLen != intro.typedLen {
 		intro.typedLen, intro.passErr = typedLen, ""
 	}
 
 	if intro.importSSH.Clicked(gtx) && !intro.imported {
-		intro.imported, intro.importedAt, intro.seeEditor = true, now, false
+		intro.imported, intro.importedAt = true, now
 		intro.app.ImportSSHConfig()
 	}
 
-	for {
+	intro.readServer(gtx)
+	submitted := intro.readPasswords(gtx)
+
+	for !intro.termFont.IsOpen() {
 		ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
 
 		if !ok {
@@ -287,7 +299,7 @@ func (intro *Intro) update(gtx Context) bool {
 		return false
 	}
 
-	if intro.next.Clicked(gtx) && !changing {
+	if (intro.next.Clicked(gtx) || submitted) && !changing {
 		switch {
 		case intro.step == stepDone:
 			intro.leave(now)
@@ -386,6 +398,7 @@ func (intro *Intro) scrollBody(gtx Context, step int) Dimensions {
 	width := gtx.Constraints.Max.X
 	gtx.Constraints.Min = image.Point{}
 	gtx.Constraints.Max.X += 2 * gutter
+	intro.room = max(gtx.Constraints.Max.Y-2*gtx.Dp(bodyRoom), 0)
 
 	defer op.Offset(image.Pt(-gutter, 0)).Push(gtx.Ops).Pop()
 	dims := intro.app.Kit().List(gtx, &intro.body, 1, func(gtx Context, _ int) Dimensions {
@@ -404,7 +417,7 @@ func (intro *Intro) stepBody(gtx Context, step int) Dimensions {
 	case stepSecurity:
 		return intro.security(gtx)
 	case stepHosts:
-		return intro.servers(gtx)
+		return intro.addServers(gtx)
 	case stepDone:
 		return intro.shortcuts(gtx)
 	}

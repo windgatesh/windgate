@@ -14,3 +14,5 @@ func (intro *Intro) SetPasswords(pass, confirm string) {
 }
 
 func (intro *Intro) PasswordError() string { return intro.passErr }
+
+func (intro *Intro) TypeServer(address string) { intro.address.SetText(address) }

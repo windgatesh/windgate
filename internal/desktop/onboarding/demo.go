@@ -37,10 +37,11 @@ const (
 	turnLead     = 700 * time.Millisecond
 	hoverLead    = 260 * time.Millisecond
 
-	shortcutRow = unit.Dp(50)
-	comboReach  = unit.Dp(10)
-	splitRoom   = 300
-	editorRoom  = 260
+	shortcutRow  = unit.Dp(50)
+	shortcutTall = unit.Dp(66)
+	comboReach   = unit.Dp(10)
+	splitRoom    = 300
+	editorRoom   = 260
 )
 
 var shortcuts = [shows]struct {
@@ -137,7 +138,7 @@ func (intro *Intro) showing(show int) bool {
 }
 
 func (intro *Intro) shortcuts(gtx Context) Dimensions {
-	height := gtx.Dp(shortcutRow)
+	height := intro.stretched(gtx, 0, shows, shortcutRow, shortcutTall)
 	width := gtx.Constraints.Max.X
 	spot := intro.demo.glide.Animate(gtx, float32(intro.demo.letter), kit.Slow)
 	th := intro.app.Kit().Th
@@ -209,22 +210,16 @@ func (intro *Intro) splitPane(gtx Context, th *theme.Theme) {
 }
 
 func (intro *Intro) hostPanel(gtx Context, th *theme.Theme) {
-	shown := intro.demo.editor.Animate(gtx, kit.B2F(intro.showing(showHost) || intro.step == stepHosts && intro.seeEditor), kit.Slow)
+	shown := intro.demo.editor.Animate(gtx, kit.B2F(intro.showing(showHost)), kit.Slow)
 
 	if shown <= 0 {
 		return
 	}
 
-	title := "New host"
-
-	if intro.step == stepHosts && intro.newHost.Value != nothing {
-		title = hostKinds[intro.newHost.Value].name
-	}
-
 	left := float32(replicaWidth) - editorRoom*shown
 	kit.Rect(gtx, box(left, replicaTop, editorRoom, replicaHeight), theme.Solid(th.Window))
 	kit.Rect(gtx, box(left, replicaTop, 1, replicaHeight), th.Divider)
-	intro.words(gtx, left+20, replicaTop+20, kit.TextStyle{Size: th.TextSizeLarge, Weight: font.SemiBold}, title)
+	intro.words(gtx, left+20, replicaTop+20, kit.TextStyle{Size: th.TextSizeLarge, Weight: font.SemiBold}, "New host")
 	corner := box(0, 0, lockRound, 0).Dx()
 
 	for index, name := range []string{"Name", "Address", "User"} {

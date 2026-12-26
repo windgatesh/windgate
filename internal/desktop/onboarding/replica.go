@@ -8,6 +8,7 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/font"
+	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
@@ -37,6 +38,7 @@ const (
 	termLeft   = 262
 	termTop    = 64
 	termLine   = 24
+	termCell   = 9
 	termSize   = 15
 
 	typeEvery = 34 * time.Millisecond
@@ -49,6 +51,12 @@ const (
 	ansiYellow  = 3
 	ansiBlue    = 4
 	ansiMagenta = 5
+)
+
+var (
+	deskBlue   = color.NRGBA{R: 0x3d, G: 0x7b, B: 0xe0, A: 0x90}
+	deskViolet = color.NRGBA{R: 0x8a, G: 0x4f, B: 0xd8, A: 0x70}
+	deskTeal   = color.NRGBA{R: 0x2f, G: 0xb5, B: 0xa6, A: 0x80}
 )
 
 type host struct {
@@ -108,13 +116,15 @@ func (intro *Intro) themeOf(name string) *theme.Theme {
 		replica.built = map[string]*theme.Theme{}
 	}
 
-	if replica.built[name] == nil {
-		settings := intro.app.Settings()
-		settings.Theme = name
-		replica.built[name] = intro.app.PreviewTheme(settings)
+	settings := intro.app.Settings()
+	settings.Theme = name
+	look := name + settings.Backdrop
+
+	if replica.built[look] == nil {
+		replica.built[look] = intro.app.PreviewTheme(settings)
 	}
 
-	return replica.built[name]
+	return replica.built[look]
 }
 
 func (intro *Intro) replicaTheme() *theme.Theme {
@@ -131,10 +141,6 @@ func (intro *Intro) drawReplica(gtx Context, frame block.Shape, step int, opacit
 
 	if intro.Leaving() {
 		target = cameras[stepDone]
-	}
-
-	if step == stepHosts && intro.seeEditor {
-		target.x = replicaWidth - target.width
 	}
 
 	replica.frame = frame
@@ -195,7 +201,8 @@ func (intro *Intro) window(gtx Context, th *theme.Theme, local, locked, search f
 	gtx.Metric = unit.Metric{PxPerDp: replicaDetail, PxPerSp: replicaDetail}
 	gtx.Constraints = unbounded
 
-	kit.Rect(gtx, box(0, 0, replicaWidth*2, replicaHeight*2), theme.Solid(th.Window))
+	intro.turnLetters(gtx.Now)
+	intro.windowFill(gtx, th)
 	corner := box(0, 0, 5, 0).Dx()
 	sheet := clip.RRect{Rect: box(replicaSide, replicaTop, replicaWidth*2, replicaHeight*2), NW: corner}
 	paint.FillShape(gtx.Ops, theme.Solid(th.Background), sheet.Op(gtx.Ops))
@@ -209,6 +216,26 @@ func (intro *Intro) window(gtx Context, th *theme.Theme, local, locked, search f
 	intro.hostPanel(gtx, th)
 	fadeIn(gtx, search, func() { intro.palette(gtx, th) })
 	fadeIn(gtx, locked, func() { intro.lockScreen(gtx, th) })
+}
+
+func (intro *Intro) windowFill(gtx Context, th *theme.Theme) {
+	area := box(0, 0, replicaWidth, replicaHeight)
+	kit.Rect(gtx, box(0, 0, replicaWidth*2, replicaHeight*2), theme.Solid(th.Window))
+
+	if !th.Chrome.Glass {
+		return
+	}
+
+	defer clip.Rect(area).Push(gtx.Ops).Pop()
+	wash := func(from, to f32.Point, tint color.NRGBA) {
+		paint.LinearGradientOp{Stop1: from, Color1: tint, Stop2: to, Color2: kit.Fade(tint, 0)}.Add(gtx.Ops)
+		paint.PaintOp{}.Add(gtx.Ops)
+	}
+	corner := layout.FPt(area.Max)
+	wash(f32.Point{}, corner.Mul(0.6), deskBlue)
+	wash(f32.Pt(0, corner.Y), f32.Pt(corner.X*0.4, corner.Y*0.3), deskViolet)
+	wash(f32.Pt(corner.X, 0), f32.Pt(corner.X*0.5, corner.Y*0.5), deskTeal)
+	kit.Rect(gtx, area, th.Window)
 }
 
 func fadeIn(gtx Context, opacity float32, draw func()) {
@@ -265,14 +292,14 @@ func (intro *Intro) sidebar(gtx Context, th *theme.Theme, step int) {
 }
 
 func (intro *Intro) hosts() []host {
-	if len(intro.found) == 0 {
+	if len(intro.servers) == 0 {
 		return samples
 	}
 
-	rows := make([]host, 0, len(intro.found))
+	rows := make([]host, 0, len(intro.servers))
 
-	for _, entry := range intro.found {
-		rows = append(rows, host{name: entry.Alias})
+	for _, listed := range intro.servers {
+		rows = append(rows, host{name: listed.name})
 	}
 
 	return rows
@@ -296,9 +323,22 @@ func (intro *Intro) arrived(gtx Context, index, step int) float32 {
 	return kit.EaseOut(progress)
 }
 
+func (intro *Intro) solidAt(gtx Context, index, step int) float32 {
+	if index < len(intro.servers) {
+		return intro.settled(gtx, intro.servers[index], step)
+	}
+
+	return intro.arrived(gtx, index, step)
+}
+
 func (intro *Intro) hostRow(gtx Context, th *theme.Theme, entry host, index, step int) {
 	key := kit.Key(&intro.replica, rowKey+uint8(index))
-	solid := intro.app.Kit().Animated(gtx, key, intro.arrived(gtx, index, step), kit.Normal)
+	solid, ticked := intro.app.Kit().Animated(gtx, key, intro.solidAt(gtx, index, step), kit.Normal), intro.imported
+
+	if index < len(intro.servers) && intro.servers[index].saved {
+		ticked = true
+	}
+
 	top := hostTop + float32(index)*hostHeight
 	row := box(replicaRail+6, top, replicaSide-replicaRail-12, hostHeight-2)
 
@@ -314,9 +354,9 @@ func (intro *Intro) hostRow(gtx Context, th *theme.Theme, entry host, index, ste
 
 	ghost := ghostShare + (1-ghostShare)*solid
 	icon(gtx, symbol, replicaRail+15, top+9, 16, kit.Fade(tint, ghost))
-	intro.words(gtx, replicaRail+42, top+7, kit.TextStyle{Color: kit.Fade(th.Text, ghost)}, entry.name)
+	intro.words(gtx, replicaRail+42, top+7, kit.TextStyle{Color: kit.Fade(th.Text, ghost)}, shortName(entry.name))
 
-	if step == stepHosts && intro.imported {
+	if step == stepHosts && ticked {
 		tick := op.Offset(box(replicaSide-32, top+9, 0, 0).Min).Push(gtx.Ops)
 		kit.Tick(gtx, 16, th.Text, solid)
 		tick.Pop()
@@ -387,7 +427,14 @@ func (intro *Intro) termLine(gtx Context, th *theme.Theme, row int, spans ...spa
 
 func (intro *Intro) termText(gtx Context, left, top float32, tint color.NRGBA, value string) (width float32) {
 	defer op.Offset(box(left, top, 0, 0).Min).Push(gtx.Ops).Pop()
-	dims := intro.inFont(gtx, fonts.TerminalFonts[intro.termFont.Value], termSize, tint, strings.ReplaceAll(value, " ", "\u00a0"))
+	value = strings.ReplaceAll(value, " ", "\u00a0")
+
+	if intro.turning(gtx.Now) {
+		column, row := int((left-termLeft)/termCell), int((top-termTop)/termLine)
+		return intro.rollLetters(gtx, column, row, tint, value) / replicaDetail
+	}
+
+	dims := intro.inFont(gtx, intro.letters.family, termSize, tint, value)
 	return float32(dims.Size.X) / replicaDetail
 }
 
