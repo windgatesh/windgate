@@ -20,6 +20,7 @@ const (
 	quietFrom = 0.14
 	quietOver = 0.42
 	vignette  = 0.28
+	lowLight  = 0.45
 	punch     = 1.12
 	daylight  = 0.5
 	soak      = 1.7
@@ -50,11 +51,11 @@ func render(look Look, aspect, seconds float64) *image.RGBA {
 
 func (look Look) calm(across, down float64) float64 {
 	away := math.Hypot(across*0.80, (down+0.02)*1.25)
-	return between(quietest, 1, smooth((away-quietFrom)/quietOver))
+	return between(between(quietest, 1, smooth((away-quietFrom)/quietOver)), 1, float64(look.Low))
 }
 
 func (look Look) opened(across, down float64) float64 {
-	return smooth(float64(look.Open)*2.4-0.7*math.Hypot(across+0.5, down-0.4)) * (1 - float64(look.Gone)) * float64(look.Strength)
+	return smooth(float64(look.Open)*2.4-0.7*math.Hypot(across+0.5, down-0.4)) * float64(look.Strength) * between(1, lowLight, float64(look.Low))
 }
 
 func (look Look) paint(light tint) color.RGBA {

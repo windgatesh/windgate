@@ -192,7 +192,7 @@ func (intro *Intro) window(gtx Context, th *theme.Theme, local, locked, search f
 	gtx.Constraints = unbounded
 
 	kit.Rect(gtx, box(0, 0, replicaWidth*2, replicaHeight*2), theme.Solid(th.Window))
-	corner := box(0, 0, 12, 0).Dx()
+	corner := box(0, 0, 5, 0).Dx()
 	sheet := clip.RRect{Rect: box(replicaSide, replicaTop, replicaWidth*2, replicaHeight*2), NW: corner}
 	paint.FillShape(gtx.Ops, theme.Solid(th.Background), sheet.Op(gtx.Ops))
 	paint.FillShape(gtx.Ops, th.Divider, clip.Stroke{Path: sheet.Path(gtx.Ops), Width: replicaDetail}.Op())
@@ -247,8 +247,8 @@ func (intro *Intro) rail(gtx Context, th *theme.Theme) {
 
 func (intro *Intro) sidebar(gtx Context, th *theme.Theme, step int) {
 	field := box(replicaRail+8, 48, replicaSide-replicaRail-16, 32)
-	kit.RRect(gtx, field, box(0, 0, 8, 0).Dx(), th.Field)
-	kit.Border(gtx, field, box(0, 0, 8, 0).Dx(), replicaDetail, th.FieldLine)
+	kit.RRect(gtx, field, box(0, 0, 4, 0).Dx(), th.Field)
+	kit.Border(gtx, field, box(0, 0, 4, 0).Dx(), replicaDetail, th.FieldLine)
 	icon(gtx, icons.Search, replicaRail+16, 56, 16, th.TextFaint)
 	intro.words(gtx, replicaRail+38, 55, kit.TextStyle{Color: th.TextFaint}, "Search…")
 	intro.words(gtx, replicaRail+14, 96, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, Weight: font.Medium}, "Hosts")
@@ -297,7 +297,7 @@ func (intro *Intro) hostRow(gtx Context, th *theme.Theme, entry host, index, ste
 	row := box(replicaRail+6, top, replicaSide-replicaRail-12, hostHeight-2)
 
 	if index == 0 {
-		kit.RRect(gtx, row, box(0, 0, 8, 0).Dx(), kit.Fade(th.Hover, solid))
+		kit.RRect(gtx, row, box(0, 0, 4, 0).Dx(), kit.Fade(th.Hover, solid))
 	}
 
 	symbol, tint := icons.Terminal, th.TextMuted
@@ -318,7 +318,7 @@ func (intro *Intro) hostRow(gtx Context, th *theme.Theme, entry host, index, ste
 }
 
 func (intro *Intro) tabs(gtx Context, th *theme.Theme, local float32) {
-	corner := box(0, 0, 9, 0).Dx()
+	corner := box(0, 0, 5, 0).Dx()
 	tab := clip.RRect{Rect: box(replicaSide+10, 8, 158, replicaTop-7), NW: corner, NE: corner}
 	paint.FillShape(gtx.Ops, theme.Solid(th.Background), tab.Op(gtx.Ops))
 	title := func(name string, opacity float32) {
@@ -452,7 +452,7 @@ func (intro *Intro) prompt(gtx Context, th *theme.Theme) {
 
 func (intro *Intro) palette(gtx Context, th *theme.Theme) {
 	panel := box(210, 96, 420, 214)
-	corner := box(0, 0, 14, 0).Dx()
+	corner := box(0, 0, 6, 0).Dx()
 	kit.Rect(gtx, box(0, 0, replicaWidth, replicaHeight), kit.Fade(theme.Solid(th.Window), 0.55))
 	kit.RRect(gtx, panel, corner, theme.Solid(th.Popup))
 	kit.Border(gtx, panel, corner, replicaDetail, th.FieldLine)
@@ -474,7 +474,7 @@ func (intro *Intro) palette(gtx Context, th *theme.Theme) {
 		top := 154 + float32(index)*48
 
 		if index == 0 {
-			kit.RRect(gtx, box(218, top, 404, 44), box(0, 0, 9, 0).Dx(), th.Selection)
+			kit.RRect(gtx, box(218, top, 404, 44), box(0, 0, 4, 0).Dx(), th.Selection)
 		}
 
 		icon(gtx, row.symbol, 232, top+13, 18, th.TextMuted)

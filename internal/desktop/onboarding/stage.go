@@ -15,9 +15,9 @@ import (
 
 const (
 	stepExit    = 170 * time.Millisecond
-	riseTime    = 620 * time.Millisecond
-	riseStagger = 55 * time.Millisecond
-	riseReach   = unit.Dp(20)
+	riseTime    = 900 * time.Millisecond
+	riseStagger = 65 * time.Millisecond
+	riseReach   = unit.Dp(18)
 	sceneIn     = 260 * time.Millisecond
 	sceneFade   = 360 * time.Millisecond
 
@@ -88,20 +88,20 @@ func (intro *Intro) rise(order int, content layout.Widget) layout.Widget {
 		}
 
 		elapsed := gtx.Now.Sub(intro.stepAt)
-		reach := gtx.Dp(riseReach)
+		reach := intro.heading() * float32(gtx.Dp(riseReach))
 
 		if _, leaving := intro.shownStep(gtx.Now); leaving {
 			gtx.Execute(op.InvalidateCmd{})
 			gone := kit.EaseIn(float32(clamp01(elapsed.Seconds() / stepExit.Seconds())))
-			return kit.Rise(gtx, 1-gone, image.Pt(0, -reach/2), content)
+			return slide(gtx, 1-gone, -reach/2*gone, content)
 		}
 
-		shown := kit.EaseOut(float32(clamp01((elapsed - stepExit - time.Duration(order)*riseStagger).Seconds() / riseTime.Seconds())))
+		shown := glided(gtx, elapsed-stepExit-time.Duration(order)*riseStagger, riseTime)
 
-		if shown < 1 {
-			gtx.Execute(op.InvalidateCmd{})
+		if shown >= 1 {
+			return content(gtx)
 		}
 
-		return kit.Rise(gtx, shown, image.Pt(0, reach), content)
+		return slide(gtx, shown, reach*(1-shown), content)
 	}
 }

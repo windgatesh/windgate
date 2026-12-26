@@ -10,13 +10,13 @@ import (
 )
 
 const (
-	clothIn  = 2600 * time.Millisecond
-	clothOut = 800 * time.Millisecond
+	clothIn   = 2600 * time.Millisecond
+	clothMove = 1000 * time.Millisecond
 )
 
 type cloth struct {
-	silk silk.Silk
-	gone kit.Anim
+	silk        silk.Silk
+	low, travel kit.Anim
 }
 
 func clothLook(th *theme.Theme, elapsed time.Duration) silk.Look {
@@ -37,7 +37,8 @@ func (intro *Intro) drawCloth(gtx Context) {
 		look.Open = 1
 	}
 
-	look.Gone = intro.cloth.gone.Animate(gtx, kit.B2F(intro.step != stepHome), clothOut)
+	look.Low = intro.cloth.low.Animate(gtx, kit.B2F(intro.step != stepHome), clothMove)
+	look.Travel = intro.cloth.travel.Animate(gtx, float32(intro.step), clothMove)
 	look.Strength = 1 - intro.grown(gtx.Now)
 	intro.cloth.silk.Layout(gtx, look, elapsed)
 }

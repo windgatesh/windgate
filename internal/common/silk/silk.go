@@ -17,12 +17,15 @@ import (
 const (
 	frameEvery   = 33 * time.Millisecond
 	stillSeconds = 20
+
+	travelSeconds = 5
 )
 
 type Look struct {
 	Base     color.NRGBA
 	Open     float32
-	Gone     float32
+	Low      float32
+	Travel   float32
 	Strength float32
 }
 
@@ -36,7 +39,7 @@ type Silk struct {
 func (silk *Silk) Layout(gtx layout.Context, look Look, elapsed time.Duration) {
 	size := gtx.Constraints.Max
 
-	if size.X <= 0 || size.Y <= 0 || look.Strength <= 0 || look.Gone >= 1 {
+	if size.X <= 0 || size.Y <= 0 || look.Strength <= 0 {
 		return
 	}
 
@@ -44,7 +47,7 @@ func (silk *Silk) Layout(gtx layout.Context, look Look, elapsed time.Duration) {
 	seconds := float64(stillSeconds)
 
 	if moving {
-		seconds += elapsed.Seconds()
+		seconds += elapsed.Seconds() + float64(look.Travel)*travelSeconds
 	}
 
 	if due := moving && gtx.Now.Sub(silk.drawn) >= frameEvery; silk.drawn.IsZero() || size != silk.size || due {

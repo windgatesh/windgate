@@ -83,6 +83,7 @@ type Intro struct {
 	found   []sshconfig.Entry
 	former  int
 	cloth   cloth
+	bar     bar
 
 	lift     atomic.Uint32
 	behind   op.CallOp
@@ -284,11 +285,13 @@ func (intro *Intro) update(gtx Context) bool {
 		return false
 	}
 
-	if intro.back.Clicked(gtx) && intro.step > 0 {
+	_, changing := intro.shownStep(now)
+
+	if intro.back.Clicked(gtx) && !changing && intro.step > 0 {
 		intro.goTo(intro.step-1, now)
 	}
 
-	if intro.next.Clicked(gtx) {
+	if intro.next.Clicked(gtx) && !changing {
 		switch {
 		case intro.step == stepDone:
 			intro.leave(now)
@@ -363,9 +366,11 @@ func (intro *Intro) content(gtx Context, step int) {
 
 	defer op.Offset(column.Min).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Constraints{Min: image.Pt(column.Dx(), 0), Max: column.Size()}
+	reserved := gtx.Dp(footerGap - bodyRoom + footerHeight)
+	gtx.Constraints.Max.Y = max(gtx.Constraints.Max.Y-reserved, 0)
 	macro := op.Record(gtx.Ops)
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(intro.rise(0, func(gtx Context) Dimensions {
+		layout.Rigid(intro.title(func(gtx Context) Dimensions {
 			return ui.Label(gtx, kit.TextStyle{Size: titleSize, Weight: font.SemiBold}, titles[step])
 		})),
 		layout.Rigid(intro.rise(1, func(gtx Context) Dimensions {
@@ -377,19 +382,23 @@ func (intro *Intro) content(gtx Context, step int) {
 				return ui.Label(gtx, kit.TextStyle{Color: th.TextMuted, MaxLines: 3}, says[step])
 			})
 		})),
-		layout.Rigid(kit.Gap(26)),
+		layout.Rigid(kit.Gap(26-bodyRoom)),
 		layout.Flexed(1, func(gtx Context) Dimensions { return intro.scrollBody(gtx, step) }),
-		layout.Rigid(kit.Gap(30)),
-		layout.Rigid(intro.rise(firstRow+3, func(gtx Context) Dimensions { return intro.footer(gtx, step) })),
 	)
 	content := macro.Stop()
-	defer op.Offset(image.Pt(0, max((column.Dy()-dims.Size.Y)/2, 0))).Push(gtx.Ops).Pop()
+	top := max((column.Dy()-dims.Size.Y-reserved)/2, 0)
+	placed := op.Offset(image.Pt(0, top)).Push(gtx.Ops)
 	content.Add(gtx.Ops)
+	placed.Pop()
+
+	gtx.Constraints.Max.Y = column.Dy()
+	intro.placeBar(gtx, step, top+dims.Size.Y+gtx.Dp(footerGap-bodyRoom))
 }
 
 const (
 	titleSize = unit.Sp(34)
 	saysGap   = unit.Dp(8)
+	bodyRoom  = unit.Dp(18)
 )
 
 func (intro *Intro) scrollBody(gtx Context, step int) Dimensions {
@@ -400,7 +409,7 @@ func (intro *Intro) scrollBody(gtx Context, step int) Dimensions {
 
 	defer op.Offset(image.Pt(-gutter, 0)).Push(gtx.Ops).Pop()
 	dims := intro.app.Kit().List(gtx, &intro.body, 1, func(gtx Context, _ int) Dimensions {
-		return layout.Inset{Left: bodyGutter, Right: bodyGutter}.Layout(gtx, func(gtx Context) Dimensions { return intro.stepBody(gtx, step) })
+		return layout.Inset{Left: bodyGutter, Right: bodyGutter, Top: bodyRoom, Bottom: bodyRoom}.Layout(gtx, func(gtx Context) Dimensions { return intro.stepBody(gtx, step) })
 	})
 
 	return Dimensions{Size: image.Pt(width, dims.Size.Y)}
@@ -422,30 +431,3 @@ func (intro *Intro) stepBody(gtx Context, step int) Dimensions {
 
 	return Dimensions{}
 }
-
-func (intro *Intro) footer(gtx Context, step int) Dimensions {
-	ui := intro.app.Kit()
-	next := "Continue"
-
-	if step == stepDone {
-		next = "Open Windgate"
-	}
-
-	children := []layout.FlexChild{
-		layout.Rigid(func(gtx Context) Dimensions {
-			defer op.Offset(image.Pt(-gtx.Dp(ghostInset), 0)).Push(gtx.Ops).Pop()
-			return ui.Button(gtx, &intro.back, kit.Ghost, nil, "Back")
-		}),
-		layout.Flexed(1, func(gtx Context) Dimensions { return Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)} }),
-	}
-
-	if step < stepDone {
-		children = append(children, layout.Rigid(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.skip, kit.Ghost, nil, "Skip") }), layout.Rigid(kit.Gap(8)))
-	}
-
-	children = append(children, layout.Rigid(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.next, kit.Primary, nil, next) }))
-	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
-}
-
-const ghostInset = 14

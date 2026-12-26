@@ -95,20 +95,20 @@ type weave struct {
 
 func (look Look) weaveAt(across, edge, seconds float64) weave {
 	seconds *= pace
-	closed, gone := 1-float64(look.Open), float64(look.Gone)
+	closed, low := 1-float64(look.Open), float64(look.Low)
 
 	background := 0.12 - 0.26*wave(across*1.25+0.2-seconds*0.5) - 0.10*across + closed*0.3
 
 	bend := 0.20*wave(across*1.55+0.35+0.22*wave(seconds)) + 0.035*wave(across*3.6-seconds*1.2)
-	main := 0.29 - bend - 0.13*across + closed*0.42 + gone*0.55
+	main := 0.29 - bend - 0.13*across + closed*0.42 + low*0.36
 	width := 0.40 + 0.13*wave(across*1.7+seconds*0.8) + 0.05*wave(across*3.9-seconds)
 
-	crossing := 0.33 + 0.16*wave(across*2-1.1+0.3*wave(seconds*0.8)) - 0.06*across + closed*0.5 + gone*0.6
+	crossing := 0.33 + 0.16*wave(across*2-1.1+0.3*wave(seconds*0.8)) - 0.06*across + closed*0.5 + low*0.27
 	narrow := 0.17 + 0.06*wave(across*2.7-seconds)
 	share := crossingShare * smooth(0.9-math.Abs(across-0.15)*0.5)
 
 	near := smooth((across/edge - cornerFrom) / (1 - cornerFrom))
-	corner := 0.60 - 0.22*near + 0.03*wave(across*1.9+seconds) + closed*0.4 + gone*0.5
+	corner := 0.60 - 0.22*near + 0.03*wave(across*1.9+seconds) + closed*0.4 + low*0.12
 
 	return weave{
 		background: ribbonAt(background, 1, 0.62, across*1.5+2, seconds*0.6, backgroundShare),

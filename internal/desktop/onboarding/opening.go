@@ -165,7 +165,7 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 			wait = buttonAt
 		}
 
-		shown := kit.EaseOut(float32(clamp01((since - wait - time.Duration(order)*homeStagger).Seconds() / homeTime.Seconds())))
+		shown := block.Glide(float32(clamp01((since - wait - time.Duration(order)*homeStagger).Seconds() / homeTime.Seconds())))
 		order++
 
 		if kit.Still() {
@@ -176,7 +176,7 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 			gtx.Execute(op.InvalidateCmd{})
 		}
 
-		return layout.Rigid(func(gtx Context) Dimensions { return kit.Rise(gtx, shown, image.Pt(0, gtx.Dp(homeRise)), content) })
+		return layout.Rigid(func(gtx Context) Dimensions { return slide(gtx, shown, float32(gtx.Dp(homeRise))*(1-shown), content) })
 	}
 
 	logoRise, phraseRise := rise, rise
@@ -221,8 +221,11 @@ func (intro *Intro) fadeHome(gtx Context, step int, opacity float32) {
 		return
 	}
 
-	defer paint.PushOpacity(gtx.Ops, opacity).Pop()
-	intro.home(gtx, gtx.Constraints.Max)
+	up := -float32(gtx.Dp(homeRise)) * (1 - opacity)
+	slide(gtx, opacity, up, func(gtx Context) Dimensions {
+		intro.home(gtx, gtx.Constraints.Max)
+		return Dimensions{Size: gtx.Constraints.Max}
+	})
 }
 
 func (intro *Intro) unlifted(gtx Context) float32 {
@@ -258,9 +261,15 @@ func (intro *Intro) phrase(gtx Context, style kit.TextStyle, since time.Duration
 		scale := phraseSmall + (1-phraseSmall)*shown
 		top := f32.Pt(float32(dims.Size.X)/2, 0)
 		hidden := float32(dims.Size.Y)*phraseSmall + float32(gap)
-		defer clip.Rect(image.Rect(-dims.Size.X, int(intro.unlifted(gtx))-gap, 2*dims.Size.X, 3*dims.Size.Y)).Push(gtx.Ops).Pop()
-		defer op.Affine(f32.AffineId().Scale(top, f32.Pt(scale, scale)).Offset(f32.Pt(0, -hidden*(1-shown)))).Push(gtx.Ops).Pop()
-		defer paint.PushOpacity(gtx.Ops, min(shown/phraseFade, 1)).Pop()
+		area := image.Rect(-dims.Size.X, int(intro.unlifted(gtx))-gap, 2*dims.Size.X, 3*dims.Size.Y)
+
+		unveil(gtx, area, false, func() {
+			defer op.Affine(f32.AffineId().Scale(top, f32.Pt(scale, scale)).Offset(f32.Pt(0, -hidden*(1-shown)))).Push(gtx.Ops).Pop()
+			defer paint.PushOpacity(gtx.Ops, min(shown/phraseFade, 1)).Pop()
+			whole.Add(gtx.Ops)
+		})
+
+		return dims
 	}
 
 	whole.Add(gtx.Ops)

@@ -25,7 +25,12 @@ const (
 
 	frameWidth  = 540
 	frameHeight = 366
-	frameRadius = 14
+	frameRadius = 4
+	keyRadius   = 7
+	frameRise   = 26
+	frameHide   = 260 * time.Millisecond
+	frameShow   = 640 * time.Millisecond
+	frameFade   = 1.8
 	frameSmall  = 0.94
 	keysLift    = 44
 	keysDrop    = 164
@@ -70,7 +75,7 @@ func (intro *Intro) stageOf(gtx Context, size image.Point) stage {
 func (intro *Intro) frameShape(gtx Context, stage stage, shown float32) block.Shape {
 	up := intro.raised.Animate(gtx, kit.B2F(intro.step == stepDone), block.MoveTime)
 	scale := frameSmall + (1-frameSmall)*shown
-	return stage.shape(frameWidth*scale, frameHeight*scale, frameRadius, 0, -keysLift*up)
+	return stage.shape(frameWidth*scale, frameHeight*scale, frameRadius, 0, frameRise*(1-shown)-keysLift*up)
 }
 
 func (intro *Intro) shapes(gtx Context, stage stage) [blockCount]block.Shape {
@@ -96,9 +101,9 @@ func (intro *Intro) shapes(gtx Context, stage stage) [blockCount]block.Shape {
 
 func (intro *Intro) keycaps(gtx Context, stage stage) (caps [blockCount]block.Shape) {
 	caps = [blockCount]block.Shape{
-		stage.shape(78, 64, 15, -90, keysDrop),
-		stage.shape(86, 64, 15, 0, keysDrop),
-		stage.shape(70, 64, 15, 86, keysDrop),
+		stage.shape(78, 64, keyRadius, -90, keysDrop),
+		stage.shape(86, 64, keyRadius, 0, keysDrop),
+		stage.shape(70, 64, keyRadius, 86, keysDrop),
 	}
 
 	for index := range caps {
@@ -196,8 +201,14 @@ func (intro *Intro) scene(gtx Context) {
 		gtx.Execute(op.InvalidateCmd{})
 	}
 
-	visible := intro.visible.Animate(gtx, kit.B2F(intro.step != stepHome), block.MoveTime)
-	intro.drawReplica(gtx, intro.frameShape(gtx, stage, visible), intro.step, visible)
+	present, moveTime := intro.step != stepHome && step != stepHome, frameShow
+
+	if !present {
+		moveTime = frameHide
+	}
+
+	visible := intro.visible.Animate(gtx, kit.B2F(present), moveTime)
+	intro.drawReplica(gtx, intro.frameShape(gtx, stage, visible), intro.step, min(visible*frameFade, 1))
 	intro.fadeHome(gtx, step, shown)
 
 	targets := intro.shapes(gtx, stage)

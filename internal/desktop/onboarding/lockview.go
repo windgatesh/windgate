@@ -25,7 +25,7 @@ const (
 	lockFieldTop = 288
 	lockButton   = 334
 	lockRow      = 36
-	lockRound    = 8
+	lockRound    = 4
 
 	dotsLeft = lockLeft + 38
 	dotsRoom = lockWidth - 56
