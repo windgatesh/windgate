@@ -212,13 +212,7 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 			items := make([]kit.MenuItem, len(chrome.hiddenTabs))
 
 			for next, hiddenTab := range chrome.hiddenTabs {
-				ic := icons.Terminal
-
-				if tabs[hiddenTab].active.sess.Kind == session.SSH {
-					ic = icons.Server
-				}
-
-				items[next] = kit.MenuItem{Label: tabs[hiddenTab].title(), Icon: ic}
+				items[next] = kit.MenuItem{Label: tabs[hiddenTab].title(), Icon: tabs[hiddenTab].active.icon}
 			}
 
 			chrome.tabMenu.Width = 240
@@ -464,7 +458,7 @@ func (chrome *chrome) tabIcon(app *App, gtx Context, tab *Tab, fg color.NRGBA) D
 	px := gtx.Dp(16)
 	sz := image.Pt(px, px)
 	st, _ := tab.active.sess.State()
-	ssh := tab.active.sess.Kind == session.SSH
+	remote := tab.active.remote()
 
 	if app.waiting(tab) {
 		pulse := 0.55 + 0.45*float32(math.Cos(float64(gtx.Now.UnixMilli()%1400)/1400*2*math.Pi))
@@ -473,11 +467,11 @@ func (chrome *chrome) tabIcon(app *App, gtx Context, tab *Tab, fg color.NRGBA) D
 	}
 
 	switch {
-	case ssh && st == session.Connecting:
+	case remote && st == session.Connecting:
 		spinner(gtx, px, fg, gtx.Now)
 		gtx.Execute(op.InvalidateCmd{})
 		return Dimensions{Size: sz}
-	case ssh && st == session.Failed:
+	case remote && st == session.Failed:
 		gtx.Constraints = layout.Exact(sz)
 		layout.Center.Layout(gtx, func(gtx Context) Dimensions { return kit.Dot(gtx, th.Danger, 8) })
 		return Dimensions{Size: sz}
@@ -487,11 +481,7 @@ func (chrome *chrome) tabIcon(app *App, gtx Context, tab *Tab, fg color.NRGBA) D
 		return Dimensions{}
 	}
 
-	if tab.active.sess.Kind == session.SSH {
-		return icons.Server.Layout(gtx, 16, fg)
-	}
-
-	return icons.Terminal.Layout(gtx, 16, fg)
+	return tab.active.icon.Layout(gtx, 16, fg)
 }
 
 func (app *App) waiting(tab *Tab) bool {
@@ -506,7 +496,7 @@ func (app *App) waiting(tab *Tab) bool {
 
 func (chrome *chrome) tabBusy(tab *Tab) bool {
 	st, _ := tab.active.sess.State()
-	return tab.active.sess.Kind == session.SSH && (st == session.Connecting || st == session.Failed)
+	return tab.active.remote() && (st == session.Connecting || st == session.Failed)
 }
 
 func (chrome *chrome) activeTab(app *App, gtx Context, x, width, height int) {

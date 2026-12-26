@@ -26,6 +26,7 @@ const (
 	panelHeaderHeight = unit.Dp(40)
 	minPanelWidth     = unit.Dp(200)
 	maxPanelWidth     = unit.Dp(560)
+	minMainWidth      = unit.Dp(240)
 	rightPanelWidth   = unit.Dp(340)
 	resizeGrab        = unit.Dp(6)
 	sidebarHidden     = "none"
@@ -84,6 +85,11 @@ func (tools *tools) toggleIndex(app *App, index int) {
 		return
 	}
 
+	if app.immersive.on {
+		tools.show(app, tools.list[index])
+		return
+	}
+
 	left := base.Left
 
 	if tools.open[left] == index {
@@ -97,6 +103,11 @@ func (tools *tools) toggleIndex(app *App, index int) {
 }
 
 func (tools *tools) show(app *App, tool base.Tool) {
+	app.leaveFullscreen()
+	tools.reveal(app, tool)
+}
+
+func (tools *tools) reveal(app *App, tool base.Tool) {
 	for index, candidate := range tools.list {
 		if candidate == tool {
 			tools.open[base.Left] = index
@@ -141,6 +152,14 @@ func (tools *tools) toggleSide(app *App, side base.Side) {
 	tools.saveOpen(app)
 }
 
+func (tools *tools) mainRoom(app *App, gtx Context) int {
+	if app.docked[base.Right] == nil || tools.open[base.Right] < 0 {
+		return gtx.Dp(minMainWidth)
+	}
+
+	return gtx.Dp(tools.width[base.Right])
+}
+
 func (tools *tools) panel(app *App, gtx Context, side base.Side) Dimensions {
 	th := app.th()
 	ui := app.kit
@@ -164,7 +183,7 @@ func (tools *tools) panel(app *App, gtx Context, side base.Side) Dimensions {
 		tools.shown[side] = index
 	}
 
-	full := gtx.Dp(tools.width[side])
+	full := min(gtx.Dp(tools.width[side]), gtx.Constraints.Max.X)
 	target := float32(0)
 
 	if tools.open[side] >= 0 {
@@ -325,6 +344,7 @@ func (app *App) OpenDocked(side base.Side, modal base.Modal) {
 	}
 
 	app.palette.Close()
+	app.leaveFullscreen()
 	docker.Dialog().Docked = true
 	app.docked[side] = modal
 

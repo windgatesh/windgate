@@ -27,9 +27,10 @@ type Editor struct {
 	host vault.Host
 	dlg  kit.Dialog
 
-	label, address, port, user, password, group, tags, startup, proxy, tmux, sftpDir widget.Editor
-	forward, keyOnly                                                                 widget.Bool
+	label, address, port, user, password, group, tags, startup, proxy, tmux, sftpDir, domain widget.Editor
+	forward, keyOnly, clipboard                                                              widget.Bool
 
+	protocol kit.Segmented
 	auth     kit.Segmented
 	sftp     kit.Segmented
 	agent    agentField
@@ -56,22 +57,23 @@ type Editor struct {
 
 var sftpModes = []string{vault.SFTPDefault, vault.SFTPAlways, vault.SFTPNever}
 
+var protocols = []string{vault.ProtocolSSH, vault.ProtocolRDP}
+
 var authMethods = []string{vault.AuthPassword, vault.AuthKey, vault.AuthAgent}
 
 func NewEditor(app base.Host, host vault.Host) *Editor {
 	editor := &Editor{app: app, host: host}
-	dialogs.SingleLine(&editor.label, &editor.address, &editor.port, &editor.user, &editor.password, &editor.group, &editor.tags, &editor.startup, &editor.proxy, &editor.tmux, &editor.sftpDir, &editor.agent.path)
+	dialogs.SingleLine(&editor.label, &editor.address, &editor.port, &editor.user, &editor.password, &editor.group, &editor.tags, &editor.startup, &editor.proxy, &editor.tmux, &editor.sftpDir, &editor.agent.path, &editor.domain)
 	editor.port.Filter = "0123456789"
 	editor.password.Mask = '•'
 
 	editor.label.SetText(host.Label)
 	editor.address.SetText(host.Address)
 
-	if host.Port == 0 {
-		host.Port = 22
-	}
-
-	editor.port.SetText(strconv.Itoa(host.Port))
+	editor.protocol.Value = max(0, slices.Index(protocols, host.Protocol))
+	editor.domain.SetText(host.Domain)
+	editor.clipboard.Value = !host.KeepClipboard
+	editor.port.SetText(strconv.Itoa(host.EffectivePort()))
 	editor.user.SetText(host.Username)
 	editor.password.SetText(host.Password)
 	editor.group.SetText(host.Group)
@@ -112,7 +114,7 @@ func NewEditor(app base.Host, host vault.Host) *Editor {
 	editor.jumpIDs = []string{""}
 
 	for _, candidate := range data.Hosts {
-		if candidate.ID == host.ID {
+		if candidate.ID == host.ID || candidate.RDP() {
 			continue
 		}
 
@@ -123,13 +125,14 @@ func NewEditor(app base.Host, host vault.Host) *Editor {
 		}
 	}
 
-	editor.expanded = host.Group != "" || len(host.Tags) > 0 || host.JumpID != "" || host.StartupCommand != "" || host.ForwardAgent || host.ProxyCommand != "" || host.Tmux != "" || host.SFTP != vault.SFTPDefault || host.SFTPDir != ""
+	editor.expanded = host.Group != "" || len(host.Tags) > 0 || host.JumpID != "" || host.StartupCommand != "" || host.ForwardAgent || host.ProxyCommand != "" || host.Tmux != "" || host.SFTP != vault.SFTPDefault || host.SFTPDir != "" || host.KeepClipboard
 	editor.list.Axis = layout.Vertical
 	return editor
 }
 
 func (editor *Editor) collect() (vault.Host, bool) {
 	host := editor.host
+	host.Protocol = protocols[editor.protocol.Value]
 	host.Label = strings.TrimSpace(editor.label.Text())
 	host.Address = strings.TrimSpace(editor.address.Text())
 	host.Port, _ = strconv.Atoi(editor.port.Text())
@@ -175,6 +178,12 @@ func (editor *Editor) collect() (vault.Host, bool) {
 		}
 	}
 
+	if host.RDP() {
+		host = editor.desktopOnly(host)
+	} else {
+		host.Domain, host.KeepClipboard = "", false
+	}
+
 	if host.Address == "" || host.Username == "" || !sshx.LocalAgentPath(host.Agent) {
 		return host, false
 	}
@@ -185,10 +194,39 @@ func (editor *Editor) collect() (vault.Host, bool) {
 	}
 
 	if host.Port <= 0 || host.Port > 65535 {
-		host.Port = 22
+		host.Port = vault.DefaultPort(host.Protocol)
 	}
 
 	return host, true
+}
+
+func (editor *Editor) desktopOnly(host vault.Host) vault.Host {
+	return vault.Host{
+		ID:            host.ID,
+		Label:         host.Label,
+		Protocol:      host.Protocol,
+		Address:       host.Address,
+		Port:          host.Port,
+		Username:      host.Username,
+		Domain:        strings.TrimSpace(editor.domain.Text()),
+		Auth:          vault.AuthPassword,
+		Password:      editor.password.Text(),
+		Group:         host.Group,
+		Tags:          host.Tags,
+		JumpID:        host.JumpID,
+		KeepClipboard: !editor.clipboard.Value,
+		LastUsed:      host.LastUsed,
+	}
+}
+
+func (editor *Editor) switchProtocol() {
+	current := protocols[editor.protocol.Value]
+
+	for _, other := range protocols {
+		if other != current && editor.port.Text() == strconv.Itoa(vault.DefaultPort(other)) {
+			editor.port.SetText(strconv.Itoa(vault.DefaultPort(current)))
+		}
+	}
 }
 
 func (editor *Editor) submit(app base.Host, connect bool) bool {
@@ -239,7 +277,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 		}
 	}
 
-	for _, ed := range []*widget.Editor{&editor.label, &editor.address, &editor.port, &editor.user, &editor.password, &editor.group, &editor.tags, &editor.startup, &editor.proxy, &editor.tmux, &editor.sftpDir, &editor.agent.path} {
+	for _, ed := range []*widget.Editor{&editor.label, &editor.address, &editor.port, &editor.user, &editor.password, &editor.group, &editor.tags, &editor.startup, &editor.proxy, &editor.tmux, &editor.sftpDir, &editor.agent.path, &editor.domain} {
 		for {
 			ev, ok := ed.Update(gtx)
 
@@ -332,7 +370,18 @@ func (editor *Editor) Layout(gtx Context) bool {
 		editor.expanded = !editor.expanded
 	}
 
+	desktop := protocols[editor.protocol.Value] == vault.ProtocolRDP
 	connection := card("Connection",
+		field("", func(gtx Context) Dimensions {
+			before := editor.protocol.Value
+			dims := ui.Segmented(gtx, &editor.protocol, []string{"SSH", "RDP"})
+
+			if editor.protocol.Value != before {
+				editor.switchProtocol()
+			}
+
+			return dims
+		}),
 		layout.Rigid(func(gtx Context) Dimensions {
 			return layout.Flex{}.Layout(gtx,
 				layout.Flexed(1, func(gtx Context) Dimensions {
@@ -344,13 +393,13 @@ func (editor *Editor) Layout(gtx Context) bool {
 				layout.Rigid(func(gtx Context) Dimensions {
 					gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(72), gtx.Dp(72)
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, field("Port", func(gtx Context) Dimensions {
-						return ui.Field(gtx, &editor.port, kit.FieldOpts{Hint: "22"})
+						return ui.Field(gtx, &editor.port, kit.FieldOpts{Hint: strconv.Itoa(vault.DefaultPort(protocols[editor.protocol.Value]))})
 					}))
 				}),
 			)
 		}),
 		field("Username", func(gtx Context) Dimensions {
-			return ui.Field(gtx, &editor.user, kit.FieldOpts{Hint: "e.g. root", Invalid: editor.invalid && strings.TrimSpace(editor.user.Text()) == ""})
+			return ui.Field(gtx, &editor.user, kit.FieldOpts{Hint: userHint(desktop), Invalid: editor.invalid && strings.TrimSpace(editor.user.Text()) == ""})
 		}),
 		field("Label", func(gtx Context) Dimensions {
 			return ui.Field(gtx, &editor.label, kit.FieldOpts{Hint: "Display name (optional)"})
@@ -371,7 +420,16 @@ func (editor *Editor) Layout(gtx Context) bool {
 		}),
 	}
 
-	switch editor.auth.Value {
+	method := editor.auth.Value
+
+	if desktop {
+		method = 0
+		authRows = []layout.FlexChild{field("Domain", func(gtx Context) Dimensions {
+			return ui.Field(gtx, &editor.domain, kit.FieldOpts{Hint: "Leave empty for a local account"})
+		})}
+	}
+
+	switch method {
 	case 0:
 		authRows = append(authRows, field("Password", func(gtx Context) Dimensions {
 			ic := icons.Visibility
@@ -441,14 +499,33 @@ func (editor *Editor) Layout(gtx Context) bool {
 
 	children := []layout.FlexChild{connection, card("Authentication", authRows...), moreToggle}
 
+	jumpField := field("Jump host", func(gtx Context) Dimensions { return ui.Select(gtx, &editor.jump, jumpNames) })
+
 	if editor.expanded {
 		children = append(children,
 			card("Organization",
 				field("Folder", editor.folderField),
 				field("Tags", func(gtx Context) Dimensions { return ui.Field(gtx, &editor.tags, kit.FieldOpts{Hint: "web, db"}) }),
 			),
+		)
+	}
+
+	if editor.expanded && desktop {
+		children = append(children, card("Advanced", jumpField, field("", func(gtx Context) Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx Context) Dimensions { return ui.Checkbox(gtx, &editor.clipboard, "Share the clipboard") }),
+				layout.Rigid(kit.Gap(4)),
+				layout.Rigid(func(gtx Context) Dimensions {
+					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 3}, "Text you copy here can be pasted there, and the other way round. Turn it off for servers you don't trust.")
+				}),
+			)
+		})))
+	}
+
+	if editor.expanded && !desktop {
+		children = append(children,
 			card("Advanced",
-				field("Jump host", func(gtx Context) Dimensions { return ui.Select(gtx, &editor.jump, jumpNames) }),
+				jumpField,
 				field("Proxy command", func(gtx Context) Dimensions {
 					if editor.jump.Value != 0 {
 						return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, "Not used while a jump host is set.")
@@ -524,6 +601,14 @@ func (editor *Editor) Layout(gtx Context) bool {
 		),
 	})
 	return closed
+}
+
+func userHint(desktop bool) string {
+	if desktop {
+		return "e.g. Administrator"
+	}
+
+	return "e.g. root"
 }
 
 func (editor *Editor) folderField(gtx Context) Dimensions {

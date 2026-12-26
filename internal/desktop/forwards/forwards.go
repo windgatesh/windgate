@@ -376,7 +376,7 @@ func NewEditor(app base.Host, forward vault.Forward) *Editor {
 		}
 	}
 
-	for _, host := range app.Vault().Snapshot().Hosts {
+	for _, host := range vault.SSHHosts(app.Vault().Snapshot().Hosts) {
 		editor.hostIDs = append(editor.hostIDs, host.ID)
 		editor.names = append(editor.names, host.Title())
 

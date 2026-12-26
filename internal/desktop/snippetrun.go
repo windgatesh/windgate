@@ -24,7 +24,7 @@ const (
 func (app *App) RunSnippet(snippet vault.Snippet, execute bool) {
 	pane := app.ws.activePane()
 
-	if pane == nil {
+	if pane == nil || pane.term == nil {
 		app.toasts.Info("No active terminal", "Open a session to run the snippet.")
 		return
 	}
@@ -36,7 +36,7 @@ func (app *App) RunSnippet(snippet vault.Snippet, execute bool) {
 			cmd = strings.TrimRight(cmd, "\r") + "\r"
 		}
 
-		pane.view.SendText(cmd)
+		pane.term.SendText(cmd)
 		pane.view.Focus()
 	})
 }
@@ -45,7 +45,7 @@ func (app *App) RunSnippetOn(snippet vault.Snippet, hostIDs []string) {
 	var hosts []vault.Host
 
 	for _, id := range hostIDs {
-		if host, ok := app.vault.Host(id); ok {
+		if host, ok := app.vault.Host(id); ok && !host.RDP() {
 			hosts = append(hosts, host)
 		}
 	}
@@ -129,13 +129,7 @@ func (app *App) paneValues(pane *Pane) placeholder.Values {
 }
 
 func hostValues(host vault.Host) placeholder.Values {
-	port := host.Port
-
-	if port == 0 {
-		port = 22
-	}
-
-	return placeholder.Values{Host: host.Address, User: sshx.User(host), Port: strconv.Itoa(port), Label: host.Title()}
+	return placeholder.Values{Host: host.Address, User: sshx.User(host), Port: strconv.Itoa(host.EffectivePort()), Label: host.Title()}
 }
 
 func (app *App) sendWhenConnected(pane *Pane, cmd string) {

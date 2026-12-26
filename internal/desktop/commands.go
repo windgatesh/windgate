@@ -20,7 +20,7 @@ func (app *App) paletteEntries() []palette.Entry {
 
 	for _, host := range data.Hosts {
 		candidate := host
-		ic, _ := base.HostIcon(app.settings, candidate.OS)
+		ic, _ := base.HostIcon(app.settings, candidate)
 		out = append(out, palette.Entry{Section: "Hosts", Title: candidate.Title(), Detail: candidate.Target(), Icon: ic, Run: func() { app.Connect(candidate) }})
 	}
 
@@ -47,11 +47,12 @@ func (app *App) paletteEntries() []palette.Entry {
 		{"New snippet", "", icons.Snippet, func() { app.OpenIn(app.tools.snippets, snippets.NewEditor(app, vault.Snippet{})) }},
 		{"Split right", "Ctrl+Shift+D", icons.SplitRight, func() { app.ws.split(app, true) }},
 		{"Split down", "Ctrl+Shift+E", icons.SplitDown, func() { app.ws.split(app, false) }},
+		{"Full screen", fullscreenShortcut, icons.Fullscreen, app.toggleFullscreen},
 		{"Broadcast input to this tab", "Ctrl+Shift+B", icons.ArrowsOutline, app.toggleActiveBroadcast},
 		{"Find in terminal", "Ctrl+Shift+F", icons.Search, func() {
-			if pn := app.ws.activePane(); pn != nil {
+			if pn := app.ws.activePane(); pn != nil && pn.term != nil {
 				app.hideSettings()
-				pn.view.OpenSearch()
+				pn.term.OpenSearch()
 			}
 		}},
 		{"Open SFTP", "Alt+6", icons.Folder, func() { app.tools.show(app, app.tools.sftp) }},

@@ -52,7 +52,7 @@ func (tr *triggers) load(app base.Host) {
 	tr.scopes = []string{"", vault.TriggerLocal}
 	tr.labels = []string{scopeAll, scopeLocal}
 
-	for _, host := range data.Hosts {
+	for _, host := range vault.SSHHosts(data.Hosts) {
 		tr.scopes = append(tr.scopes, host.ID)
 		tr.labels = append(tr.labels, host.Title())
 	}

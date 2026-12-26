@@ -39,7 +39,7 @@ func (app *App) guardPaste(pane *Pane, text string) bool {
 
 	protected := app.protected(pane)
 
-	if lines < 2 || (!protected && pane.view.BracketedPaste()) {
+	if lines < 2 || (!protected && pane.term.BracketedPaste()) {
 		return false
 	}
 
@@ -61,7 +61,7 @@ func (app *App) guardPaste(pane *Pane, text string) bool {
 	}
 
 	app.Open(dialogs.NewConfirm(app.kit, "Paste into "+title+"?", msg, "Paste", func() {
-		pane.view.Paste(text)
+		pane.term.Paste(text)
 		pane.view.Focus()
 	}))
 	app.Invalidate()

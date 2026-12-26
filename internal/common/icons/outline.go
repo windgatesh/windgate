@@ -82,6 +82,8 @@ var (
 	SplitRight    = mingcute("columns_2_line")
 	SplitDown     = mingcute("rows_2_line")
 	Keyboard      = mingcute("keyboard_line")
+	Fullscreen    = mingcute("fullscreen_line")
+	Windowed      = mingcute("fullscreen_exit_line")
 	Palette       = mingcute("palette_line")
 	Sparkles      = mingcute("ai_line")
 	ShieldPlain   = mingcute("shield_line")

@@ -178,7 +178,7 @@ func (screen *Screen) recentRow(app base.Host, gtx Context, host vault.Host) Dim
 		app.Connect(host)
 	}
 
-	ic, tint := base.HostIcon(app.Settings(), host.OS)
+	ic, tint := base.HostIcon(app.Settings(), host)
 
 	return layout.Inset{Left: -12, Right: -12}.Layout(gtx, func(gtx Context) Dimensions {
 		hv := ui.Hover(gtx, kit.Key(row, 9), row.Hovered())

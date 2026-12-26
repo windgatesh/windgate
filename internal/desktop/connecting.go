@@ -116,7 +116,7 @@ func (app *App) connectingView(gtx Context, pane *Pane, progress float64, opacit
 
 func (pane *Pane) isConnecting() bool {
 	st, _ := pane.sess.State()
-	return pane.sess.Kind == session.SSH && st == session.Connecting
+	return pane.remote() && st == session.Connecting
 }
 
 func (app *App) promptInline(gtx Context, pr *prompt) {

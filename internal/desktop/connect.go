@@ -61,18 +61,19 @@ func (app *App) termSettings() termview.Settings {
 
 func (app *App) newPane(sess *session.Session) *Pane {
 	pane := &Pane{sess: sess, icon: icons.Terminal, color: app.th().TextMuted}
-	pane.view = termview.New(sess, app.kit, app.glyphs, app.termSettings())
-	pane.view.ConPTY = sess.Kind == session.Local && runtime.GOOS == "windows"
-	pane.view.OnOpenURL = func(link string) {
+	pane.term = termview.New(sess, app.kit, app.glyphs, app.termSettings())
+	pane.view = pane.term
+	pane.term.ConPTY = sess.Kind == session.Local && runtime.GOOS == "windows"
+	pane.term.OnOpenURL = func(link string) {
 		if !openURL(link) {
 			app.toasts.Error("Link not opened", "Windgate only opens http and https links.")
 		}
 	}
-	pane.view.OnAction = func(action string) { app.paneAction(pane, action) }
-	pane.view.OnFocus = func() { app.focusPane(pane) }
-	pane.view.Expand = func(word string) (string, bool) { return app.expandTrigger(pane, word) }
-	pane.view.Extras = func() []termview.Extra { return app.paneExtras(pane) }
-	pane.view.OnPaste = func(text string) bool { return app.guardPaste(pane, text) }
+	pane.term.OnAction = func(action string) { app.paneAction(pane, action) }
+	pane.term.OnFocus = func() { app.focusPane(pane) }
+	pane.term.Expand = func(word string) (string, bool) { return app.expandTrigger(pane, word) }
+	pane.term.Extras = func() []termview.Extra { return app.paneExtras(pane) }
+	pane.term.OnPaste = func(text string) bool { return app.guardPaste(pane, text) }
 	app.applyTriggersTo(pane)
 	return pane
 }
@@ -91,6 +92,8 @@ func (app *App) paneAction(pane *Pane, action string) {
 		app.toggleLog(pane)
 	case actionBroadcast:
 		app.toggleBroadcast(pane)
+	case actionFullscreen:
+		app.toggleFullscreen()
 	case actionCast:
 		app.toggleCast(pane)
 	}
@@ -174,16 +177,18 @@ func (app *App) newSSHPaneIn(host vault.Host, dir string) *Pane {
 	pane.asker = asker
 	pane.shownAt = shownAt
 	pane.icon = icons.Server
-	pane.color = app.th().TextMuted
-	pane.origin = origin{HostID: host.ID}
-
-	if host.ID == "" {
-		quick := host
-		quick.Password = ""
-		pane.origin = origin{Host: &quick}
-	}
+	pane.origin = hostOrigin(host)
 
 	return pane
+}
+
+func hostOrigin(host vault.Host) origin {
+	if host.ID != "" {
+		return origin{HostID: host.ID}
+	}
+
+	host.Password = ""
+	return origin{Host: &host}
 }
 
 func (app *App) detectOS(hostID string, client *sshx.Client) {
@@ -203,13 +208,13 @@ func (app *App) detectOS(hostID string, client *sshx.Client) {
 }
 
 func (app *App) Connect(host vault.Host) {
-	app.ws.addTab(app.newSSHPane(host))
+	app.ws.addTab(app.newHostPane(host))
 	app.sftpOnConnect(host)
 }
 
 func (app *App) sftpOnConnect(host vault.Host) {
 	if host.OpensSFTP(app.settings.SFTPOnConnect) {
-		app.tools.show(app, app.tools.sftp)
+		app.tools.reveal(app, app.tools.sftp)
 	}
 }
 
@@ -437,14 +442,14 @@ func (prompt *prompt) opts(gtx Context) kit.DialogOpts {
 		opts.Title = "Verify server"
 
 		if info.Changed {
-			opts.Title = "The server key has changed!"
+			opts.Title = "The server " + identityNoun(info) + " has changed!"
 		}
 
 		opts.Body = func(gtx Context) Dimensions {
 			msg := fmt.Sprintf("This is your first connection to %s. Check that the fingerprint matches the server's.", info.Host)
 
 			if info.Changed {
-				msg = fmt.Sprintf("The key for %s doesn't match the saved one. The server may have been reinstalled, or this could be a man-in-the-middle attack.", info.Host)
+				msg = fmt.Sprintf("The "+identityNoun(info)+" for %s doesn't match the saved one. The server may have been reinstalled, or this could be a man-in-the-middle attack.", info.Host)
 			}
 
 			rows := []layout.FlexChild{
@@ -474,7 +479,7 @@ func (prompt *prompt) opts(gtx Context) kit.DialogOpts {
 		kind, label := kit.Primary, "Trust and connect"
 
 		if info.Changed {
-			kind, label = kit.Danger, "Replace key"
+			kind, label = kit.Danger, "Replace "+identityNoun(info)
 		}
 
 		opts.Footer = kit.Buttons(
@@ -585,4 +590,12 @@ func (app *App) redactor() func(string) string {
 	}
 
 	return privacy.RedactIPs
+}
+
+func identityNoun(info sshx.HostKeyInfo) string {
+	if info.KeyType == session.DesktopCertificate {
+		return "certificate"
+	}
+
+	return "key"
 }

@@ -41,6 +41,7 @@ type settingsTab struct {
 
 func (app *App) OpenSettings() {
 	app.palette.Close()
+	app.leaveFullscreen()
 
 	if app.settingsTab.page == nil {
 		app.settingsTab.page = settings.New(app)

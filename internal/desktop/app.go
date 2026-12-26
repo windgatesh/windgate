@@ -107,6 +107,7 @@ type App struct {
 	clips       chan serverClip
 	allowedClip *serverClip
 
+	immersive  immersive
 	maximized  bool
 	fullscreen bool
 	closing    bool
@@ -114,6 +115,7 @@ type App struct {
 	autoUpdate atomic.Bool
 	updates    updater
 	keepAlive  atomic.Int64
+	clipMode   atomic.Value
 	rate       trafficRate
 	vaultRev   uint64
 	mu         sync.Mutex
@@ -205,6 +207,7 @@ func (app *App) loop() error {
 		case gioapp.ConfigEvent:
 			app.maximized = value.Config.Mode == gioapp.Maximized
 			app.fullscreen = value.Config.Mode == gioapp.Fullscreen
+			app.trackFullscreen(value.Config.Mode)
 			app.configured()
 		case gioapp.ViewEvent:
 			app.attachView(value)
@@ -223,23 +226,23 @@ func (app *App) confirmClose() bool {
 		return false
 	}
 
-	ssh := 0
+	remote := 0
 
 	for _, tab := range app.ws.tabs {
 		for _, pane := range tab.root.panes(nil) {
-			if st, _ := pane.sess.State(); pane.sess.Kind == session.SSH && st == session.Connected {
-				ssh++
+			if st, _ := pane.sess.State(); pane.remote() && st == session.Connected {
+				remote++
 			}
 		}
 	}
 
 	tunnels := app.tunnels.Active()
 
-	if ssh == 0 && tunnels == 0 {
+	if remote == 0 && tunnels == 0 {
 		return false
 	}
 
-	msg := fmt.Sprintf("There are %d SSH sessions and %d active tunnels. All of them will be closed.", ssh, tunnels)
+	msg := fmt.Sprintf("There are %d remote sessions and %d active tunnels. All of them will be closed.", remote, tunnels)
 	app.Open(dialogs.NewConfirm(app.kit, "Quit Windgate?", msg, "Quit", func() {
 		app.closing = true
 		app.win.Perform(system.ActionClose)
@@ -309,6 +312,7 @@ func (app *App) frame(gtx Context) bool {
 	app.restoreTabs()
 	app.handleLaunches()
 	app.revealPending()
+	app.checkFullscreen()
 
 	if app.vault.Locked() {
 		app.lockedFrame(gtx)
@@ -422,6 +426,7 @@ func shortcutFilters() []event.Filter {
 	}
 
 	filters = append(filters,
+		key.Filter{Name: key.NameF11},
 		key.Filter{Name: key.NameTab, Required: key.ModCtrl, Optional: key.ModShift},
 		key.Filter{Name: key.NamePageDown, Required: key.ModCtrl},
 		key.Filter{Name: key.NamePageUp, Required: key.ModCtrl},
@@ -494,6 +499,8 @@ func (app *App) shortcut(keyEvent key.Event) {
 		app.LockVault()
 	case "B":
 		app.toggleActiveBroadcast()
+	case key.NameF11:
+		app.toggleFullscreen()
 	case key.NameTab:
 		if shift {
 			app.ws.cycle(-1)

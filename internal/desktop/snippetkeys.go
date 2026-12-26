@@ -79,7 +79,7 @@ func (app *App) expandTrigger(pane *Pane, word string) (string, bool) {
 	}
 
 	app.withAnswers(snippet, func(answers map[string]string) {
-		pane.view.SendText(terminalText(placeholder.Fill(snippet.Command, app.paneValues(pane), answers)))
+		pane.term.SendText(terminalText(placeholder.Fill(snippet.Command, app.paneValues(pane), answers)))
 		pane.view.Focus()
 	})
 	return "", true

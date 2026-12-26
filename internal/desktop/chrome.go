@@ -77,12 +77,18 @@ type chrome struct {
 	splitR     widget.Clickable
 	splitD     widget.Clickable
 	toolPanel  widget.Clickable
+	fullscreen widget.Clickable
+	remoteKeys remoteKeys
 	minimize   widget.Clickable
 	maximize   widget.Clickable
 	close      widget.Clickable
 }
 
 func (chrome *chrome) shell(app *App, gtx Context) Dimensions {
+	if app.immersive.on {
+		return chrome.immersive(app, gtx)
+	}
+
 	th := app.th()
 	kit.Fill(gtx, th.Window)
 
@@ -281,6 +287,8 @@ func (chrome *chrome) sidebar(app *App, gtx Context) Dimensions {
 	if app.docked[base.Left] != nil {
 		full = gtx.Dp(sidebarFormWidth)
 	}
+
+	full = max(min(full, gtx.Constraints.Max.X-app.tools.mainRoom(app, gtx)), gtx.Dp(minPanelWidth))
 
 	if index := app.tools.open[base.Left]; index >= 0 {
 		app.tools.shown[base.Left] = index
@@ -590,8 +598,12 @@ func (chrome *chrome) header(app *App, gtx Context) Dimensions {
 		layout.Rigid(kit.Gap(8)),
 	)
 
+	if pane != nil && pane.desk != nil {
+		children = append(children, layout.Rigid(func(gtx Context) Dimensions { return chrome.remoteKeys.layout(app, gtx, pane) }))
+	}
+
 	if pane != nil {
-		children = append(children, icon(&chrome.splitR, icons.SplitRight, "Split right", "Ctrl+Shift+D"), icon(&chrome.splitD, icons.SplitDown, "Split down", "Ctrl+Shift+E"))
+		children = append(children, icon(&chrome.splitR, icons.SplitRight, "Split right", "Ctrl+Shift+D"), icon(&chrome.splitD, icons.SplitDown, "Split down", "Ctrl+Shift+E"), icon(&chrome.fullscreen, icons.Fullscreen, fullscreenLabel(false), fullscreenShortcut))
 	}
 
 	if app.docked[base.Right] != nil {
@@ -645,6 +657,10 @@ func (chrome *chrome) handleHeader(app *App, gtx Context) {
 
 	if chrome.close.Clicked(gtx) {
 		app.win.Perform(system.ActionClose)
+	}
+
+	if chrome.fullscreen.Clicked(gtx) {
+		app.toggleFullscreen()
 	}
 
 	if chrome.splitR.Clicked(gtx) {

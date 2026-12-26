@@ -20,12 +20,14 @@ import (
 )
 
 const (
-	actionLog       = "log"
-	actionBroadcast = "broadcast"
-	actionCast      = "cast"
+	actionLog        = "log"
+	actionBroadcast  = "broadcast"
+	actionCast       = "cast"
+	actionFullscreen = "fullscreen"
 )
 
 func (app *App) paneExtras(pane *Pane) []termview.Extra {
+	full := termview.Extra{Action: actionFullscreen, Item: kit.MenuItem{Label: fullscreenLabel(app.immersive.on), Icon: icons.Fullscreen, Shortcut: fullscreenShortcut}}
 	log := termview.Extra{Action: actionLog, Item: kit.MenuItem{Label: "Log to file…", Icon: icons.File}}
 
 	if pane.sess.Logging() {
@@ -44,12 +46,12 @@ func (app *App) paneExtras(pane *Pane) []termview.Extra {
 			pick.Item.Label = "Include in broadcast"
 		}
 
-		return []termview.Extra{log, pick, cast}
+		return []termview.Extra{full, log, pick, cast}
 	case tab == nil || len(tab.root.panes(nil)) < 2:
 		cast.Item.Disabled = true
 	}
 
-	return []termview.Extra{log, cast}
+	return []termview.Extra{full, log, cast}
 }
 
 func (app *App) toggleLog(pane *Pane) {
@@ -114,6 +116,10 @@ func (app *App) toggleBroadcast(pane *Pane) {
 	skipped := 0
 
 	for _, pane := range tab.root.panes(nil) {
+		if pane.term == nil {
+			continue
+		}
+
 		pane.cast = !app.protected(pane)
 
 		if !pane.cast {
@@ -168,7 +174,7 @@ func (app *App) toggleActiveBroadcast() {
 }
 
 func (app *App) toggleCast(pane *Pane) {
-	if tab := app.ws.tabOf(pane); tab == nil || !tab.broadcast {
+	if tab := app.ws.tabOf(pane); tab == nil || !tab.broadcast || pane.term == nil {
 		return
 	}
 
@@ -181,7 +187,7 @@ func syncBroadcast(tab *Tab) {
 	}
 
 	for _, pane := range tab.root.panes(nil) {
-		if pane.mirrored {
+		if pane.mirrored || pane.term == nil {
 			continue
 		}
 
@@ -239,8 +245,9 @@ const (
 )
 
 type serverClip struct {
-	from string
-	text string
+	from    string
+	text    string
+	desktop bool
 }
 
 func (app *App) serverCopy(from string) func(string) {
@@ -270,9 +277,11 @@ func (app *App) applyServerCopies(gtx Context) {
 
 		select {
 		case serverClip := <-app.clips:
-			switch app.settings.Clipboard {
-			case config.ClipboardBlock:
-			case config.ClipboardAllow:
+			switch {
+			case app.settings.Clipboard == config.ClipboardBlock:
+			case serverClip.desktop:
+				gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(serverClip.text))})
+			case app.settings.Clipboard == config.ClipboardAllow:
 				app.writeServerClip(gtx, serverClip)
 			default:
 				app.askServerClip(serverClip)

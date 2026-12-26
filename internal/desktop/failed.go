@@ -12,6 +12,7 @@ import (
 
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
+	"github.com/windgatesh/windgate/internal/core/rdpx"
 	"github.com/windgatesh/windgate/internal/core/session"
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/desktop/base"
@@ -29,12 +30,12 @@ type failure struct {
 
 func (pane *Pane) failed() bool {
 	st, _ := pane.sess.State()
-	return pane.sess.Kind == session.SSH && st == session.Failed
+	return pane.remote() && st == session.Failed
 }
 
 func (pane *Pane) lost() bool {
 	st, _ := pane.sess.State()
-	return pane.sess.Kind == session.SSH && st == session.Closed
+	return pane.remote() && st == session.Closed
 }
 
 func (app *App) failedView(gtx Context, pane *Pane) {
@@ -52,13 +53,13 @@ func (app *App) failedView(gtx Context, pane *Pane) {
 	}
 
 	_, err := pane.sess.State()
-	port := host.Port
+	explain := sshx.Explain
 
-	if port == 0 {
-		port = 22
+	if host.RDP() {
+		explain = rdpx.Explain
 	}
 
-	title, hint := sshx.Explain(err, port)
+	title, hint := explain(err, host.EffectivePort())
 	seconds := gtx.Now.Sub(failure.start).Seconds()
 
 	reveal := func(delay float64, content layout.Widget) layout.FlexChild {
