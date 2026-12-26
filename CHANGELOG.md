@@ -20,7 +20,9 @@ Windgate opens Remote Desktop hosts next to your terminals, any pane can fill th
 
 ### Design
 - The first launch opens with a cursor that blinks and grows into the window. On Windows this happens over the dimmed desktop. Any key or click skips ahead, and the desktop part is left out while something fills the screen.
-- The welcome is one block that changes shape with each step: a small Windgate that shows the theme you pick, a terminal with your cursor style, a padlock that closes when both passwords match, the servers found in ~/.ssh/config and the keys that open Search Everywhere.
+- The welcome shows a small Windgate that follows what you choose. It previews a theme when you point at it, types with your shell, font and cursor, counts the characters of your master password, and ticks each server as it is imported. The last step answers to the keys you press, and Ctrl+Shift+P opens Search Everywhere.
+- Themes are picked from thumbnails, in the welcome and in Settings › Appearance.
+- Buttons, menus and checkboxes react when you point at them or press them.
 - The same block follows you in the app. It lands on the logo or the cursor when Windgate starts, waits in the middle while a host connects and then becomes the cursor, and holds the password when Windgate is locked.
 - The host form grows from the button that opens it and goes back to it.
 - A new theme spreads from the pointer.
