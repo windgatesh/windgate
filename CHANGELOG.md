@@ -11,19 +11,17 @@ Any pane can fill the whole screen, and Windgate opens and connects with motion 
 
 ### Design
 - The first launch opens from a black tile with the logo, which grows until it is the window while the logo moves to its place. On Windows this happens over the dimmed desktop. Any key or click skips ahead, and the desktop part is left out while something fills the screen.
-- The welcome opens on two ribbons of blue light that cross slowly under the text. They sink to the bottom of the window during the steps and sweep along each time you move to the next one. Light themes get the same ribbons as blue ink.
-- The welcome phrase comes out from behind the logo as the logo rises.
-- Step titles rise out of a soft edge, going back plays the motion the other way, and the title, Back, Skip and Continue stay in the same place in every step.
-- The welcome shows a small Windgate that follows what you choose. It previews a theme when you point at it, types with your shell, font and cursor, fills the lock screen as you type your master password, and ticks each server as it is imported. The last step answers to the keys you press, and Ctrl+Shift+P opens Search Everywhere.
-- Shells, cursors and the app icon are picked from cards that show how they look, and the font from a list where each one is written in itself. Changing it turns the letters of the small terminal one by one.
-- The password step keeps both fields together, with a line that fills up to the minimum length, a button to see what you typed and two cards to choose whether your Windows user opens the vault too.
-- Servers can be added in the welcome by typing `user@server`. They join the ones found in `~/.ssh/config`, which can be imported all at once.
-- Themes are split into dark and light in the welcome, and the app icon and a solid or Acrylic background have a step of their own. Mica stays in Settings › Appearance. With Mica or Acrylic, Settings, the start screen and the side forms now let the blur through too.
+- The welcome opens on two ribbons of light that cross slowly under the text, in the colors of the theme. Light themes get them as ink.
+- The welcome phrase comes out from behind the logo as the logo rises. When you start, the logo moves to the corner and the button to the lower right, where it stays.
+- The welcome asks one thing at a time, in large type: the theme, the font, your servers and the password. Choose with the wheel, the arrows, a drag or a click, and go back with Escape. The names at the top jump to any step.
+- Choosing a theme spreads its colors from its name to the whole window. Each font is written in itself with the cursor at the end, and clicking the cursor changes its shape.
+- The servers in `~/.ssh/config` are listed in the welcome. Click one to leave it out, or write `user@server` to add another. They are saved when you finish.
+- The master password is written in place. Each letter shows for a moment before it becomes a dot, and it is asked twice.
+- The app icon, the default shell and the window background are no longer part of the welcome. They are in Settings.
+- With Mica or Acrylic, Settings, the start screen and the side forms now let the blur through too.
 - Drop-down lists roll to the new value when it changes.
-- The last step presses each shortcut and the small Windgate does what it says. Point at one to see it.
-- Skip moves to the next step instead of closing the welcome. Escape still closes it.
-- Finishing the welcome turns the small Windgate into the real one: it grows until it fills the window, and the start screen comes in as it settles.
-- Themes are picked from thumbnails, in the welcome and in Settings › Appearance.
+- Finishing the welcome turns its last button into a small Windgate, which grows until it fills the window. Escape on the first screen skips the welcome.
+- Themes are picked from thumbnails in Settings › Appearance.
 - Buttons, menus and checkboxes react when you point at them or press them.
 - The same block follows you in the app. It lands on the logo or the cursor when Windgate starts, waits in the middle while a host connects and then becomes the cursor.
 - Locking sends the app back and brings the password in, and unlocking does the opposite. A wrong password shakes the field and is selected, so you can type over it.
@@ -40,6 +38,8 @@ Any pane can fill the whole screen, and Windgate opens and connects with motion 
 - The first window is never larger than the screen.
 - Connection errors are explained when Windows is not in English. They used to say only that the connection failed.
 - In small windows the host form no longer runs off the right edge.
+- Notifications leave when their time is up instead of staying half faded.
+- The X on the Settings tab closes it at the first click.
 - Opening a panel in a small window no longer squeezes the terminal to one column and breaks its lines.
 
 ## 1.1.0 (2026-12-24)
