@@ -30,7 +30,7 @@ func render(look Look, aspect, seconds float64) *image.RGBA {
 	var columns [fieldWidth]weave
 
 	for column := range columns {
-		columns[column] = look.weaveAt(((float64(column)+0.5)/fieldWidth-0.5)*aspect, seconds)
+		columns[column] = look.weaveAt(((float64(column)+0.5)/fieldWidth-0.5)*aspect, aspect/2, seconds)
 	}
 
 	eachRow(fieldHeight, func(row int) {

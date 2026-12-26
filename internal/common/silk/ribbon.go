@@ -8,6 +8,10 @@ const (
 
 	backgroundShare = 0.07
 	crossingShare   = 0.62
+
+	tipFrom  = 0.45
+	tipLight = 0.65
+	tipShare = 0.28
 )
 
 type tint [channels]float64
@@ -38,6 +42,7 @@ type ribbon struct {
 	folded               float64
 	first, second, third float64
 	quick, slow          float64
+	tip                  float64
 }
 
 func ribbonAt(middle, side, width, along, seconds, share float64) ribbon {
@@ -74,7 +79,7 @@ func (ribbon *ribbon) light(down float64) (color tint) {
 
 	quick, slow := swing(ribbon.quick+fold*1.1), swing(ribbon.slow-fold*2)
 	running := 0.72 + 0.50*quick*quick*quick + 0.28*slow*slow*slow*slow
-	glow := max((0.46*body+max(folds, -0.25)*(0.35+0.65*body))*running, 0)
+	glow := max((0.46*body+max(folds, -0.25)*(0.35+0.65*body))*running, 0) * (1 + ribbon.tip)
 	deep := deepTint.toward(shadeTint, smooth(across*0.85-0.12))
 	glare := glares.at(glow)
 
@@ -90,7 +95,7 @@ type weave struct {
 	drift                      float64
 }
 
-func (look Look) weaveAt(across, seconds float64) weave {
+func (look Look) weaveAt(across, edge, seconds float64) weave {
 	seconds *= pace
 	closed, gone := 1-float64(look.Open), float64(look.Gone)
 
@@ -101,13 +106,17 @@ func (look Look) weaveAt(across, seconds float64) weave {
 	width := 0.40 + 0.13*wave(across*1.7+seconds*0.8) + 0.05*wave(across*3.9-seconds)
 
 	crossing := 0.33 + 0.16*wave(across*2-1.1+0.3*wave(seconds*0.8)) - 0.06*across + closed*0.5 + gone*0.6
-	crossed := 0.17 + 0.06*wave(across*2.7-seconds)
+	narrow := 0.17 + 0.06*wave(across*2.7-seconds)
 	share := crossingShare * smooth(0.9-math.Abs(across-0.15)*0.5)
+
+	tip := smooth((across/edge - tipFrom) / (1 - tipFrom))
+	crossed := ribbonAt(crossing, -1, narrow, across*3.1-seconds*0.4, seconds*1.2, share+tipShare*tip)
+	crossed.tip = tipLight * tip
 
 	return weave{
 		background: ribbonAt(background, 1, 0.62, across*1.5+2, seconds*0.6, backgroundShare),
 		main:       ribbonAt(main, 1, width, across*2.4+seconds*0.3, seconds, 1),
-		crossing:   ribbonAt(crossing, -1, crossed, across*3.1-seconds*0.4, seconds*1.2, share),
+		crossing:   crossed,
 		drift:      0.02 * wave(across*2.3-seconds),
 	}
 }
