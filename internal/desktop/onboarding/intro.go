@@ -26,6 +26,7 @@ type (
 const (
 	stepHome = iota
 	stepTheme
+	stepBackground
 	stepFont
 	stepServers
 	stepPassword
@@ -56,6 +57,7 @@ type Intro struct {
 
 	themes    wheel
 	faces     wheel
+	glass     glass
 	turned    turned
 	caret     caret
 	terminals *text.Shaper
@@ -69,6 +71,7 @@ func New(app base.Host) *Intro {
 	intro.passage.former = noStep
 	intro.themes.at = max(slices.Index(theme.Names, settings.Theme), 0)
 	intro.faces.at = max(slices.Index(fonts.TerminalFonts, settings.TerminalFont), 0)
+	intro.glass.wheel.at = max(slices.Index(backdropKinds, settings.Backdrop), 0)
 	intro.caret.style = max(slices.Index(cursorStyles, settings.CursorStyle), 0)
 	intro.password.start(!app.Vault().OSUnlock())
 	intro.servers.find(app.Vault())
@@ -95,7 +98,11 @@ func (intro *Intro) ink(now time.Time) color.NRGBA {
 func (intro *Intro) Layout(gtx Context) bool {
 	intro.page = pageOf(gtx, gtx.Constraints.Max)
 	cover := intro.cover(gtx.Now)
-	kit.Rect(gtx, image.Rectangle{Max: intro.page.size}, kit.Fade(intro.tones(gtx.Now).dye.Base, cover))
+	intro.applyGlass(gtx)
+
+	if cover < 1 || intro.glass.shown <= 0 {
+		kit.Rect(gtx, image.Rectangle{Max: intro.page.size}, kit.Fade(intro.tones(gtx.Now).dye.Base, cover))
+	}
 
 	if intro.Leaving() {
 		if cover == 1 {
@@ -151,6 +158,8 @@ func (intro *Intro) content(gtx Context, step int, phase phase, live bool) {
 		slide(gtx, phase.shown, 0, func(gtx Context) Dimensions { return intro.home(gtx, intro.page.size) })
 	case stepTheme:
 		intro.drawThemes(gtx, ink, live)
+	case stepBackground:
+		intro.drawGlass(gtx, ink, live)
 	case stepFont:
 		intro.drawFaces(gtx, ink, live)
 	case stepServers:
@@ -188,7 +197,7 @@ func (intro *Intro) advance(gtx Context) {
 	}
 
 	if intro.step < intro.last {
-		intro.goTo(intro.step+1, gtx.Now)
+		intro.goTo(intro.beside(1), gtx.Now)
 		return
 	}
 
@@ -202,7 +211,7 @@ func (intro *Intro) back(now time.Time) {
 		return
 	}
 
-	intro.goTo(intro.step-1, now)
+	intro.goTo(intro.beside(-1), now)
 }
 
 func (intro *Intro) leave() {

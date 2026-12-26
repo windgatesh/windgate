@@ -33,7 +33,7 @@ const (
 	asideTime = 350 * time.Millisecond
 )
 
-var stepNames = [steps]string{stepTheme: "Theme", stepFont: "Font", stepServers: "Servers", stepPassword: "Password"}
+var stepNames = [steps]string{stepTheme: "Theme", stepBackground: "Background", stepFont: "Font", stepServers: "Servers", stepPassword: "Password"}
 
 type corner struct {
 	names  [steps - 1]widget.Clickable
@@ -75,6 +75,10 @@ func (intro *Intro) drawNames(gtx Context, shown, center float32) {
 	}
 
 	for step := intro.last; step > stepHome; step-- {
+		if !offered(step) {
+			continue
+		}
+
 		click := &intro.corner.names[step-1]
 		lit := intro.lit(gtx, click, chosenKey, step == intro.step)
 		hover := intro.lit(gtx, click, hoverKey, click.Hovered())

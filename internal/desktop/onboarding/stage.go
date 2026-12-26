@@ -177,6 +177,8 @@ func (intro *Intro) turn(now time.Time, direction int) {
 	switch intro.step {
 	case stepTheme:
 		intro.pickTheme(now, intro.themes.at+direction)
+	case stepBackground:
+		intro.pickGlass(intro.glass.wheel.at + direction)
 	case stepFont:
 		intro.pickFace(now, intro.faces.at+direction)
 	case stepServers:

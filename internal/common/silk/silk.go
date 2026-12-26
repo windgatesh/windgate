@@ -28,6 +28,7 @@ type Look struct {
 	Low      float32
 	Travel   float32
 	Strength float32
+	Glass    float32
 }
 
 type Silk struct {

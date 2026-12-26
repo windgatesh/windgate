@@ -47,7 +47,7 @@ func (dye Dye) bath() bath {
 	return bath{base: base, deep: deep, second: second, deepGlare: deep.glare(), secondGlare: second.glare(), bright: base.luma() > daylight}
 }
 
-func (bath *bath) paint(deep, second shine) (mixed tint) {
+func (bath *bath) paint(deep, second shine) (mixed tint, presence float64) {
 	var light tint
 	first := deep.body*bath.deep.luma() + deep.glare*bath.deepGlare.luma()
 	other := second.body*bath.second.luma() + second.glare*bath.secondGlare.luma()
@@ -57,10 +57,11 @@ func (bath *bath) paint(deep, second shine) (mixed tint) {
 		value := deep.body*bath.deep[channel] + deep.glare*bath.deepGlare[channel] + second.body*bath.second[channel] + second.glare*bath.secondGlare[channel]
 		light[channel] = value * (1 + value*0.10) / (1 + value*0.86) * punch
 		mixed[channel] = bath.base[channel] + light[channel]
+		presence = max(presence, light[channel])
 	}
 
 	if !bath.bright {
-		return mixed
+		return mixed, min(presence, 1)
 	}
 
 	soaked := soak * light.luma()
@@ -70,7 +71,7 @@ func (bath *bath) paint(deep, second shine) (mixed tint) {
 		mixed[channel] = bath.base[channel] * math.Exp(-soaked*(1-ink*inkHold))
 	}
 
-	return mixed
+	return mixed, 1 - math.Exp(-soaked)
 }
 
 func (mixed tint) toward(other tint, share float64) tint {
@@ -81,7 +82,7 @@ func (mixed tint) toward(other tint, share float64) tint {
 	return mixed
 }
 
-func (mixed tint) opaque() color.RGBA {
-	value := func(channel int) uint8 { return uint8(min(mixed[channel], 1)*opaque + 0.5) }
-	return color.RGBA{R: value(0), G: value(1), B: value(2), A: opaque}
+func (mixed tint) over(cover float64) color.RGBA {
+	value := func(channel int) uint8 { return uint8(min(mixed[channel], 1)*cover*opaque + 0.5) }
+	return color.RGBA{R: value(0), G: value(1), B: value(2), A: uint8(cover*opaque + 0.5)}
 }

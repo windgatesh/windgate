@@ -43,13 +43,15 @@ func render(look Look, aspect, seconds float64) *image.RGBA {
 			edge := 1 - vignette*(0.36*across*across+0.81*down*down)
 			power := power * calm * open * edge
 			deep, second = deep.scaled(power), second.scaled(power)
-			mixed := fresh.paint(deep, second)
+			mixed, presence := fresh.paint(deep, second)
 
 			if sweeping {
-				mixed = former.paint(deep, second).toward(mixed, look.swept(across, down, aspect))
+				swept := look.swept(across, down, aspect)
+				from, present := former.paint(deep, second)
+				mixed, presence = from.toward(mixed, swept), between(present, presence, swept)
 			}
 
-			field.SetRGBA(column, row, mixed.opaque())
+			field.SetRGBA(column, row, mixed.over(1-float64(look.Glass)*(1-presence)))
 		}
 	})
 

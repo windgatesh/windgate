@@ -39,6 +39,7 @@ func (intro *Intro) drawCloth(gtx Context) {
 
 	look.Low = intro.cloth.low.Animate(gtx, kit.B2F(intro.step != stepHome), clothMove)
 	look.Travel = intro.cloth.travel.Animate(gtx, float32(intro.step), clothMove)
+	look.Glass = intro.glass.shown
 	look.Strength = 1 - intro.grown(gtx.Now)
 	intro.cloth.silk.Layout(gtx, look, elapsed)
 }

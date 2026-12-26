@@ -13,11 +13,12 @@ Any pane can fill the whole screen, and Windgate opens and connects with motion 
 - The first launch opens from a black tile with the logo, which grows until it is the window while the logo moves to its place. On Windows this happens over the dimmed desktop. Any key or click skips ahead, and the desktop part is left out while something fills the screen.
 - The welcome opens on two ribbons of light that cross slowly under the text, in the colors of the theme. Light themes get them as ink.
 - The welcome phrase comes out from behind the logo as the logo rises. When you start, the logo moves to the corner and the button to the lower right, where it stays.
-- The welcome asks one thing at a time, in large type: the theme, the font, your servers and the password. Choose with the wheel, the arrows, a drag or a click, and go back with Escape. The names at the top jump to any step.
+- The welcome asks one thing at a time, in large type: the theme, the window background, the font, your servers and the password. Choose with the wheel, the arrows, a drag or a click, and go back with Escape. The names at the top jump to any step.
 - Choosing a theme spreads its colors from its name to the whole window. Each font is written in itself with the cursor at the end, and clicking the cursor changes its shape.
 - The servers in `~/.ssh/config` are listed in the welcome. Click one to leave it out, or write `user@server` to add another. They are saved when you finish.
 - The master password is written in place. Each letter shows for a moment before it becomes a dot, and it is asked twice.
-- The app icon, the default shell and the window background are no longer part of the welcome. They are in Settings.
+- On Windows 11 the welcome lets you choose a solid, Mica or Acrylic background, and turns to glass as you do.
+- The app icon and the default shell are no longer part of the welcome. They are in Settings.
 - With Mica or Acrylic, Settings, the start screen and the side forms now let the blur through too.
 - Drop-down lists roll to the new value when it changes.
 - Finishing the welcome turns its last button into a small Windgate, which grows until it fills the window. Escape on the first screen skips the welcome.
