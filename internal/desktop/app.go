@@ -120,7 +120,6 @@ type App struct {
 	autoUpdate atomic.Bool
 	updates    updater
 	keepAlive  atomic.Int64
-	clipMode   atomic.Value
 	rate       trafficRate
 	vaultRev   uint64
 	mu         sync.Mutex

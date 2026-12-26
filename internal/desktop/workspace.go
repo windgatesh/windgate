@@ -15,11 +15,9 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
-	"github.com/windgatesh/windgate/internal/common/deskview"
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/termview"
-	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/session"
 )
 
@@ -40,21 +38,11 @@ type Pane struct {
 	connecting connecting
 	failure    failure
 	sess       *session.Session
-	view       paneView
-	term       *termview.View
-	desk       *deskview.View
+	view       *termview.View
 	color      color.NRGBA
 	icon       *icons.Icon
 	asker      *int
 	shownAt    *atomic.Uint64
-}
-
-type paneView interface {
-	Layout(gtx Context) Dimensions
-	Focus()
-	Release()
-	SetTheme(th *theme.Theme)
-	LastInput() time.Time
 }
 
 func (pane *Pane) remote() bool {
@@ -441,12 +429,8 @@ func (workspace *workspace) applySettings(app *App) {
 
 	for _, tab := range workspace.tabs {
 		for _, pane := range tab.root.panes(nil) {
-			if pane.term == nil {
-				continue
-			}
-
-			pane.term.SetSettings(settings)
-			pane.term.SetFonts(app.glyphs)
+			pane.view.SetSettings(settings)
+			pane.view.SetFonts(app.glyphs)
 		}
 	}
 }
@@ -670,7 +654,7 @@ func (app *App) layoutPane(gtx Context, tab *Tab, pane *Pane, dimmed bool) Dimen
 		kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(app.th().Dim, dim))
 	}
 
-	if tab.broadcast && pane.term != nil {
+	if tab.broadcast {
 		app.broadcastMark(gtx, pane, size)
 	}
 

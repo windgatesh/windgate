@@ -38,7 +38,6 @@ type immersive struct {
 	slide    kit.Anim
 	exit     widget.Clickable
 	minimize widget.Clickable
-	keys     remoteKeys
 }
 
 func fullscreenLabel(on bool) string {
@@ -136,7 +135,7 @@ func (app *App) fullscreenBar(gtx Context, pane *Pane) {
 		reach = immersive.bar
 	}
 
-	if at.In(reach) || immersive.keys.menu.IsOpen() {
+	if at.In(reach) {
 		immersive.until = later(immersive.until, gtx.Now.Add(barLinger))
 	}
 
@@ -185,10 +184,6 @@ func (app *App) fullscreenBarBody(gtx Context, pane *Pane) (Dimensions, op.CallO
 			return ui.Text(gtx, pane.sess.Title())
 		}),
 		layout.Rigid(kit.Gap(12)),
-	}
-
-	if pane.desk != nil {
-		children = append(children, layout.Rigid(func(gtx Context) Dimensions { return immersive.keys.layout(app, gtx, pane) }))
 	}
 
 	children = append(children,

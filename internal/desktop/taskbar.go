@@ -204,10 +204,6 @@ func taskbarMenu(content taskbarContent, hidden map[string]time.Time, files task
 		for _, host := range hosts {
 			args := flag + " " + host.ID
 
-			if flag == launch.FlagSFTP && host.RDP() {
-				continue
-			}
-
 			if removedAt, ok := hidden[args]; ok && !host.LastUsed.After(removedAt) {
 				continue
 			}
@@ -230,7 +226,7 @@ func taskbarMenu(content taskbarContent, hidden map[string]time.Time, files task
 	}
 
 	hostIcon := func(host vault.Host) string {
-		icon, tint := base.HostIcon(content.settings, host)
+		icon, tint := base.HostIcon(content.settings, host.OS)
 
 		if icon == icons.Terminal {
 			return files.glyph("host", icons.Server)

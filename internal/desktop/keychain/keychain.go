@@ -39,7 +39,7 @@ type Panel struct {
 	emptyGen widget.Clickable
 	emptyImp widget.Clickable
 	list     kit.ScrollList
-	moving     kit.Rows
+	moving   kit.Rows
 	menu     kit.Menu
 	rows     map[string]*kit.Row
 	keys     []vault.Key

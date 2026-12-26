@@ -86,10 +86,6 @@ func (app *App) applyTriggers() {
 }
 
 func (app *App) applyTriggersTo(pane *Pane) {
-	if pane.term == nil {
-		return
-	}
-
 	app.mu.Lock()
 	list := app.triggers
 	app.mu.Unlock()
@@ -112,7 +108,7 @@ func (app *App) applyTriggersTo(pane *Pane) {
 	}
 
 	pane.sess.SetTriggers(rules, func(rule session.Rule, line string) { app.fireTrigger(pane, rule.ID, line) })
-	pane.term.SetMarks(marks)
+	pane.view.SetMarks(marks)
 }
 
 func (app *App) fireTrigger(pane *Pane, id, line string) {

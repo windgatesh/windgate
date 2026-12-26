@@ -116,10 +116,6 @@ func (app *App) toggleBroadcast(pane *Pane) {
 	skipped := 0
 
 	for _, pane := range tab.root.panes(nil) {
-		if pane.term == nil {
-			continue
-		}
-
 		pane.cast = !app.protected(pane)
 
 		if !pane.cast {
@@ -174,7 +170,7 @@ func (app *App) toggleActiveBroadcast() {
 }
 
 func (app *App) toggleCast(pane *Pane) {
-	if tab := app.ws.tabOf(pane); tab == nil || !tab.broadcast || pane.term == nil {
+	if tab := app.ws.tabOf(pane); tab == nil || !tab.broadcast {
 		return
 	}
 
@@ -187,7 +183,7 @@ func syncBroadcast(tab *Tab) {
 	}
 
 	for _, pane := range tab.root.panes(nil) {
-		if pane.mirrored || pane.term == nil {
+		if pane.mirrored {
 			continue
 		}
 
@@ -245,9 +241,8 @@ const (
 )
 
 type serverClip struct {
-	from    string
-	text    string
-	desktop bool
+	from string
+	text string
 }
 
 func (app *App) serverCopy(from string) func(string) {
@@ -277,11 +272,9 @@ func (app *App) applyServerCopies(gtx Context) {
 
 		select {
 		case serverClip := <-app.clips:
-			switch {
-			case app.settings.Clipboard == config.ClipboardBlock:
-			case serverClip.desktop:
-				gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(serverClip.text))})
-			case app.settings.Clipboard == config.ClipboardAllow:
+			switch app.settings.Clipboard {
+			case config.ClipboardBlock:
+			case config.ClipboardAllow:
 				app.writeServerClip(gtx, serverClip)
 			default:
 				app.askServerClip(serverClip)

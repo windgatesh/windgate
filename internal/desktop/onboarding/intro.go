@@ -182,11 +182,8 @@ func (intro *Intro) leave(now time.Time) {
 func (intro *Intro) finish() bool {
 	intro.apply(func(settings *config.Settings) { settings.Onboarded = true })
 
-	if picked := intro.newHost.Value; picked != nothing {
-		host := hosts.Defaults()
-		host.Protocol = hostKinds[picked].protocol
-		host.Port = vault.DefaultPort(host.Protocol)
-		intro.app.OpenDocked(base.Right, hosts.NewEditor(intro.app, host))
+	if intro.newHost.Value != nothing {
+		intro.app.OpenDocked(base.Right, hosts.NewEditor(intro.app, hosts.Defaults()))
 	}
 
 	return true

@@ -20,7 +20,7 @@ func (app *App) paletteEntries() []palette.Entry {
 
 	for _, host := range data.Hosts {
 		candidate := host
-		ic, _ := base.HostIcon(app.settings, candidate)
+		ic, _ := base.HostIcon(app.settings, candidate.OS)
 		out = append(out, palette.Entry{Section: "Hosts", Title: candidate.Title(), Detail: candidate.Target(), Icon: ic, Run: func() { app.Connect(candidate) }})
 	}
 
@@ -50,9 +50,9 @@ func (app *App) paletteEntries() []palette.Entry {
 		{"Full screen", fullscreenShortcut, icons.Fullscreen, app.toggleFullscreen},
 		{"Broadcast input to this tab", "Ctrl+Shift+B", icons.ArrowsOutline, app.toggleActiveBroadcast},
 		{"Find in terminal", "Ctrl+Shift+F", icons.Search, func() {
-			if pn := app.ws.activePane(); pn != nil && pn.term != nil {
+			if pn := app.ws.activePane(); pn != nil {
 				app.hideSettings()
-				pn.term.OpenSearch()
+				pn.view.OpenSearch()
 			}
 		}},
 		{"Open SFTP", "Alt+6", icons.Folder, func() { app.tools.show(app, app.tools.sftp) }},

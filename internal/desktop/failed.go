@@ -14,7 +14,6 @@ import (
 	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
-	"github.com/windgatesh/windgate/internal/core/rdpx"
 	"github.com/windgatesh/windgate/internal/core/session"
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/desktop/base"
@@ -58,13 +57,13 @@ func (app *App) failedView(gtx Context, pane *Pane) {
 	}
 
 	_, err := pane.sess.State()
-	explain := sshx.Explain
+	port := host.Port
 
-	if host.RDP() {
-		explain = rdpx.Explain
+	if port == 0 {
+		port = 22
 	}
 
-	title, hint := explain(err, host.EffectivePort())
+	title, hint := sshx.Explain(err, port)
 	seconds := gtx.Now.Sub(failure.start).Seconds()
 
 	reveal := func(delay float64, content layout.Widget) layout.FlexChild {

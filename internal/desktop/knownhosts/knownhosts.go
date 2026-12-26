@@ -10,7 +10,6 @@ import (
 
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
-	"github.com/windgatesh/windgate/internal/core/session"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/desktop/base"
 	"github.com/windgatesh/windgate/internal/desktop/dialogs"
@@ -20,7 +19,7 @@ type Panel struct {
 	app base.Host
 
 	list   kit.ScrollList
-	moving   kit.Rows
+	moving kit.Rows
 	menu   kit.Menu
 	rows   map[string]*kit.Row
 	known  []vault.KnownHost
@@ -110,7 +109,7 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 						layout.Rigid(func(gtx Context) Dimensions {
 							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 								layout.Flexed(1, func(gtx Context) Dimensions {
-									return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, MaxLines: 1}, hostLabel(kh.Host))
+									return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, MaxLines: 1}, strings.TrimSuffix(kh.Host, defaultPortSuffix))
 								}),
 								layout.Rigid(func(gtx Context) Dimensions {
 									return layout.Inset{Left: 8}.Layout(gtx, func(gtx Context) Dimensions { return ui.Badge(gtx, keyTypeLabel(kh.KeyType), th.TextMuted) })
@@ -138,24 +137,10 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 	return dims
 }
 
-const (
-	defaultPortSuffix = ":22"
-	desktopPrefix     = "rdp://"
-	desktopSuffix     = ":3389"
-)
-
-func hostLabel(name string) string {
-	if address, ok := strings.CutPrefix(name, desktopPrefix); ok {
-		return strings.TrimSuffix(address, desktopSuffix)
-	}
-
-	return strings.TrimSuffix(name, defaultPortSuffix)
-}
+const defaultPortSuffix = ":22"
 
 func keyTypeLabel(keyType string) string {
 	switch {
-	case keyType == session.DesktopCertificate:
-		return "RDP"
 	case strings.Contains(keyType, "ed25519"):
 		return "ED25519"
 	case strings.HasPrefix(keyType, "ecdsa"):

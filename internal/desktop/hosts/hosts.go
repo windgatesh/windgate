@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"io"
 	"math"
-	"net"
 	"slices"
 	"sort"
 	"strconv"
@@ -515,12 +514,12 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 		panel.menu.Open([]kit.MenuItem{
 			hostMenuConnect:   {Label: "Connect", Icon: icons.Play, Shortcut: "Double-click"},
 			hostMenuSplit:     {Label: "Connect in split pane", Icon: icons.SplitRight},
-			hostMenuSFTP:      {Label: "Open SFTP", Icon: icons.FolderOutline, Disabled: host.RDP()},
+			hostMenuSFTP:      {Label: "Open SFTP", Icon: icons.FolderOutline},
 			hostMenuSep1:      kit.Separator(),
 			hostMenuEdit:      {Label: "Edit…", Icon: icons.Edit},
 			hostMenuDuplicate: {Label: "Duplicate", Icon: icons.Copy},
 			hostMenuMove:      {Label: "Move to folder…", Icon: icons.FolderOutline},
-			hostMenuCopy:      {Label: copyLabel(*host), Icon: icons.Terminal},
+			hostMenuCopy:      {Label: "Copy ssh command", Icon: icons.Terminal},
 			hostMenuSep2:      kit.Separator(),
 			hostMenuDelete:    {Label: "Delete", Icon: icons.Delete, Danger: true},
 		}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
@@ -532,7 +531,7 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 
 	selected := panel.selected == host.ID
 	indent := unit.Dp(depth*folderIndent + 22)
-	ic, tint := base.HostIcon(app.Settings(), *host)
+	ic, tint := base.HostIcon(app.Settings(), host.OS)
 
 	if len(panel.folders) == 0 {
 		indent = 0
@@ -726,7 +725,12 @@ func (panel *Panel) hostAction(app base.Host, gtx Context, index int) {
 	case hostMenuMove:
 		panel.openMoveMenu(gtx, host)
 	case hostMenuCopy:
-		cmd := connectCommand(host)
+		cmd := "ssh " + host.Target()
+
+		if host.Port != 22 && host.Port != 0 {
+			cmd = "ssh -p " + strconv.Itoa(host.Port) + " " + strings.TrimSuffix(host.Target(), ":"+strconv.Itoa(host.Port))
+		}
+
 		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(cmd))})
 		app.Toasts().Info("Copied", cmd)
 	case hostMenuDelete:
@@ -734,27 +738,6 @@ func (panel *Panel) hostAction(app base.Host, gtx Context, index int) {
 			app.Vault().DeleteHost(host.ID)
 		}))
 	}
-}
-
-func copyLabel(host vault.Host) string {
-	if host.RDP() {
-		return "Copy address"
-	}
-
-	return "Copy ssh command"
-}
-
-func connectCommand(host vault.Host) string {
-	port := strconv.Itoa(host.EffectivePort())
-
-	switch {
-	case host.RDP():
-		return net.JoinHostPort(host.Address, port)
-	case host.EffectivePort() == vault.DefaultPort(host.Protocol):
-		return "ssh " + host.Target()
-	}
-
-	return "ssh -p " + port + " " + strings.TrimSuffix(host.Target(), ":"+port)
 }
 
 func (panel *Panel) openMoveMenu(gtx Context, host vault.Host) {

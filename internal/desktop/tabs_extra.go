@@ -49,9 +49,9 @@ func (app *App) paneFrom(origin origin) (*Pane, bool) {
 			return nil, false
 		}
 
-		return app.newHostPaneIn(host, origin.Dir), true
+		return app.newSSHPaneIn(host, origin.Dir), true
 	case origin.Host != nil:
-		return app.newHostPaneIn(*origin.Host, origin.Dir), true
+		return app.newSSHPaneIn(*origin.Host, origin.Dir), true
 	case len(origin.Command) > 0:
 		return app.newLocalPaneIn(shell.Profile{ID: origin.Profile, Name: origin.Title, Command: origin.Command}, origin.Dir), true
 	}

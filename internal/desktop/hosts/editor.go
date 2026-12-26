@@ -27,10 +27,9 @@ type Editor struct {
 	host vault.Host
 	dlg  kit.Dialog
 
-	label, address, port, user, password, group, tags, startup, proxy, tmux, sftpDir, domain widget.Editor
-	forward, keyOnly, clipboard                                                              widget.Bool
+	label, address, port, user, password, group, tags, startup, proxy, tmux, sftpDir widget.Editor
+	forward, keyOnly                                                                 widget.Bool
 
-	protocol kit.Segmented
 	auth     kit.Segmented
 	sftp     kit.Segmented
 	agent    agentField
@@ -57,23 +56,22 @@ type Editor struct {
 
 var sftpModes = []string{vault.SFTPDefault, vault.SFTPAlways, vault.SFTPNever}
 
-var protocols = []string{vault.ProtocolSSH, vault.ProtocolRDP}
-
 var authMethods = []string{vault.AuthPassword, vault.AuthKey, vault.AuthAgent}
 
 func NewEditor(app base.Host, host vault.Host) *Editor {
 	editor := &Editor{app: app, host: host}
-	dialogs.SingleLine(&editor.label, &editor.address, &editor.port, &editor.user, &editor.password, &editor.group, &editor.tags, &editor.startup, &editor.proxy, &editor.tmux, &editor.sftpDir, &editor.agent.path, &editor.domain)
+	dialogs.SingleLine(&editor.label, &editor.address, &editor.port, &editor.user, &editor.password, &editor.group, &editor.tags, &editor.startup, &editor.proxy, &editor.tmux, &editor.sftpDir, &editor.agent.path)
 	editor.port.Filter = "0123456789"
 	editor.password.Mask = '•'
 
 	editor.label.SetText(host.Label)
 	editor.address.SetText(host.Address)
 
-	editor.protocol.Value = max(0, slices.Index(protocols, host.Protocol))
-	editor.domain.SetText(host.Domain)
-	editor.clipboard.Value = !host.KeepClipboard
-	editor.port.SetText(strconv.Itoa(host.EffectivePort()))
+	if host.Port == 0 {
+		host.Port = 22
+	}
+
+	editor.port.SetText(strconv.Itoa(host.Port))
 	editor.user.SetText(host.Username)
 	editor.password.SetText(host.Password)
 	editor.group.SetText(host.Group)
@@ -114,7 +112,7 @@ func NewEditor(app base.Host, host vault.Host) *Editor {
 	editor.jumpIDs = []string{""}
 
 	for _, candidate := range data.Hosts {
-		if candidate.ID == host.ID || candidate.RDP() {
+		if candidate.ID == host.ID {
 			continue
 		}
 
@@ -125,14 +123,13 @@ func NewEditor(app base.Host, host vault.Host) *Editor {
 		}
 	}
 
-	editor.expanded = host.Group != "" || len(host.Tags) > 0 || host.JumpID != "" || host.StartupCommand != "" || host.ForwardAgent || host.ProxyCommand != "" || host.Tmux != "" || host.SFTP != vault.SFTPDefault || host.SFTPDir != "" || host.KeepClipboard
+	editor.expanded = host.Group != "" || len(host.Tags) > 0 || host.JumpID != "" || host.StartupCommand != "" || host.ForwardAgent || host.ProxyCommand != "" || host.Tmux != "" || host.SFTP != vault.SFTPDefault || host.SFTPDir != ""
 	editor.list.Axis = layout.Vertical
 	return editor
 }
 
 func (editor *Editor) collect() (vault.Host, bool) {
 	host := editor.host
-	host.Protocol = protocols[editor.protocol.Value]
 	host.Label = strings.TrimSpace(editor.label.Text())
 	host.Address = strings.TrimSpace(editor.address.Text())
 	host.Port, _ = strconv.Atoi(editor.port.Text())
@@ -178,12 +175,6 @@ func (editor *Editor) collect() (vault.Host, bool) {
 		}
 	}
 
-	if host.RDP() {
-		host = editor.desktopOnly(host)
-	} else {
-		host.Domain, host.KeepClipboard = "", false
-	}
-
 	if host.Address == "" || host.Username == "" || !sshx.LocalAgentPath(host.Agent) {
 		return host, false
 	}
@@ -194,39 +185,10 @@ func (editor *Editor) collect() (vault.Host, bool) {
 	}
 
 	if host.Port <= 0 || host.Port > 65535 {
-		host.Port = vault.DefaultPort(host.Protocol)
+		host.Port = 22
 	}
 
 	return host, true
-}
-
-func (editor *Editor) desktopOnly(host vault.Host) vault.Host {
-	return vault.Host{
-		ID:            host.ID,
-		Label:         host.Label,
-		Protocol:      host.Protocol,
-		Address:       host.Address,
-		Port:          host.Port,
-		Username:      host.Username,
-		Domain:        strings.TrimSpace(editor.domain.Text()),
-		Auth:          vault.AuthPassword,
-		Password:      editor.password.Text(),
-		Group:         host.Group,
-		Tags:          host.Tags,
-		JumpID:        host.JumpID,
-		KeepClipboard: !editor.clipboard.Value,
-		LastUsed:      host.LastUsed,
-	}
-}
-
-func (editor *Editor) switchProtocol() {
-	current := protocols[editor.protocol.Value]
-
-	for _, other := range protocols {
-		if other != current && editor.port.Text() == strconv.Itoa(vault.DefaultPort(other)) {
-			editor.port.SetText(strconv.Itoa(vault.DefaultPort(current)))
-		}
-	}
 }
 
 func (editor *Editor) submit(app base.Host, connect bool) bool {
@@ -277,7 +239,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 		}
 	}
 
-	for _, ed := range []*widget.Editor{&editor.label, &editor.address, &editor.port, &editor.user, &editor.password, &editor.group, &editor.tags, &editor.startup, &editor.proxy, &editor.tmux, &editor.sftpDir, &editor.agent.path, &editor.domain} {
+	for _, ed := range []*widget.Editor{&editor.label, &editor.address, &editor.port, &editor.user, &editor.password, &editor.group, &editor.tags, &editor.startup, &editor.proxy, &editor.tmux, &editor.sftpDir, &editor.agent.path} {
 		for {
 			ev, ok := ed.Update(gtx)
 
@@ -370,18 +332,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 		editor.expanded = !editor.expanded
 	}
 
-	desktop := protocols[editor.protocol.Value] == vault.ProtocolRDP
 	connection := card("Connection",
-		field("", func(gtx Context) Dimensions {
-			before := editor.protocol.Value
-			dims := ui.Segmented(gtx, &editor.protocol, []string{"SSH", "RDP"})
-
-			if editor.protocol.Value != before {
-				editor.switchProtocol()
-			}
-
-			return dims
-		}),
 		layout.Rigid(func(gtx Context) Dimensions {
 			return layout.Flex{}.Layout(gtx,
 				layout.Flexed(1, func(gtx Context) Dimensions {
@@ -393,13 +344,13 @@ func (editor *Editor) Layout(gtx Context) bool {
 				layout.Rigid(func(gtx Context) Dimensions {
 					gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(72), gtx.Dp(72)
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, field("Port", func(gtx Context) Dimensions {
-						return ui.Field(gtx, &editor.port, kit.FieldOpts{Hint: strconv.Itoa(vault.DefaultPort(protocols[editor.protocol.Value]))})
+						return ui.Field(gtx, &editor.port, kit.FieldOpts{Hint: "22"})
 					}))
 				}),
 			)
 		}),
 		field("Username", func(gtx Context) Dimensions {
-			return ui.Field(gtx, &editor.user, kit.FieldOpts{Hint: userHint(desktop), Invalid: editor.invalid && strings.TrimSpace(editor.user.Text()) == ""})
+			return ui.Field(gtx, &editor.user, kit.FieldOpts{Hint: "e.g. root", Invalid: editor.invalid && strings.TrimSpace(editor.user.Text()) == ""})
 		}),
 		field("Label", func(gtx Context) Dimensions {
 			return ui.Field(gtx, &editor.label, kit.FieldOpts{Hint: "Display name (optional)"})
@@ -420,16 +371,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 		}),
 	}
 
-	method := editor.auth.Value
-
-	if desktop {
-		method = 0
-		authRows = []layout.FlexChild{field("Domain", func(gtx Context) Dimensions {
-			return ui.Field(gtx, &editor.domain, kit.FieldOpts{Hint: "Leave empty for a local account"})
-		})}
-	}
-
-	switch method {
+	switch editor.auth.Value {
 	case 0:
 		authRows = append(authRows, field("Password", func(gtx Context) Dimensions {
 			ic := icons.Visibility
@@ -494,77 +436,56 @@ func (editor *Editor) Layout(gtx Context) bool {
 	})
 
 	authentication := layout.Rigid(func(gtx Context) Dimensions {
-		owner := authOwner{editor: editor, method: editor.auth.Value, desktop: desktop}
+		owner := authOwner{editor: editor, method: editor.auth.Value}
 		return ui.Appear(gtx, owner, func(gtx Context) Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, card("Authentication", authRows...))
 		})
 	})
 	children := []layout.FlexChild{connection, authentication, moreToggle}
-	var extra []layout.FlexChild
-
-	jumpField := field("Jump host", func(gtx Context) Dimensions { return ui.Select(gtx, &editor.jump, jumpNames) })
-
-	extra = append(extra,
+	extra := []layout.FlexChild{
 		card("Organization",
 			field("Folder", editor.folderField),
 			field("Tags", func(gtx Context) Dimensions { return ui.Field(gtx, &editor.tags, kit.FieldOpts{Hint: "web, db"}) }),
 		),
-	)
+		card("Advanced",
+			field("Jump host", func(gtx Context) Dimensions { return ui.Select(gtx, &editor.jump, jumpNames) }),
+			field("Proxy command", func(gtx Context) Dimensions {
+				if editor.jump.Value != 0 {
+					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, "Not used while a jump host is set.")
+				}
 
-	if desktop {
-		extra = append(extra, card("Advanced", jumpField, field("", func(gtx Context) Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions { return ui.Checkbox(gtx, &editor.clipboard, "Share the clipboard") }),
-				layout.Rigid(kit.Gap(4)),
-				layout.Rigid(func(gtx Context) Dimensions {
-					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 3}, "Text you copy here can be pasted there, and the other way round. Turn it off for servers you don't trust.")
-				}),
-			)
-		})))
-	}
-
-	if !desktop {
-		extra = append(extra,
-			card("Advanced",
-				jumpField,
-				field("Proxy command", func(gtx Context) Dimensions {
-					if editor.jump.Value != 0 {
-						return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, "Not used while a jump host is set.")
-					}
-
-					return ui.Field(gtx, &editor.proxy, kit.FieldOpts{Hint: "e.g. cloudflared access ssh --hostname %h", Mono: true})
-				}),
-				field("tmux session", func(gtx Context) Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(func(gtx Context) Dimensions {
-							return ui.Field(gtx, &editor.tmux, kit.FieldOpts{Hint: "e.g. main", Mono: true})
-						}),
-						layout.Rigid(kit.Gap(4)),
-						layout.Rigid(func(gtx Context) Dimensions {
-							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 3}, "Attaches to this tmux session, or creates it, so a reconnect brings back where you were. Run on connect only runs when the session is created. Leave empty for a plain shell.")
-						}),
-					)
-				}),
-				field("Run on connect", func(gtx Context) Dimensions {
-					return ui.Field(gtx, &editor.startup, kit.FieldOpts{Hint: "e.g. cd /srv/app", Mono: true})
-				}),
-				field("SFTP on connect", func(gtx Context) Dimensions {
-					return ui.Segmented(gtx, &editor.sftp, []string{"Default", "Always", "Never"})
-				}),
-				field("SFTP folder", func(gtx Context) Dimensions {
-					return ui.Field(gtx, &editor.sftpDir, kit.FieldOpts{Hint: "e.g. /var/www (home if empty)", Mono: true})
-				}),
-				field("", func(gtx Context) Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(func(gtx Context) Dimensions { return ui.Checkbox(gtx, &editor.forward, "Forward my SSH agent") }),
-						layout.Rigid(kit.Gap(4)),
-						layout.Rigid(func(gtx Context) Dimensions {
-							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 3}, "Lets this server use your local keys. Only for servers you trust.")
-						}),
-					)
-				}),
-			),
-		)
+				return ui.Field(gtx, &editor.proxy, kit.FieldOpts{Hint: "e.g. cloudflared access ssh --hostname %h", Mono: true})
+			}),
+			field("tmux session", func(gtx Context) Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx Context) Dimensions {
+						return ui.Field(gtx, &editor.tmux, kit.FieldOpts{Hint: "e.g. main", Mono: true})
+					}),
+					layout.Rigid(kit.Gap(4)),
+					layout.Rigid(func(gtx Context) Dimensions {
+						return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 3}, "Attaches to this tmux session, or creates it, so a reconnect brings back where you were. Run on connect only runs when the session is created. Leave empty for a plain shell.")
+					}),
+				)
+			}),
+			field("Run on connect", func(gtx Context) Dimensions {
+				return ui.Field(gtx, &editor.startup, kit.FieldOpts{Hint: "e.g. cd /srv/app", Mono: true})
+			}),
+			field("SFTP on connect", func(gtx Context) Dimensions {
+				return ui.Segmented(gtx, &editor.sftp, []string{"Default", "Always", "Never"})
+			}),
+			field("SFTP folder", func(gtx Context) Dimensions {
+				return ui.Field(gtx, &editor.sftpDir, kit.FieldOpts{Hint: "e.g. /var/www (home if empty)", Mono: true})
+			}),
+			field("", func(gtx Context) Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx Context) Dimensions { return ui.Checkbox(gtx, &editor.forward, "Forward my SSH agent") }),
+					layout.Rigid(kit.Gap(4)),
+					layout.Rigid(func(gtx Context) Dimensions {
+						return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 3}, "Lets this server use your local keys. Only for servers you trust.")
+					}),
+				)
+			}),
+		),
 	}
 
 	children = append(children, layout.Rigid(func(gtx Context) Dimensions {
@@ -608,14 +529,6 @@ func (editor *Editor) Layout(gtx Context) bool {
 		),
 	})
 	return closed
-}
-
-func userHint(desktop bool) string {
-	if desktop {
-		return "e.g. Administrator"
-	}
-
-	return "e.g. root"
 }
 
 func (editor *Editor) folderField(gtx Context) Dimensions {
@@ -675,7 +588,6 @@ func (editor *Editor) KeyIndex() int {
 const chevronKey = 100
 
 type authOwner struct {
-	editor  *Editor
-	method  int
-	desktop bool
+	editor *Editor
+	method int
 }

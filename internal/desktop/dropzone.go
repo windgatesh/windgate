@@ -23,8 +23,6 @@ func (app *App) dropText() (title, detail string, ok bool) {
 	switch {
 	case pane == nil:
 		return "Open a session first", "Drop files on an SSH session to upload them.", false
-	case pane.desk != nil:
-		return desktopDropTitle, desktopDropHint, false
 	case pane.sess.Kind != session.SSH:
 		return "Drop to paste the paths", "They are typed into " + pane.sess.Title() + ".", true
 	}

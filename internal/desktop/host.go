@@ -70,7 +70,7 @@ func (app *App) UpdateSettings(settings config.Settings) {
 
 func (app *App) ConnectSplit(host vault.Host) {
 	if tab := app.ws.current(); tab != nil && tab.active != nil {
-		app.splitWith(app.newHostPane(host), true)
+		app.splitWith(app.newSSHPane(host), true)
 		app.sftpOnConnect(host)
 		return
 	}
@@ -137,11 +137,6 @@ func (app *App) handleDrop(paths []string) {
 		return
 	}
 
-	if pane.desk != nil {
-		app.toasts.Info(desktopDropTitle, desktopDropHint)
-		return
-	}
-
 	if pane.sess.Kind != session.SSH {
 		quoted := make([]string, len(paths))
 
@@ -149,7 +144,7 @@ func (app *App) handleDrop(paths []string) {
 			quoted[index] = `"` + path + `"`
 		}
 
-		pane.term.SendText(strings.Join(quoted, " "))
+		pane.view.SendText(strings.Join(quoted, " "))
 		app.Invalidate()
 		return
 	}
@@ -182,6 +177,5 @@ func (app *App) OpenURL(link string) { openURL(link) }
 func (app *App) syncLive() {
 	app.hideAddrs.Store(app.settings.HideAddresses)
 	app.keepAlive.Store(int64(app.settings.KeepAlive))
-	app.clipMode.Store(app.settings.Clipboard)
 	app.autoUpdate.Store(app.settings.AutoUpdate)
 }

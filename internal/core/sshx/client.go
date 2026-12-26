@@ -21,10 +21,7 @@ const (
 	termType    = "xterm-256color"
 )
 
-var (
-	ErrHostKeyRejected = errors.New("server key rejected")
-	ErrNotSSH          = errors.New("this host uses Remote Desktop, not SSH")
-)
+var ErrHostKeyRejected = errors.New("server key rejected")
 
 type HostKeyInfo struct {
 	Host           string
@@ -76,10 +73,6 @@ func (client *Client) Close() error {
 }
 
 func Dial(ctx context.Context, target Target, store *vault.Vault, hooks Hooks, keepAlive time.Duration) (*Client, error) {
-	if target.Host.RDP() {
-		return nil, ErrNotSSH
-	}
-
 	progress := hooks.Progress
 
 	if progress == nil {

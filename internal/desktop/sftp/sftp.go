@@ -427,13 +427,13 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 
 			return kit.Rise(gtx, shown, image.Pt(0, gtx.Dp(folderRise)), func(gtx Context) Dimensions {
 				return ui.List(gtx, &panel.list, len(drawn), func(gtx Context, index int) Dimensions {
-				entry := drawn[index]
+					entry := drawn[index]
 
-				if _, ok := ghosts[entry.Name]; ok {
-					return panel.ghostRow(app, gtx, entry, flying[entry.Name])
-				}
+					if _, ok := ghosts[entry.Name]; ok {
+						return panel.ghostRow(app, gtx, entry, flying[entry.Name])
+					}
 
-				return panel.entryRow(app, gtx, conn, cwd, entries, entry, flying[entry.Name])
+					return panel.entryRow(app, gtx, conn, cwd, entries, entry, flying[entry.Name])
 				})
 			})
 		}),

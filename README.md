@@ -30,7 +30,7 @@
 - Its own VT emulator: truecolor, alternate screen, scrollback and reflow on resize
 - GPU glyph rasterizer with color emoji and ligatures
 - Tabs you can drag to reorder, split panes, and both restored on launch
-- Full screen with F11, for a terminal or a remote desktop on its own
+- Full screen with F11, for a terminal on its own
 - Broadcast input, scrollback search, clickable links, mouse reporting, OSC 7, 8 and 52, session logs
 - A background image behind the terminal, with its own dim and opacity
 
@@ -39,7 +39,6 @@
 - Import from `~/.ssh/config` and Bitvise profiles, and Search Everywhere with Ctrl+Shift+P
 - Password, key, SSH agent and keyboard-interactive sign in, jump hosts, keep-alive and reconnect
 - Host key verification, certificates, agent forwarding and FIDO keys, and a command to run on connect
-- Remote Desktop (RDP) hosts in tabs and split panes, with a shared clipboard, live resizing and SSH jump hosts
 
 ### <img src=".github/icons/wrench.svg" width="16" height="16" alt="" /> Tools
 - Keychain with ed25519 generation and import, and a detail panel with the fingerprint, public key and the hosts that use each key
@@ -130,15 +129,14 @@ Run with `WINDGATE_DIAG=<folder>` to write the frame rate, memory stats and CPU 
 | UI | Gio 0.10 (Direct3D 11, Metal, Vulkan), Lucide and Phosphor icons, Geist and JetBrains Mono |
 | Terminal | `libs/vt` emulator, `libs/pty` (ConPTY, `/dev/ptmx`), `libs/glyphs` rasterizer |
 | SSH | `golang.org/x/crypto/ssh`, `pkg/sftp` |
-| RDP | `libs/gordp`, a patched copy of gordp |
 | Storage | XChaCha20-Poly1305 vault, key wrapped with DPAPI, Keychain or Secret Service, and/or Argon2id |
 
 ```
 windgate/
 ├── cmd/windgate/          # entry point
 ├── internal/
-│   ├── core/              # no UI: sessions, SSH, RDP, vault, tunnels, transfers, backup, updates
-│   ├── common/            # shared UI: kit, terminal and remote desktop views, themes, icons, fonts
+│   ├── core/              # no UI: sessions, SSH, vault, tunnels, transfers, backup, updates
+│   ├── common/            # shared UI: kit, terminal view, themes, icons, fonts
 │   ├── desktop/           # the desktop app: sidebar, tabs, split panes and every panel
 │   ├── mcp/               # the Model Context Protocol server
 │   └── platform/          # OS integration: shells, file drop, keyring, Hello, app icon
@@ -146,7 +144,6 @@ windgate/
 │   ├── vt/                # terminal emulator
 │   ├── pty/               # pseudo terminals (ConPTY, Unix)
 │   ├── glyphs/            # glyph rasterizer
-│   ├── gordp/             # vendored gordp (RDP)
 │   └── gio/               # vendored Gio
 └── packaging/             # release scripts, installer and icons
 ```

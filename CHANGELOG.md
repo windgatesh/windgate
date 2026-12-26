@@ -4,16 +4,7 @@ All notable changes to Windgate (formerly Boreal) are listed here. Versions foll
 
 ## Unreleased
 
-Windgate opens Remote Desktop hosts next to your terminals, any pane can fill the whole screen, and Windgate opens and connects with motion of its own.
-
-### Remote Desktop
-- Hosts can use RDP. Pick it when you add a host, or type `rdp://user@server` in Search Everywhere.
-- The remote desktop opens in a tab or a split pane, and its resolution and scaling follow the pane when the server allows it. Otherwise the picture is scaled to fit.
-- Text copied on either side can be pasted on the other. Each host can turn this off.
-- The keyboard button in the title bar sends Ctrl+Alt+Del, the Start menu or Task Manager.
-- RDP hosts can be reached through an SSH jump host.
-- The server's certificate is shown the first time you connect and again if it changes, before your password is sent.
-- AI clients connected over MCP can't use RDP hosts.
+Any pane can fill the whole screen, and Windgate opens and connects with motion of its own.
 
 ### Full screen
 - F11, or the button in the title bar, hides the sidebar, the tabs and the panels and leaves only the pane you are in. Move the pointer to the top edge to see the bar. Programs in the terminal no longer receive F11.
@@ -24,7 +15,7 @@ Windgate opens Remote Desktop hosts next to your terminals, any pane can fill th
 - The welcome phrase comes out from behind the logo as the logo rises.
 - Step titles rise out of a soft edge, going back plays the motion the other way, and the title, Back, Skip and Continue stay in the same place in every step.
 - The welcome shows a small Windgate that follows what you choose. It previews a theme when you point at it, types with your shell, font and cursor, fills the lock screen as you type your master password, and ticks each server as it is imported. The last step answers to the keys you press, and Ctrl+Shift+P opens Search Everywhere.
-- Shells, fonts, cursors and the app icon are picked from cards that show how they look. The hosts found in `~/.ssh/config` are listed before you import them, and you can start a new SSH or Remote Desktop host from there.
+- Shells, fonts, cursors and the app icon are picked from cards that show how they look. The hosts found in `~/.ssh/config` are listed before you import them, and you can start a new host from there.
 - The last step presses each shortcut and the small Windgate does what it says. Point at one to see it.
 - Skip moves to the next step instead of closing the welcome. Escape still closes it.
 - Finishing the welcome turns the small Windgate into the real one: it grows until it fills the window, and the start screen comes in as it settles.

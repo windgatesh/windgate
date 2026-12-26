@@ -33,7 +33,7 @@ type Panel struct {
 	add      widget.Clickable
 	emptyAdd widget.Clickable
 	list     kit.ScrollList
-	moving     kit.Rows
+	moving   kit.Rows
 	menu     kit.Menu
 	rows     map[string]*fwdRow
 	groups   map[string]*widget.Clickable
@@ -387,7 +387,7 @@ func NewEditor(app base.Host, forward vault.Forward) *Editor {
 		}
 	}
 
-	for _, host := range vault.SSHHosts(app.Vault().Snapshot().Hosts) {
+	for _, host := range app.Vault().Snapshot().Hosts {
 		editor.hostIDs = append(editor.hostIDs, host.ID)
 		editor.names = append(editor.names, host.Title())
 

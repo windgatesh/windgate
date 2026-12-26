@@ -296,10 +296,9 @@ const (
 
 var (
 	hostKinds = []struct {
-		symbol         *icons.Icon
-		name, protocol string
+		symbol *icons.Icon
+		name   string
 	}{
-		{icons.Terminal, "SSH", vault.ProtocolSSH},
-		{icons.LucideMonitor, "Remote Desktop", vault.ProtocolRDP},
+		{icons.Terminal, "SSH"},
 	}
 )

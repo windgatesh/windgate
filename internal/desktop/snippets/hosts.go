@@ -28,7 +28,7 @@ type HostPicker struct {
 }
 
 func NewHostPicker(app base.Host, snippet vault.Snippet) *HostPicker {
-	hosts := vault.SSHHosts(app.Vault().Snapshot().Hosts)
+	hosts := app.Vault().Snapshot().Hosts
 
 	sort.SliceStable(hosts, func(index, next int) bool {
 		if hosts[index].Group != hosts[next].Group {

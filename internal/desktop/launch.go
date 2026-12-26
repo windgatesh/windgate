@@ -82,10 +82,10 @@ func (app *App) openLaunch(request launch.Request) {
 		return
 	}
 
-	pane := app.newHostPane(host)
+	pane := app.newSSHPane(host)
 	app.ws.addTab(pane)
 
-	if request.Kind != launch.KindSFTP || host.RDP() {
+	if request.Kind != launch.KindSFTP {
 		app.sftpOnConnect(host)
 		return
 	}
@@ -107,7 +107,7 @@ func (app *App) launchHost(request launch.Request) (vault.Host, bool) {
 
 func (app *App) savedHost(host vault.Host) vault.Host {
 	for _, saved := range app.vault.Snapshot().Hosts {
-		if saved.Protocol == host.Protocol && saved.Address == host.Address && (host.Username == "" || saved.Username == host.Username) && (host.Port == vault.DefaultPort(host.Protocol) || saved.Port == host.Port) {
+		if saved.Address == host.Address && (host.Username == "" || saved.Username == host.Username) && (host.Port == 22 || saved.Port == host.Port) {
 			return saved
 		}
 	}

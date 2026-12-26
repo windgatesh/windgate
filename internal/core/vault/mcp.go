@@ -20,7 +20,7 @@ type MCPPolicy struct {
 }
 
 func (policy MCPPolicy) Allows(host Host) bool {
-	if !policy.Enabled || host.RDP() {
+	if !policy.Enabled {
 		return false
 	}
 

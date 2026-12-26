@@ -31,7 +31,7 @@ type Panel struct {
 	add      widget.Clickable
 	emptyAdd widget.Clickable
 	list     kit.ScrollList
-	moving     kit.Rows
+	moving   kit.Rows
 	menu     kit.Menu
 	rows     map[string]*kit.Row
 	run      map[string]*widget.Clickable

@@ -81,7 +81,6 @@ type chrome struct {
 	splitD     widget.Clickable
 	toolPanel  widget.Clickable
 	fullscreen widget.Clickable
-	remoteKeys remoteKeys
 	minimize   widget.Clickable
 	maximize   widget.Clickable
 	close      widget.Clickable
@@ -628,10 +627,6 @@ func (chrome *chrome) header(app *App, gtx Context) Dimensions {
 		layout.Flexed(1, func(gtx Context) Dimensions { return chrome.tabStrip(app, gtx) }),
 		layout.Rigid(kit.Gap(8)),
 	)
-
-	if pane != nil && pane.desk != nil {
-		children = append(children, layout.Rigid(func(gtx Context) Dimensions { return chrome.remoteKeys.layout(app, gtx, pane) }))
-	}
 
 	if pane != nil {
 		children = append(children, icon(&chrome.splitR, icons.SplitRight, "Split right", "Ctrl+Shift+D"), icon(&chrome.splitD, icons.SplitDown, "Split down", "Ctrl+Shift+E"), icon(&chrome.fullscreen, icons.Fullscreen, fullscreenLabel(false), fullscreenShortcut))

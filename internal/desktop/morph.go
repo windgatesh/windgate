@@ -65,11 +65,7 @@ func (app *App) workspaceSpot(gtx Context) (shape block.Shape, ok bool) {
 }
 
 func (pane *Pane) cursor(gtx Context) (shape block.Shape, ok bool) {
-	if pane.term == nil {
-		return block.Shape{}, false
-	}
-
-	area, ok := pane.term.CursorArea()
+	area, ok := pane.view.CursorArea()
 	return block.Of(area, float32(gtx.Dp(1))), ok
 }
 
