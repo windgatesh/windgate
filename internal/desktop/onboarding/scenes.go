@@ -200,13 +200,20 @@ func (intro *Intro) scene(gtx Context) {
 	intro.drawReplica(gtx, intro.frameShape(gtx, stage, visible), intro.step, visible)
 	intro.fadeHome(gtx, step, shown)
 
-	if intro.blocks[0].Shape() == (block.Shape{}) {
+	targets := intro.shapes(gtx, stage)
+
+	if intro.step == stepHome && intro.former == noStep && since < caretAt && !kit.Still() {
+		folded := intro.phraseEnd
+		folded.Y, folded.Height = folded.Y+folded.Height/2, 0
+
 		for index := range intro.blocks {
-			intro.blocks[index].Set(block.Cursor(size, gtx.Metric.PxPerDp))
+			intro.blocks[index].Set(folded)
 		}
+
+		gtx.Execute(op.InvalidateCmd{})
+		return
 	}
 
-	targets := intro.shapes(gtx, stage)
 	tint := paper(intro.app.Kit().Th)
 
 	switch intro.step {

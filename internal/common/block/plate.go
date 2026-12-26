@@ -4,19 +4,29 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"runtime"
+	"sync"
 	"time"
+
+	"gioui.org/f32"
+
+	"github.com/windgatesh/windgate/internal/common/mark"
+	"github.com/windgatesh/windgate/internal/common/silk"
 )
 
 const (
-	pixelBytes = 4
-	opaque     = 255
+	pixelBytes  = 4
+	opaque      = 255
+	maxPainters = 6
 )
 
 type Plate struct {
-	Base   color.NRGBA
-	Tint   color.NRGBA
+	Look   silk.Look
+	Glyph  color.NRGBA
 	Corner int
 	Scale  float32
+	Mark   float32
+	Lift   float32
 }
 
 func (plate Plate) Paint(pixels []byte, size image.Point, elapsed time.Duration) {
@@ -24,47 +34,70 @@ func (plate Plate) Paint(pixels []byte, size image.Point, elapsed time.Duration)
 		return
 	}
 
-	clear(pixels[:size.X*size.Y*pixelBytes])
+	moment := Opening(elapsed, size, plate.Scale, float32(plate.Corner))
+	cloth := silk.Weave(plate.Look, size, elapsed)
+	painters := min(runtime.NumCPU(), maxPainters)
+	var group sync.WaitGroup
 
-	window, cursor, opacity := Opening(elapsed, size, plate.Scale, float32(plate.Corner))
-	draw := func(shape Shape, tint color.NRGBA) {
-		if opacity <= 0 || shape.Width <= 0 {
-			return
-		}
-
-		center := shape.Center()
-		fill(pixels, size, box{center.X, center.Y, shape.Width, shape.Height, shape.Radius}, tint, opacity)
+	for painter := range painters {
+		group.Go(func() {
+			for y := painter * size.Y / painters; y < (painter+1)*size.Y/painters; y++ {
+				plate.paintRow(pixels[y*size.X*pixelBytes:][:size.X*pixelBytes], cloth, moment, y)
+			}
+		})
 	}
-	draw(window, plate.Base)
-	draw(cursor, plate.Tint)
 
-	plate.trim(pixels, size)
+	group.Wait()
+	plate.paintMark(pixels, size, moment)
 }
 
-func (plate Plate) trim(pixels []byte, size image.Point) {
-	corner := min(plate.Corner, size.X/2, size.Y/2)
-	whole := box{float32(size.X) / 2, float32(size.Y) / 2, float32(size.X), float32(size.Y), float32(corner)}
+func (plate Plate) paintRow(row []byte, cloth *silk.Cloth, moment Moment, y int) {
+	clear(row)
+	window, middle := moment.Window, moment.Window.Center()
+	outer := box{middle.X, middle.Y, window.Width, window.Height, window.Radius}
+	inner := box{middle.X, middle.Y, window.Width - 2*plate.Scale, window.Height - 2*plate.Scale, window.Radius - plate.Scale}
+	left, right := max(int(window.X)-1, 0), min(int(window.X+window.Width)+2, len(row)/pixelBytes)
+	top, bottom := int(window.Y)-1, int(window.Y+window.Height)+2
 
-	for line := range 2 * corner {
-		y := line
+	if y < top || y >= bottom || left >= right {
+		return
+	}
 
-		if line >= corner {
-			y = size.Y - 1 - (line - corner)
+	cloth.PaintRow(row, y, left, right)
+	rim := int(plate.Scale) + 3
+	side := rim
+
+	if y < top+int(window.Radius)+rim || y >= bottom-int(window.Radius)-rim {
+		side = int(window.Radius) + rim
+	}
+
+	edge := y < top+rim || y >= bottom-rim
+
+	for x := left; x < right; x++ {
+		if moment.Opacity >= 1 && !edge && x == left+side && x < right-side {
+			x = right - side
 		}
 
-		for side := range 2 * corner {
-			x := side
+		across, down := float32(x)+0.5, float32(y)+0.5
+		cover := outer.cover(across, down)
+		pixel := row[x*pixelBytes:][:pixelBytes]
+		blend(pixel, plate.Glyph, moment.Rim*(1-inner.cover(across, down)))
 
-			if side >= corner {
-				x = size.X - 1 - (side - corner)
-			}
+		for index := range pixel {
+			pixel[index] = uint8(float32(pixel[index])*cover*moment.Opacity + 0.5)
+		}
+	}
+}
 
-			pixel := pixels[(y*size.X+x)*pixelBytes:][:pixelBytes]
-			cover := whole.cover(float32(x)+0.5, float32(y)+0.5)
+func (plate Plate) paintMark(pixels []byte, size image.Point, moment Moment) {
+	center := f32.Pt(float32(size.X)/2, float32(size.Y)/2-plate.Lift*moment.Lifted)
+	mask, corner := mark.Mask(plate.Mark*moment.Mark, center)
+	area := mask.Rect.Add(corner).Intersect(image.Rectangle{Max: size})
 
-			for index := range pixel {
-				pixel[index] = uint8(float32(pixel[index])*cover + 0.5)
-			}
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			cover := float32(mask.AlphaAt(x-corner.X, y-corner.Y).A) / opaque
+			blend(pixels[(y*size.X+x)*pixelBytes:][:pixelBytes], plate.Glyph, cover*moment.Opacity)
 		}
 	}
 }
@@ -76,37 +109,6 @@ func (box box) cover(x, y float32) float32 {
 	awayY := abs(y-box.centerY) - box.height/2 + box.radius
 	outside := float32(math.Hypot(float64(max(awayX, 0)), float64(max(awayY, 0)))) + min(max(awayX, awayY), 0) - box.radius
 	return min(max(0.5-outside, 0), 1)
-}
-
-func fill(pixels []byte, size image.Point, box box, tint color.NRGBA, opacity float32) {
-	left, right := max(int(box.centerX-box.width/2)-1, 0), min(int(box.centerX+box.width/2)+2, size.X)
-	top, bottom := max(int(box.centerY-box.height/2)-1, 0), min(int(box.centerY+box.height/2)+2, size.Y)
-	rim := int(box.radius) + 3
-
-	for y := top; y < bottom; y++ {
-		row := pixels[y*size.X*pixelBytes:][:size.X*pixelBytes]
-		plain := opacity >= 1 && y >= top+rim && y < bottom-rim && left+rim < right-rim
-
-		if plain {
-			solid(row[(left+rim)*pixelBytes:(right-rim)*pixelBytes], tint)
-		}
-
-		for x := left; x < right; x++ {
-			if plain && x == left+rim {
-				x = right - rim
-			}
-
-			blend(row[x*pixelBytes:][:pixelBytes], tint, opacity*box.cover(float32(x)+0.5, float32(y)+0.5))
-		}
-	}
-}
-
-func solid(line []byte, tint color.NRGBA) {
-	copy(line, []byte{tint.B, tint.G, tint.R, opaque})
-
-	for done := pixelBytes; done < len(line); done *= 2 {
-		copy(line[done:], line[:done])
-	}
 }
 
 func blend(pixel []byte, tint color.NRGBA, share float32) {

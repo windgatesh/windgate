@@ -9,42 +9,60 @@ import (
 )
 
 const (
-	appearTime = 200 * time.Millisecond
-	blinkOff   = 430 * time.Millisecond
-	blinkOn    = 680 * time.Millisecond
-	growAt     = 1000 * time.Millisecond
-	growTime   = 820 * time.Millisecond
-	Length     = growAt + growTime
+	appearFade = 220 * time.Millisecond
+	appearTime = 560 * time.Millisecond
+	appearFrom = 0.78
+	gatherAt   = 620 * time.Millisecond
+	gatherTime = 200 * time.Millisecond
+	gatherBy   = 0.06
+	GrowAt     = gatherAt + gatherTime
+	growTime   = 1120 * time.Millisecond
+	Length     = GrowAt + growTime
+	liftAt     = GrowAt + 340*time.Millisecond
+	liftTime   = 1000 * time.Millisecond
 	growRate   = 9
+
+	tileSide   = 128
+	tileRadius = 30
+	tileMark   = 0.56
+	tileRim    = 0.2
 
 	CursorWidth  = 26
 	CursorHeight = 34
 	CursorRadius = 7
 )
 
+type Moment struct {
+	Window                     Shape
+	Opacity, Rim, Mark, Lifted float32
+}
+
 func Cursor(size image.Point, scale float32) Shape {
 	return Around(layout.FPt(size).Div(2), CursorWidth*scale, CursorHeight*scale, CursorRadius*scale)
 }
 
-func Opening(elapsed time.Duration, size image.Point, scale, corner float32) (window, cursor Shape, opacity float32) {
-	appeared := glide(elapsed, appearTime)
-
-	if elapsed >= blinkOff && elapsed < blinkOn {
-		return Shape{}, Shape{}, 0
-	}
-
-	cursor = Cursor(size, scale*(0.6+0.4*appeared))
-
-	if elapsed < growAt {
-		return Shape{}, cursor, appeared
-	}
-
+func Opening(elapsed time.Duration, size image.Point, scale, corner float32) Moment {
+	gathered := math.Sin(math.Pi / 2 * float64(share(elapsed-gatherAt, gatherTime)))
+	tile := (appearFrom + (1-appearFrom)*glide(elapsed, appearTime)) * (1 - gatherBy*float32(gathered))
+	grown := glide(elapsed-GrowAt, growTime)
 	whole := Shape{Width: float32(size.X), Height: float32(size.Y), Radius: corner}
-	return cursor.Toward(whole, glide(elapsed-growAt, growTime)), cursor, 1
+	start := Around(layout.FPt(size).Div(2), tileSide*scale*tile, tileSide*scale*tile, tileRadius*scale*tile)
+
+	return Moment{
+		Window:  start.Toward(whole, grown),
+		Opacity: share(elapsed, appearFade),
+		Rim:     tileRim * (1 - grown),
+		Mark:    tileMark*tile + (1-tileMark*tile)*grown,
+		Lifted:  glide(elapsed-liftAt, liftTime),
+	}
+}
+
+func share(elapsed, whole time.Duration) float32 {
+	return min(max(float32(elapsed.Seconds()/whole.Seconds()), 0), 1)
 }
 
 func glide(elapsed, whole time.Duration) float32 {
-	return Glide(float32(elapsed.Seconds() / whole.Seconds()))
+	return Glide(share(elapsed, whole))
 }
 
 func Glide(progress float32) float32 {

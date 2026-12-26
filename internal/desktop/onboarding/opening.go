@@ -2,8 +2,10 @@ package onboarding
 
 import (
 	"image"
+	"math"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -22,14 +24,15 @@ import (
 
 const (
 	homePhrase  = "Your servers,\n" + phraseLast
-	homeMark    = unit.Dp(60)
+	HomeMark    = unit.Dp(60)
 	homeSize    = unit.Sp(50)
 	homeSmall   = unit.Sp(34)
 	homeGap     = unit.Dp(34)
 	homeRise    = unit.Dp(20)
 	homeStagger = 90 * time.Millisecond
 	homeTime    = 850 * time.Millisecond
-	homeAt      = block.Length + 220*time.Millisecond
+	homeAt      = block.Length - 160*time.Millisecond
+	caretAt     = 620 * time.Millisecond
 	homeRested  = time.Minute
 	markTime    = 900 * time.Millisecond
 
@@ -68,8 +71,7 @@ func (intro *Intro) opening(gtx Context) bool {
 		return false
 	}
 
-	_, cursor, opacity := block.Opening(elapsed, gtx.Constraints.Max, gtx.Metric.PxPerDp, 0)
-	cursor.Draw(gtx, kit.Fade(paper(intro.app.Kit().Th), opacity))
+	intro.drawOpening(gtx, elapsed)
 
 	if intro.finishArrival != nil {
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(hiddenFrame)})
@@ -78,6 +80,27 @@ func (intro *Intro) opening(gtx Context) bool {
 
 	gtx.Execute(op.InvalidateCmd{})
 	return true
+}
+
+func (intro *Intro) drawOpening(gtx Context, elapsed time.Duration) {
+	size := gtx.Constraints.Max
+	measured := op.Record(gtx.Ops)
+	intro.home(gtx, size)
+	measured.Stop()
+
+	moment := block.Opening(elapsed, size, gtx.Metric.PxPerDp, 0)
+	area, corner := moment.Window.Area(), moment.Window.Corner()
+	ink := paper(intro.normal)
+	defer paint.PushOpacity(gtx.Ops, moment.Opacity).Pop()
+	window := clip.UniformRRect(area, corner).Push(gtx.Ops)
+	intro.drawCloth(gtx)
+	window.Pop()
+	kit.Border(gtx, area, corner, gtx.Metric.PxPerDp, kit.Fade(ink, moment.Rim))
+
+	logo := layout.FPt(mark.Size(gtx, intro.normal.Name, HomeMark))
+	middle := layout.FPt(size).Div(2).Sub(f32.Pt(0, intro.Lift()*moment.Lifted))
+	defer op.Affine(f32.AffineId().Scale(logo.Div(2), f32.Pt(moment.Mark, moment.Mark)).Offset(middle.Sub(logo.Div(2)))).Push(gtx.Ops).Pop()
+	mark.Paint(gtx, intro.normal.Name, HomeMark, ink)
 }
 
 func (intro *Intro) pressedAny(gtx Context) (pressed bool) {
@@ -151,17 +174,31 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 		return layout.Rigid(func(gtx Context) Dimensions { return kit.Rise(gtx, shown, image.Pt(0, gtx.Dp(homeRise)), content) })
 	}
 
+	arriving := intro.former == noStep && !kit.Still()
+	logoRise := rise
+
+	if arriving {
+		logoRise = func(content layout.Widget) layout.FlexChild { return layout.Rigid(content) }
+	}
+
 	gtx.Constraints = layout.Exact(size)
 	layout.Center.Layout(gtx, func(gtx Context) Dimensions {
 		dims := layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
-			rise(func(gtx Context) Dimensions {
+			logoRise(func(gtx Context) Dimensions {
+				if arriving {
+					logo = mark.Size(gtx, ui.Th.Name, HomeMark)
+					unlifted := intro.Lift() * (1 - block.Opening(gtx.Now.Sub(intro.openAt), size, 1, 0).Lifted)
+					defer op.Affine(f32.AffineId().Offset(f32.Pt(0, unlifted))).Push(gtx.Ops).Pop()
+					return mark.Paint(gtx, ui.Th.Name, HomeMark, paper(ui.Th))
+				}
+
 				progress := float32(clamp01(since.Seconds() / markTime.Seconds()))
 
 				if kit.Still() {
 					progress = 1
 				}
 
-				dims := mark.Assemble(gtx, ui.Th.Name, homeMark, ui.Th.Text, progress, 1)
+				dims := mark.Assemble(gtx, ui.Th.Name, HomeMark, ui.Th.Text, progress, 1)
 				logo = dims.Size
 				return dims
 			}),
@@ -174,6 +211,7 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 			layout.Rigid(kit.Gap(homeGap)),
 			rise(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.begin, kit.Primary, nil, "Get started") }),
 		)
+		intro.lift.Store(math.Float32bits(float32(dims.Size.Y-logo.Y) / 2))
 		line := float32(phrase.Y) / phraseLines
 		top := float32(size.Y-dims.Size.Y)/2 + float32(logo.Y+gtx.Dp(homeGap)) + line*(phraseLines-1)
 		left := float32(size.X+intro.lastLine(gtx, style))/2 + line*phraseGap

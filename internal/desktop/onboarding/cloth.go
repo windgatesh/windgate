@@ -28,6 +28,10 @@ type cloth struct {
 	calm         kit.Anim
 }
 
+func clothArrived(elapsed time.Duration) float32 {
+	return share(elapsed-block.GrowAt, clothIn)
+}
+
 func (intro *Intro) drawCloth(gtx Context) {
 	cloth := &intro.cloth
 	size := gtx.Constraints.Max
@@ -45,7 +49,8 @@ func (intro *Intro) drawCloth(gtx Context) {
 	level = cloth.shown.Animate(gtx, level, clothSlide)
 	shift := cloth.moved.Animate(gtx, float32(intro.step)*clothShift, clothSlide)
 	calm = cloth.calm.Animate(gtx, calm, clothSlide)
-	arrived := share(gtx.Now.Sub(intro.openAt)-block.Length, clothIn)
+	elapsed := gtx.Now.Sub(intro.openAt)
+	arrived := clothArrived(elapsed)
 
 	if kit.Still() {
 		arrived = 1
@@ -61,5 +66,5 @@ func (intro *Intro) drawCloth(gtx Context) {
 		Strength: level * arrived,
 		Shift:    shift,
 		Calm:     calm,
-	})
+	}, elapsed)
 }

@@ -32,28 +32,24 @@ type Look struct {
 }
 
 type Silk struct {
-	start, drawn time.Time
-	image        paint.ImageOp
-	last         Look
-	ready        bool
+	drawn time.Time
+	image paint.ImageOp
+	last  Look
+	ready bool
 }
 
-func (silk *Silk) Layout(gtx layout.Context, look Look) {
+func (silk *Silk) Layout(gtx layout.Context, look Look, elapsed time.Duration) {
 	size := gtx.Constraints.Max
 
 	if size.X <= 0 || size.Y <= 0 || look.Strength <= 0 {
 		return
 	}
 
-	if silk.start.IsZero() {
-		silk.start = gtx.Now
-	}
-
 	moving := !kit.Still()
 	seconds := float64(stillSeconds)
 
 	if moving {
-		seconds += gtx.Now.Sub(silk.start).Seconds()
+		seconds += elapsed.Seconds()
 	}
 
 	if !silk.ready || look != silk.last || moving && gtx.Now.Sub(silk.drawn) >= frameEvery {

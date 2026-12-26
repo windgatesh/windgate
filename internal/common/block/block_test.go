@@ -8,30 +8,28 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
+
+	"github.com/windgatesh/windgate/internal/common/silk"
 )
 
-func TestWindowGrowsBehindTheCursor(t *testing.T) {
+func TestTileBecomesTheWindow(t *testing.T) {
 	size := image.Pt(600, 400)
 	pixels := make([]byte, size.X*size.Y*pixelBytes)
-	plate := Plate{Base: color.NRGBA{R: 10, G: 10, B: 10, A: 255}, Tint: color.NRGBA{R: 240, G: 240, B: 240, A: 255}, Corner: 8, Scale: 1}
-	at := func(x, y int) [2]byte {
-		offset := (y*size.X + x) * pixelBytes
-		return [2]byte{pixels[offset], pixels[offset+3]}
-	}
-	light, dark, nothing := [2]byte{240, 255}, [2]byte{10, 255}, [2]byte{}
+	plate := Plate{Look: silk.Look{Base: color.NRGBA{R: 10, G: 10, B: 10, A: 255}}, Corner: 8, Scale: 1, Mark: 60}
+	alpha := func(x, y int) byte { return pixels[(y*size.X+x)*pixelBytes+3] }
 
 	for _, test := range []struct {
-		elapsed              time.Duration
-		middle, side, corner [2]byte
+		elapsed time.Duration
+		want    [3]byte
 	}{
-		{appearTime, light, nothing, nothing},
-		{blinkOff, nothing, nothing, nothing},
-		{Length, light, dark, nothing},
+		{0, [3]byte{}},
+		{gatherAt, [3]byte{opaque, 0, 0}},
+		{Length, [3]byte{opaque, opaque, 0}},
 	} {
 		plate.Paint(pixels, size, test.elapsed)
 
-		if got := [3][2]byte{at(300, 200), at(1, 200), at(0, 0)}; got != [3][2]byte{test.middle, test.side, test.corner} {
-			t.Errorf("at %v got %v, want %v %v %v", test.elapsed, got, test.middle, test.side, test.corner)
+		if got := [3]byte{alpha(300, 200), alpha(1, 200), alpha(0, 0)}; got != test.want {
+			t.Errorf("at %v got middle, side and corner %v, want %v", test.elapsed, got, test.want)
 		}
 	}
 }
@@ -79,6 +77,6 @@ func BenchmarkPlate(b *testing.B) {
 	pixels := make([]byte, size.X*size.Y*pixelBytes)
 
 	for b.Loop() {
-		Plate{Corner: 12, Scale: 1.5}.Paint(pixels, size, growAt+growTime/2)
+		Plate{Corner: 12, Scale: 1.5, Mark: 90}.Paint(pixels, size, Length)
 	}
 }

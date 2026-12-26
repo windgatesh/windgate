@@ -85,6 +85,7 @@ type Intro struct {
 	cloth   cloth
 
 	phraseEnd block.Shape
+	lift      atomic.Uint32
 	typedLen  int
 	skipped   atomic.Bool
 

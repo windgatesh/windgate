@@ -36,14 +36,16 @@ func (app *App) arrive(window uintptr) {
 		return
 	}
 
-	plate := block.Plate{Base: theme.Solid(app.th().Window), Tint: theme.Solid(app.th().Text)}
+	th := app.th()
+	plate := block.Plate{Glyph: theme.Solid(th.Text)}
 
 	shown := splash.Show(window, splash.Scene{
 		Length: onboarding.ArrivalLength,
 		Dim:    onboarding.ArrivalDim,
 		Ready:  func() bool { return Frames.Load() > 0 },
 		Paint: func(pixels []byte, size image.Point, corner int, scale float32, elapsed time.Duration) {
-			plate.Corner, plate.Scale = corner, scale
+			plate.Corner, plate.Scale, plate.Mark = corner, scale, float32(onboarding.HomeMark)*scale
+			plate.Look, plate.Lift = onboarding.ArrivalLook(th, elapsed), intro.Lift()
 			plate.Paint(pixels, size, elapsed)
 		},
 		Pressed: func() {
