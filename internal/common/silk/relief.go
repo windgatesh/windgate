@@ -22,7 +22,6 @@ const (
 	slope     = 0.17 * fieldHeight / 2
 
 	calmReach = 0.62
-	calmFloor = 0.45
 )
 
 var (
@@ -143,12 +142,25 @@ func (relief *relief) softened(row, column int) float64 {
 	return (across(above) + 2*across(&relief.raw[row]) + across(below)) / 16
 }
 
-func (relief *relief) glow(row, column int, calmAt float64) float64 {
-	across, down := (float64(column)+0.5)/fieldWidth, (float64(row)+0.5)/fieldHeight
-	even := relief.light[row][column] * relief.balance.at(across, down)
-	shade := tone(even)
+func (relief *relief) glow(across, down, calmAt, floor float64) float64 {
+	shade := tone(relief.at(across, down) * relief.balance.at(across, down))
 	away := math.Sqrt((across-calmAt)*(across-calmAt)*2.25+(down-0.5)*(down-0.5)) / calmReach
-	return shade * (calmFloor + (1-calmFloor)*smooth(away))
+	return shade * (floor + (1-floor)*smooth(away))
+}
+
+func (relief *relief) at(across, down float64) float64 {
+	left, partAcross := cellAt(across, fieldWidth)
+	top, partDown := cellAt(down, fieldHeight)
+	above, below := &relief.light[top], &relief.light[top+1]
+	upper := above[left] + (above[left+1]-above[left])*partAcross
+	lower := below[left] + (below[left+1]-below[left])*partAcross
+	return upper + (lower-upper)*partDown
+}
+
+func cellAt(position float64, cells int) (first int, part float64) {
+	at := min(max(position*float64(cells)-0.5, 0), float64(cells-1))
+	first = min(int(at), cells-2)
+	return first, at - float64(first)
 }
 
 func smooth(progress float64) float64 {

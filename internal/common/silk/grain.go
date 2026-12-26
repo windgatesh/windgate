@@ -34,14 +34,5 @@ var grain = sync.OnceValue(func() paint.ImageOp {
 })
 
 func paintGrain(ops *op.Ops, size image.Point) {
-	tile := grain()
-
-	for top := 0; top < size.Y; top += grainTile {
-		for left := 0; left < size.X; left += grainTile {
-			moved := op.Offset(image.Pt(left, top)).Push(ops)
-			tile.Add(ops)
-			paint.PaintOp{}.Add(ops)
-			moved.Pop()
-		}
-	}
+	tiled(ops, grain(), size)
 }

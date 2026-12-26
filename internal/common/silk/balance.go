@@ -42,16 +42,11 @@ func (balance *balance) measure(light *[fieldHeight][fieldWidth]float64) {
 }
 
 func (balance *balance) at(across, down float64) float64 {
-	left, partAcross := patchAt(across, patchesAcross)
-	top, partDown := patchAt(down, patchesDown)
+	left, partAcross := cellAt(across, patchesAcross)
+	top, partDown := cellAt(down, patchesDown)
+	partAcross, partDown = smooth(partAcross), smooth(partDown)
 	above, below := &balance[top], &balance[top+1]
 	upper := above[left] + (above[left+1]-above[left])*partAcross
 	lower := below[left] + (below[left+1]-below[left])*partAcross
 	return upper + (lower-upper)*partDown
-}
-
-func patchAt(position float64, patches int) (first int, part float64) {
-	at := min(max(position*float64(patches)-0.5, 0), float64(patches-1))
-	first = min(int(at), patches-2)
-	return first, smooth(at - float64(first))
 }
