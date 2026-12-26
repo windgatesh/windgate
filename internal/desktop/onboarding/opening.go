@@ -14,7 +14,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/text"
 	"gioui.org/unit"
 
 	"github.com/windgatesh/windgate/internal/common/block"
@@ -23,7 +22,6 @@ import (
 )
 
 const (
-	homePhrase  = "Your servers,\n" + phraseLast
 	HomeMark    = unit.Dp(60)
 	homeSize    = unit.Sp(50)
 	homeSmall   = unit.Sp(34)
@@ -32,17 +30,17 @@ const (
 	homeStagger = 90 * time.Millisecond
 	homeTime    = 850 * time.Millisecond
 	homeAt      = block.Length - 160*time.Millisecond
-	caretAt     = 620 * time.Millisecond
 	homeRested  = time.Minute
+	buttonAt    = writeLength - 200*time.Millisecond
 	markTime    = 900 * time.Millisecond
 
-	phraseLast   = "one window."
-	phraseLines  = 2
 	phraseGap    = 0.16
 	phraseWidth  = 0.3
 	phraseHeight = 0.86
 	phraseRound  = 0.08
 )
+
+var homePhrase = [...]string{"Your servers,", "one window."}
 
 var forwardKeys = map[key.Name]struct{}{key.NameReturn: {}, key.NameEnter: {}, key.NameSpace: {}, key.NameRightArrow: {}}
 
@@ -156,11 +154,18 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 		phraseSize = homeSmall
 	}
 
-	style := kit.TextStyle{Size: phraseSize, Weight: font.SemiBold, Align: text.Middle, MaxLines: phraseLines}
-	var logo, phrase image.Point
+	style := kit.TextStyle{Size: phraseSize, Weight: font.SemiBold, MaxLines: 1}
+	var logo image.Point
 	order := 0
+	arriving := intro.step == stepHome && intro.former == noStep && !kit.Still()
 	rise := func(content layout.Widget) layout.FlexChild {
-		shown := kit.EaseOut(float32(clamp01((since - time.Duration(order)*homeStagger).Seconds() / homeTime.Seconds())))
+		wait := time.Duration(0)
+
+		if arriving {
+			wait = buttonAt
+		}
+
+		shown := kit.EaseOut(float32(clamp01((since - wait - time.Duration(order)*homeStagger).Seconds() / homeTime.Seconds())))
 		order++
 
 		if kit.Still() {
@@ -174,7 +179,6 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 		return layout.Rigid(func(gtx Context) Dimensions { return kit.Rise(gtx, shown, image.Pt(0, gtx.Dp(homeRise)), content) })
 	}
 
-	arriving := intro.former == noStep && !kit.Still()
 	logoRise := rise
 
 	if arriving {
@@ -203,19 +207,12 @@ func (intro *Intro) home(gtx Context, size image.Point) {
 				return dims
 			}),
 			layout.Rigid(kit.Gap(homeGap)),
-			rise(func(gtx Context) Dimensions {
-				dims := ui.Label(gtx, style, homePhrase)
-				phrase = dims.Size
-				return dims
-			}),
+			layout.Rigid(func(gtx Context) Dimensions { return intro.phrase(gtx, style, since, arriving) }),
 			layout.Rigid(kit.Gap(homeGap)),
 			rise(func(gtx Context) Dimensions { return ui.Button(gtx, &intro.begin, kit.Primary, nil, "Get started") }),
 		)
 		intro.lift.Store(math.Float32bits(float32(dims.Size.Y-logo.Y) / 2))
-		line := float32(phrase.Y) / phraseLines
-		top := float32(size.Y-dims.Size.Y)/2 + float32(logo.Y+gtx.Dp(homeGap)) + line*(phraseLines-1)
-		left := float32(size.X+intro.lastLine(gtx, style))/2 + line*phraseGap
-		intro.phraseEnd = block.Shape{X: left, Y: top + line*(1-phraseHeight)/2, Width: line * phraseWidth, Height: line * phraseHeight, Radius: line * phraseRound}
+		intro.placeLines(image.Pt((size.X-dims.Size.X)/2, (size.Y-dims.Size.Y)/2+logo.Y+gtx.Dp(homeGap)))
 		return dims
 	})
 }
@@ -229,11 +226,13 @@ func (intro *Intro) fadeHome(gtx Context, step int, opacity float32) {
 	intro.home(gtx, gtx.Constraints.Max)
 }
 
-func (intro *Intro) lastLine(gtx Context, style kit.TextStyle) int {
-	defer op.Record(gtx.Ops).Stop()
-	gtx.Constraints.Min = image.Point{}
-	style.MaxLines = 1
-	return intro.app.Kit().Label(gtx, style, phraseLast).Size.X
+func (intro *Intro) placeLines(at image.Point) {
+	for row := range intro.lines {
+		intro.lines[row].from += float32(at.X)
+		intro.lines[row].end = intro.lines[row].end.Move(at)
+	}
+
+	intro.phraseEnd = intro.lines[len(intro.lines)-1].end
 }
 
 func (intro *Intro) since(now time.Time) time.Duration {

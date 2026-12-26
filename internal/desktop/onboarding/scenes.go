@@ -202,12 +202,12 @@ func (intro *Intro) scene(gtx Context) {
 
 	targets := intro.shapes(gtx, stage)
 
-	if intro.step == stepHome && intro.former == noStep && since < caretAt && !kit.Still() {
-		folded := intro.phraseEnd
-		folded.Y, folded.Height = folded.Y+folded.Height/2, 0
+	if intro.step == stepHome && intro.former == noStep && since < writeLength && !kit.Still() {
+		shape := intro.writing(since)
+		shape.Draw(gtx, paper(intro.app.Kit().Th))
 
 		for index := range intro.blocks {
-			intro.blocks[index].Set(folded)
+			intro.blocks[index].Set(shape)
 		}
 
 		gtx.Execute(op.InvalidateCmd{})
