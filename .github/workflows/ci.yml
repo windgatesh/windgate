@@ -142,3 +142,12 @@ jobs:
 
       - name: Fuzz backup import
         run: go test ./internal/core/backup -run '^$' -fuzz '^FuzzDecodeAndMerge$' -fuzztime 30s
+
+      - name: Fuzz theme files
+        run: go test ./internal/core/apptheme -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
+
+      - name: Fuzz plugin packages
+        run: |
+          go test ./internal/core/plugin -run '^$' -fuzz '^FuzzReadPackage$' -fuzztime 20s
+          go test ./internal/core/plugin -run '^$' -fuzz '^FuzzManifest$' -fuzztime 10s
+          go test ./internal/core/plugin -run '^$' -fuzz '^FuzzParseIndex$' -fuzztime 10s

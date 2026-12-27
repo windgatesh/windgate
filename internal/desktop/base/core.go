@@ -11,6 +11,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/common/toast"
 	"github.com/windgatesh/windgate/internal/core/config"
+	"github.com/windgatesh/windgate/internal/core/plugin"
 	"github.com/windgatesh/windgate/internal/core/session"
 	"github.com/windgatesh/windgate/internal/core/transfer"
 	"github.com/windgatesh/windgate/internal/core/tunnel"
@@ -114,6 +115,9 @@ type Host interface {
 	CheckForUpdates()
 	DownloadUpdate()
 	RestartToUpdate()
+
+	Plugins() *plugin.Manager
+	UseTheme(name string)
 }
 
 type UpdateState uint8

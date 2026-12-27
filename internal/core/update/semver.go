@@ -42,7 +42,7 @@ func parse(value string) (semver, bool) {
 	return version, true
 }
 
-func valid(value string) bool {
+func Valid(value string) bool {
 	_, ok := parse(value)
 	return ok
 }

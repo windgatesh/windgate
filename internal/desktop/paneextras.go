@@ -46,12 +46,12 @@ func (app *App) paneExtras(pane *Pane) []termview.Extra {
 			pick.Item.Label = "Include in broadcast"
 		}
 
-		return []termview.Extra{full, log, pick, cast}
+		return append([]termview.Extra{full, log, pick, cast}, app.pluginExtras()...)
 	case tab == nil || len(tab.root.panes(nil)) < 2:
 		cast.Item.Disabled = true
 	}
 
-	return []termview.Extra{full, log, cast}
+	return append([]termview.Extra{full, log, cast}, app.pluginExtras()...)
 }
 
 func (app *App) toggleLog(pane *Pane) {

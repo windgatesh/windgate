@@ -130,6 +130,8 @@ type App struct {
 	triggers     []compiledTrigger
 	triggerFired map[triggerKey]time.Time
 	revealing    *Pane
+
+	plugged plugged
 }
 
 func Run(args []string) error {
@@ -154,6 +156,7 @@ func Run(args []string) error {
 	app.shaper, app.face = fonts.Load()
 	app.glyphs, _ = fonts.Glyphs(app.settings.TerminalFont)
 	settings.ReloadSchemes()
+	app.startPlugins()
 	app.kit = kit.New(app.buildTheme(), app.shaper)
 	app.explorer = explorer.NewExplorer(app.win)
 	app.tunnels = app.newTunnels()
@@ -270,6 +273,7 @@ func (app *App) shutdown() {
 	}
 
 	app.stopTaskbar()
+	app.plugged.manager.Close()
 	app.saveTabs()
 	app.tools.sftp.Close()
 	app.ws.closeAll()
@@ -325,6 +329,7 @@ func (app *App) frame(gtx Context) bool {
 	app.restoreTabs()
 	app.handleLaunches()
 	app.revealPending()
+	app.syncPlugins(gtx)
 	app.checkFullscreen()
 
 	if app.vault.Locked() {

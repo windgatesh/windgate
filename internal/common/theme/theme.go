@@ -5,6 +5,8 @@ import (
 
 	"gioui.org/unit"
 	"github.com/windgatesh/vt"
+
+	"github.com/windgatesh/windgate/internal/core/apptheme"
 )
 
 const (
@@ -137,23 +139,11 @@ type spec struct {
 	ansi               [16]uint32
 }
 
-var ansiDark = [16]uint32{
-	0x1c1c1c, 0xf0605a, 0x8fd16a, 0xf2c45c,
-	0x5fa8f5, 0xc58af0, 0x4fd1c5, 0xc8c8c8,
-	0x5a5a5a, 0xff8a84, 0xaee68f, 0xffd98a,
-	0x8cc2ff, 0xdbb0ff, 0x7fe6da, 0xf4f4f4,
-}
+var ansiDark, ansiLight = apptheme.DarkANSI, apptheme.LightANSI
 
 var ansiMidnight = [16]uint32{
 	0x3a3a3a, 0xe5676b, 0x8fcf8a, 0xe6c07b, 0x7aa7f0, 0xc49bef, 0x6fc9c4, 0xc8c8c8,
 	0x6a6a6a, 0xf08a8d, 0xaee3a8, 0xf2d49b, 0x9fc1f7, 0xd8b9f5, 0x98dcd8, 0xf2f2f2,
-}
-
-var ansiLight = [16]uint32{
-	0x1f1f1f, 0xc8352f, 0x3d8a26, 0x9a6a00,
-	0x2563c9, 0x8a3fc4, 0x14857a, 0x8a8a8a,
-	0x5c5c5c, 0xe0483f, 0x4ea332, 0xb88200,
-	0x3b7be0, 0xa45ad9, 0x1f9e91, 0xa3a3a3,
 }
 
 var specs = map[string]spec{
@@ -271,12 +261,7 @@ var specs = map[string]spec{
 }
 
 func MarkColor(name string) color.NRGBA {
-	sp, ok := specs[name]
-
-	if !ok {
-		return hex(specs[Midnight].text)
-	}
-
+	sp, _ := specFor(name)
 	return hex(sp.text)
 }
 

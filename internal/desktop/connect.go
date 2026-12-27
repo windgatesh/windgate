@@ -73,6 +73,7 @@ func (app *App) newPane(sess *session.Session) *Pane {
 	pane.view.Expand = func(word string) (string, bool) { return app.expandTrigger(pane, word) }
 	pane.view.Extras = func() []termview.Extra { return app.paneExtras(pane) }
 	pane.view.OnPaste = func(text string) bool { return app.guardPaste(pane, text) }
+	app.plugged.track(sess)
 	app.applyTriggersTo(pane)
 	return pane
 }
@@ -95,6 +96,8 @@ func (app *App) paneAction(pane *Pane, action string) {
 		app.toggleFullscreen()
 	case actionCast:
 		app.toggleCast(pane)
+	default:
+		app.runPluginAction(pane, action)
 	}
 }
 

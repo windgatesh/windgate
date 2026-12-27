@@ -25,6 +25,7 @@ const (
 	pageTerminal
 	pageTriggers
 	pageShortcuts
+	pagePlugins
 	pageSSH
 	pageSecurity
 	pageMCP
@@ -51,6 +52,7 @@ var settingsPages = []struct {
 	pageTerminal:   {"Terminal", icons.Terminal},
 	pageTriggers:   {"Triggers", icons.LucideBell},
 	pageShortcuts:  {"Keyboard shortcuts", icons.Keyboard},
+	pagePlugins:    {"Plugins", icons.Plugin},
 	pageSSH:        {"SSH", icons.LucideCable},
 	pageSecurity:   {"Security", icons.ShieldPlain},
 	pageMCP:        {"MCP", icons.Sparkles},
@@ -62,7 +64,7 @@ var settingsGroups = []struct {
 	title string
 	pages []int
 }{
-	{"General", []int{pageAppearance, pageTerminal, pageTriggers, pageShortcuts}},
+	{"General", []int{pageAppearance, pageTerminal, pageTriggers, pageShortcuts, pagePlugins}},
 	{"SSH and security", []int{pageSSH, pageSecurity, pageMCP}},
 	{"Windgate", []int{pageData, pageAbout}},
 }
@@ -159,6 +161,8 @@ func (dialog *Dialog) content(app base.Host, gtx Context) Dimensions {
 		children = append([]layout.FlexChild{section.header(settingsPages[pageTriggers].title)}, dialog.triggersPage(app, gtx)...)
 	case pageShortcuts:
 		children = dialog.shortcutsPage(section)
+	case pagePlugins:
+		children = dialog.pluginsPage(app, section)
 	case pageSSH:
 		children = dialog.sshPage(section, gtx.Now)
 	case pageSecurity:
@@ -225,8 +229,8 @@ func (dialog *Dialog) appearancePage(app base.Host, page page) []layout.FlexChil
 	return []layout.FlexChild{
 		page.group("Theme",
 			page.block(func(gtx Context) Dimensions {
-				if index, clicked := dialog.themes.Clicked(gtx); clicked {
-					dialog.theme = index
+				if name, clicked := dialog.themes.Clicked(gtx); clicked {
+					dialog.theme = name
 				}
 
 				return dialog.themes.Layout(gtx, page.ui, dialog.theme)

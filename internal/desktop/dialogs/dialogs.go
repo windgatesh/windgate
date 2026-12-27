@@ -26,7 +26,10 @@ func SingleLine(eds ...*widget.Editor) {
 	}
 }
 
+const confirmLines = 6
+
 type Confirm struct {
+	Lines                  int
 	ui                     *kit.Kit
 	title, message, action string
 	onOK                   func()
@@ -35,7 +38,7 @@ type Confirm struct {
 }
 
 func NewConfirm(ui *kit.Kit, title, message, action string, onOK func()) *Confirm {
-	return &Confirm{ui: ui, title: title, message: message, action: action, onOK: onOK}
+	return &Confirm{Lines: confirmLines, ui: ui, title: title, message: message, action: action, onOK: onOK}
 }
 
 func (confirm *Confirm) Layout(gtx Context) bool {
@@ -54,7 +57,7 @@ func (confirm *Confirm) Layout(gtx Context) bool {
 		Title: confirm.title,
 		Width: 420,
 		Body: func(gtx Context) Dimensions {
-			return ui.Label(gtx, kit.TextStyle{Color: ui.Th.TextMuted, MaxLines: 6}, confirm.message)
+			return ui.Label(gtx, kit.TextStyle{Color: ui.Th.TextMuted, MaxLines: confirm.Lines}, confirm.message)
 		},
 		Footer: kit.Buttons(
 			func(gtx Context) Dimensions { return ui.Button(gtx, &confirm.cancel, kit.Ghost, nil, "Cancel") },

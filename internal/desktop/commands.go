@@ -68,12 +68,11 @@ func (app *App) paletteEntries() []palette.Entry {
 		out = append(out, palette.Entry{Section: "Actions", Title: act.title, Detail: keys.Label(act.detail), Icon: act.icon, Run: act.run})
 	}
 
-	for index, name := range theme.Names {
-		name := name
-		out = append(out, palette.Entry{Section: "Actions", Title: "Theme " + theme.Labels[index], Icon: icons.Tune, Run: func() { app.SetTheme(name) }})
+	for _, choice := range theme.Choices() {
+		out = append(out, palette.Entry{Section: "Actions", Title: "Theme " + choice.Label, Icon: icons.Tune, Run: func() { app.SetTheme(choice.Name) }})
 	}
 
-	return out
+	return append(out, app.pluginEntries()...)
 }
 
 func containsAny(text, chars string) bool {

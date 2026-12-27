@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var legacyDirs = []string{"Boreal"}
@@ -13,6 +14,7 @@ const (
 	settingsFile  = "settings.json"
 	schemesFolder = "themes"
 	imagesFolder  = "backgrounds"
+	pluginTheme   = "/"
 )
 
 const (
@@ -129,7 +131,7 @@ const designVersion = 3
 
 var uploadEffects = map[string]struct{}{UploadGlow: {}, UploadDecode: {}, UploadType: {}, UploadWave: {}, UploadScan: {}, UploadBlocks: {}, UploadCount: {}, UploadRing: {}, UploadLine: {}, UploadNone: {}}
 
-var themes = map[string]struct{}{"carbon": {}, "graphite": {}, "midnight": {}, "paper": {}, "catppuccin": {}, "rosepine": {}, "nord": {}, "everforest": {}, "gruvbox": {}, "tokyonight": {}, "latte": {}, "dawn": {}}
+var themes = map[string]struct{}{"northlight": {}, "carbon": {}, "graphite": {}, "midnight": {}, "paper": {}, "catppuccin": {}, "rosepine": {}, "nord": {}, "everforest": {}, "gruvbox": {}, "tokyonight": {}, "latte": {}, "dawn": {}}
 
 var renamedThemes = map[string]string{"ember": "gruvbox", "tide": "tokyonight", "moss": "everforest", "dusk": "catppuccin", "bloom": "latte"}
 
@@ -263,7 +265,7 @@ func (settings Settings) sanitized() Settings {
 		settings.Theme = name
 	}
 
-	if _, ok := themes[settings.Theme]; !ok {
+	if _, ok := themes[settings.Theme]; !ok && !strings.Contains(settings.Theme, pluginTheme) {
 		settings.Theme = preferences.Theme
 	}
 
