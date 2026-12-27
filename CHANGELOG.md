@@ -16,7 +16,7 @@ Any pane can fill the whole screen, and Windgate opens and connects with motion 
 - The welcome asks one thing at a time, in large type: the theme, the window background, the font, your servers and the password. Choose with the wheel, the arrows, a drag or a click, and go back with Escape or Back. The title at the top says what to do, and the number under the button which step you are on.
 - Choosing a theme spreads its colors from its name to the whole window. Each font is written in itself with the cursor at the end, and clicking the cursor changes its shape.
 - The servers in `~/.ssh/config` are listed in the welcome. Click one to leave it out, or write `user@server` in the field below to add another. They are saved when you finish.
-- The master password has its own field, which can show what you typed. Each letter shows for a moment before it becomes a dot, and it is asked twice.
+- The master password has its own field, which can show what you typed. It is asked twice.
 - On Windows 11 the welcome lets you choose a solid, Mica or Acrylic background, and turns to glass as you do.
 - The app icon and the default shell are no longer part of the welcome. They are in Settings.
 - With Mica or Acrylic, Settings, the start screen and the side forms now let the blur through too.
@@ -35,6 +35,7 @@ Any pane can fill the whole screen, and Windgate opens and connects with motion 
 - Windgate follows the Windows setting that turns off animations.
 
 ### Fixes
+- Ctrl+Backspace and Ctrl+Delete remove a whole word in every text field. They did nothing before.
 - Full screen covers the exact monitor when the window was maximized, survives minimizing, and adjusts when the resolution or the scaling changes.
 - The first window is never larger than the screen.
 - Connection errors are explained when Windows is not in English. They used to say only that the connection failed.
