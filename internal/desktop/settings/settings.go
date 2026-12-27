@@ -61,6 +61,7 @@ type Dialog struct {
 	agentAt time.Time
 	trig    triggers
 	about   about
+	plugins pluginsPage
 	saved   config.Settings
 	page    int
 	swap    kit.Anim
@@ -68,7 +69,7 @@ type Dialog struct {
 	upward  bool
 
 	pages       []widget.Clickable
-	theme       int
+	theme       string
 	themes      themegrid.Grid
 	cur         kit.Segmented
 	clip        kit.Segmented
@@ -129,11 +130,7 @@ func New(app base.Host) *Dialog {
 
 	settings := app.Settings()
 
-	for index, name := range theme.Names {
-		if name == settings.Theme {
-			dialog.theme = index
-		}
-	}
+	dialog.theme = settings.Theme
 
 	for index, clipboardMode := range clipboardModes {
 		if clipboardMode == settings.Clipboard {
@@ -227,7 +224,7 @@ func fontChoices(families []string, selected string, scanned bool) []string {
 func (dialog *Dialog) collect(app base.Host) config.Settings {
 	settings, live := dialog.saved, app.Settings()
 	settings.SFTPSort, settings.SFTPReverse, settings.SFTPHideHidden, settings.SFTPFollow = live.SFTPSort, live.SFTPReverse, live.SFTPHideHidden, live.SFTPFollow
-	settings.Theme = theme.Names[dialog.theme]
+	settings.Theme = dialog.theme
 	settings.CursorStyle = cursorStyles[dialog.cur.Value]
 	settings.Clipboard = clipboardModes[dialog.clip.Value]
 	settings.TerminalFont = dialog.fontNames[dialog.termFont.Value]
@@ -297,8 +294,24 @@ func (dialog *Dialog) collect(app base.Host) config.Settings {
 	return settings
 }
 
+func (dialog *Dialog) followTheme() {
+	live := dialog.app.Settings().Theme
+
+	if live == dialog.saved.Theme {
+		return
+	}
+
+	if dialog.theme == dialog.saved.Theme {
+		dialog.theme = live
+	}
+
+	dialog.saved.Theme = live
+	dialog.schemes.themeColors = nil
+}
+
 func (dialog *Dialog) Flush() {
 	dialog.pending = false
+	dialog.followTheme()
 	dialog.commit(dialog.app)
 }
 
@@ -333,6 +346,10 @@ func (dialog *Dialog) handle(gtx Context) {
 
 	if dialog.page == pageMCP {
 		dialog.mcp.update(app, gtx)
+	}
+
+	if dialog.page == pagePlugins {
+		dialog.plugins.update(app, gtx)
 	}
 
 	if dialog.page == pageAbout {
@@ -416,6 +433,7 @@ func (dialog *Dialog) Page(gtx Context) Dimensions {
 		dialog.listFonts(dialog.fontNames[dialog.termFont.Value])
 	}
 
+	dialog.followTheme()
 	dialog.handle(gtx)
 	dialog.applyWhenSettled(gtx)
 

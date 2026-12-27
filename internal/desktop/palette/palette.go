@@ -106,7 +106,7 @@ func (palette *Palette) search(query string) {
 		palette.results = append(palette.results, entry)
 	}
 
-	order := map[string]int{"Quick connect": 0, "Hosts": 1, "Snippets": 2, "Actions": 3}
+	order := map[string]int{"Quick connect": 0, "Hosts": 1, "Snippets": 2, "Plugins": 3, "Actions": 4}
 	sort.SliceStable(palette.results, func(index, next int) bool {
 		first, second := palette.results[index], palette.results[next]
 

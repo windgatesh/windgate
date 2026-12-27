@@ -77,7 +77,10 @@ func (app *App) applyTriggers() {
 	app.mu.Lock()
 	app.triggers = compiled
 	app.mu.Unlock()
+	app.refreshTriggers()
+}
 
+func (app *App) refreshTriggers() {
 	for _, tab := range app.ws.tabs {
 		for _, pane := range tab.root.panes(nil) {
 			app.applyTriggersTo(pane)
@@ -107,6 +110,11 @@ func (app *App) applyTriggersTo(pane *Pane) {
 		}
 	}
 
+	for _, highlight := range app.plugged.highlights {
+		marks = append(marks, termview.Mark{Re: highlight.Pattern, Color: triggerColors[highlight.Color]})
+	}
+
+	pane.sess.SetLines(app.plugged.lines(pane.sess))
 	pane.sess.SetTriggers(rules, func(rule session.Rule, line string) { app.fireTrigger(pane, rule.ID, line) })
 	pane.view.SetMarks(marks)
 }

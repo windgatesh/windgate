@@ -34,35 +34,40 @@ const (
 )
 
 type Grid struct {
-	clicks []widget.Clickable
-	themes []*theme.Theme
+	clicks     []widget.Clickable
+	themes     []*theme.Theme
+	choices    []theme.Choice
+	generation int
 }
 
 func (grid *Grid) ready() {
-	if grid.themes != nil {
+	generation := theme.Generation()
+
+	if grid.themes != nil && grid.generation == generation {
 		return
 	}
 
-	grid.clicks = make([]widget.Clickable, len(theme.Names))
+	grid.generation, grid.choices, grid.themes = generation, theme.Choices(), nil
+	grid.clicks = make([]widget.Clickable, len(grid.choices))
 
-	for _, name := range theme.Names {
-		grid.themes = append(grid.themes, theme.New(name))
+	for _, choice := range grid.choices {
+		grid.themes = append(grid.themes, theme.New(choice.Name))
 	}
 }
 
-func (grid *Grid) Clicked(gtx layout.Context) (index int, clicked bool) {
+func (grid *Grid) Clicked(gtx layout.Context) (name string, clicked bool) {
 	grid.ready()
 
 	for index := range grid.clicks {
 		if grid.clicks[index].Clicked(gtx) {
-			return index, true
+			return grid.choices[index].Name, true
 		}
 	}
 
-	return 0, false
+	return "", false
 }
 
-func (grid *Grid) Layout(gtx layout.Context, ui *kit.Kit, selected int) layout.Dimensions {
+func (grid *Grid) Layout(gtx layout.Context, ui *kit.Kit, selected string) layout.Dimensions {
 	grid.ready()
 	gap, margin := gtx.Dp(tileGap), gtx.Dp(ringGap)
 	room := gtx.Constraints.Max.X - 2*margin
@@ -77,7 +82,7 @@ func (grid *Grid) Layout(gtx layout.Context, ui *kit.Kit, selected int) layout.D
 	for index := range grid.themes {
 		corner := image.Pt(margin+index%columns*(width+gap), margin+index/columns*(height+gap))
 		offset := op.Offset(corner).Push(gtx.Ops)
-		grid.tile(gtx, ui, index, size, index == selected)
+		grid.tile(gtx, ui, index, size, grid.choices[index].Name == selected)
 		offset.Pop()
 	}
 
@@ -105,7 +110,7 @@ func (grid *Grid) tile(gtx layout.Context, ui *kit.Kit, index int, size image.Po
 	click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		transform := op.Affine(moved).Push(gtx.Ops)
 		box, radius := image.Rectangle{Max: size}, gtx.Dp(th.Radius)
-		thumbnail(gtx, grid.themes[index], size, radius)
+		Thumbnail(gtx, grid.themes[index], size, radius)
 		kit.Border(gtx, box, radius, 1, kit.Fade(th.Text, 0.14+0.4*hover))
 
 		transform.Pop()
@@ -115,7 +120,7 @@ func (grid *Grid) tile(gtx layout.Context, ui *kit.Kit, index int, size image.Po
 	spill := 2 * gtx.Dp(tileGap)
 	offset := op.Offset(image.Pt(-spill/2, size.Y+gtx.Dp(labelGap))).Push(gtx.Ops)
 	gtx.Constraints = layout.Constraints{Min: image.Pt(size.X+spill, 0), Max: image.Pt(size.X+spill, gtx.Dp(labelRoom))}
-	ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Align: text.Middle, Color: kit.Lerp(th.TextMuted, th.Text, max(chosen, hover))}, theme.Labels[index])
+	ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Align: text.Middle, Color: kit.Lerp(th.TextMuted, th.Text, max(chosen, hover))}, grid.choices[index].Label)
 	offset.Pop()
 
 	area := clip.Rect{Max: whole}.Push(gtx.Ops)
@@ -134,7 +139,7 @@ var lines = [][]struct {
 	{{3, 0.28}, {1, 0.16}},
 }
 
-func thumbnail(gtx layout.Context, th *theme.Theme, size image.Point, radius int) {
+func Thumbnail(gtx layout.Context, th *theme.Theme, size image.Point, radius int) {
 	defer clip.UniformRRect(image.Rectangle{Max: size}, radius).Push(gtx.Ops).Pop()
 	unit := float32(size.X) / 100
 	px := func(value float32) int { return int(value*unit + 0.5) }

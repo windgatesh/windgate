@@ -87,6 +87,7 @@ var (
 	Palette       = mingcute("palette_line")
 	Sparkles      = mingcute("ai_line")
 	ShieldPlain   = mingcute("shield_line")
+	Plugin        = mingcute("plugin_2_line")
 )
 
 var (

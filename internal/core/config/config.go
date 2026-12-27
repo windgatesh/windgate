@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var legacyDirs = []string{"Boreal"}
@@ -13,6 +14,7 @@ const (
 	settingsFile  = "settings.json"
 	schemesFolder = "themes"
 	imagesFolder  = "backgrounds"
+	pluginTheme   = "/"
 )
 
 const (
@@ -263,7 +265,7 @@ func (settings Settings) sanitized() Settings {
 		settings.Theme = name
 	}
 
-	if _, ok := themes[settings.Theme]; !ok {
+	if _, ok := themes[settings.Theme]; !ok && !strings.Contains(settings.Theme, pluginTheme) {
 		settings.Theme = preferences.Theme
 	}
 

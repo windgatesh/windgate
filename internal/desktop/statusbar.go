@@ -110,6 +110,6 @@ func (chrome *chrome) statusBar(app *App, gtx Context) Dimensions {
 
 	stats, hist, have, err := pane.stats.get()
 	chrome.metrics.Lead = app.protectedLead(pane)
-	chrome.metrics.Tail = app.tunnelTail(gtx, pane.sess.HostID)
+	chrome.metrics.Tail = app.statusTail(app.tunnelTail(gtx, pane.sess.HostID))
 	return chrome.metrics.Layout(gtx, app.kit, stats, hist, have, err)
 }

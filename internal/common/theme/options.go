@@ -1,6 +1,7 @@
 package theme
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/windgatesh/windgate/internal/core/termscheme"
@@ -93,6 +94,13 @@ var schemes = []scheme{
 }
 
 func SetCustomSchemes(list []termscheme.Scheme) {
+	converted := convertSchemes(list)
+	customMu.Lock()
+	defer customMu.Unlock()
+	customSchemes = converted
+}
+
+func convertSchemes(list []termscheme.Scheme) []scheme {
 	converted := make([]scheme, 0, len(list))
 
 	for _, custom := range list {
@@ -102,9 +110,7 @@ func SetCustomSchemes(list []termscheme.Scheme) {
 		})
 	}
 
-	customMu.Lock()
-	defer customMu.Unlock()
-	customSchemes = converted
+	return converted
 }
 
 func Schemes() []string {
@@ -137,15 +143,11 @@ func allSchemes() []scheme {
 	customMu.RLock()
 	defer customMu.RUnlock()
 
-	return append(append([]scheme{}, schemes...), customSchemes...)
+	return slices.Concat(schemes, customSchemes, pluginSchemes())
 }
 
 func Build(name string, options Options) *Theme {
-	sp, ok := specs[name]
-
-	if !ok {
-		sp = specs[Northlight]
-	}
+	sp, _ := specFor(name)
 
 	if slot, ok := accentSlots[options.Accent]; ok {
 		sp.accent = sp.ansi[slot]
