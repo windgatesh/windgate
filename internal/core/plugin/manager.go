@@ -28,9 +28,10 @@ var (
 )
 
 type saved struct {
-	Enabled bool   `json:"enabled"`
-	Market  bool   `json:"market,omitempty"`
-	Granted Access `json:"granted"`
+	Enabled   bool   `json:"enabled"`
+	Market    bool   `json:"market,omitempty"`
+	Granted   Access `json:"granted"`
+	Withdrawn string `json:"withdrawn,omitempty"`
 }
 
 type stateDocument struct {
@@ -47,13 +48,14 @@ type installed struct {
 }
 
 type Item struct {
-	Manifest Manifest
-	Enabled  bool
-	Market   bool
-	Approved bool
-	Running  bool
-	Problem  string
-	Themes   []NamedTheme
+	Manifest  Manifest
+	Enabled   bool
+	Market    bool
+	Approved  bool
+	Running   bool
+	Withdrawn string
+	Problem   string
+	Themes    []NamedTheme
 }
 
 type Options struct {
@@ -220,7 +222,7 @@ func (manager *Manager) saveState() error {
 }
 
 func (plugin *installed) active() bool {
-	return plugin.saved.Enabled && plugin.problem == "" && plugin.saved.Granted.Covers(plugin.manifest.Access())
+	return plugin.saved.Enabled && plugin.saved.Withdrawn == "" && plugin.problem == "" && plugin.saved.Granted.Covers(plugin.manifest.Access())
 }
 
 func (manager *Manager) start(id string) {
@@ -345,6 +347,11 @@ func (manager *Manager) Enable(id string, approved Access) error {
 		return ErrUnknown
 	}
 
+	if plugin.saved.Withdrawn != "" {
+		manager.mu.Unlock()
+		return ErrWithdrawn
+	}
+
 	if !approved.Covers(plugin.manifest.Access()) {
 		manager.mu.Unlock()
 		return ErrApproval
@@ -414,12 +421,13 @@ func (manager *Manager) Items() []Item {
 
 	for _, plugin := range manager.sorted() {
 		item := Item{
-			Manifest: plugin.manifest,
-			Enabled:  plugin.saved.Enabled,
-			Market:   plugin.saved.Market,
-			Approved: plugin.saved.Granted.Covers(plugin.manifest.Access()),
-			Problem:  plugin.problem,
-			Themes:   plugin.themes,
+			Manifest:  plugin.manifest,
+			Enabled:   plugin.saved.Enabled,
+			Market:    plugin.saved.Market,
+			Approved:  plugin.saved.Granted.Covers(plugin.manifest.Access()),
+			Withdrawn: plugin.saved.Withdrawn,
+			Problem:   plugin.problem,
+			Themes:    plugin.themes,
 		}
 
 		if plugin.run != nil {

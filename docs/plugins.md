@@ -191,9 +191,13 @@ A session has `id`, `kind` (`"ssh"` or `"local"`), `state` and `active`. With th
 
 ## Publish
 
-Open a pull request in [windgatesh/plugins](https://github.com/windgatesh/plugins). To check a plugin first, with the source of Windgate:
+The [marketplace guide](https://github.com/windgatesh/marketplace/blob/main/CONTRIBUTING.md) explains it, with a theme and a plugin ready to copy.
+
+To check or pack a plugin on your computer, from the source of Windgate:
 
 ```sh
 go run ./cmd/pluginkit check path/to/my-plugin
 go run ./cmd/pluginkit pack path/to/my-plugin my-plugin.zip
 ```
+
+If a published plugin turns out to be harmful, it is withdrawn: Windgate turns it off where it was installed from the marketplace, says why, and doesn't let it be turned on again. It looks for withdrawn plugins when it starts and every 6 hours, only if you have something from the marketplace.

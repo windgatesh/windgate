@@ -193,6 +193,9 @@ func Run(args []string) error {
 	)
 
 	app.startUpdates()
+
+	go app.watchMarket()
+
 	app.startAutoLock()
 	app.startTaskbar()
 	app.startLaunches(args)

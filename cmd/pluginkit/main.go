@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	usage      = "usage:\n  pluginkit check <plugin folder>...\n  pluginkit build <plugins folder> <output folder>\n  pluginkit pack <plugin folder, .vsix or .json> <output.zip>"
+	usage      = "usage:\n  pluginkit check <plugin folder>...\n  pluginkit review <old plugins folder> <new plugins folder>\n  pluginkit build <plugins folder> <output folder>\n  pluginkit pack <plugin folder, .vsix or .json> <output.zip>"
 	folderPerm = 0o755
 	filePerm   = 0o644
 )
@@ -30,6 +30,8 @@ func run(args []string) error {
 	switch {
 	case len(args) > 1 && args[0] == "check":
 		return check(args[1:])
+	case len(args) == 3 && args[0] == "review":
+		return review(args[1], args[2])
 	case len(args) == 3 && args[0] == "build":
 		return build(args[1], args[2])
 	case len(args) == 3 && args[0] == "pack":
@@ -79,7 +81,13 @@ func build(source, target string) error {
 		packs = append(packs, read)
 	}
 
-	index, archives, err := plugin.BuildIndex(packs)
+	withdrawn, err := readWithdrawn(source)
+
+	if err != nil {
+		return err
+	}
+
+	index, archives, err := plugin.BuildIndex(packs, withdrawn)
 
 	if err != nil {
 		return err

@@ -30,6 +30,8 @@ const (
 	safeModeEnv   = "WINDGATE_NO_PLUGINS"
 	pluginTasks   = 64
 	sessionPoll   = 500 * time.Millisecond
+	marketDelay   = 10 * time.Second
+	marketEvery   = 6 * time.Hour
 	pluginAction  = "plugin:"
 	clipboardText = "application/text"
 	statusGap     = 16
@@ -50,6 +52,7 @@ type trackedSession struct {
 }
 
 type plugged struct {
+	market     *plugin.Market
 	manager    *plugin.Manager
 	revision   atomic.Uint64
 	applied    uint64
@@ -75,6 +78,7 @@ func (app *App) Plugins() *plugin.Manager { return app.plugged.manager }
 func (app *App) startPlugins() {
 	app.plugged.tasks = make(chan func(gtx Context), pluginTasks)
 	app.plugged.theme = app.settings.Theme
+	app.plugged.market = plugin.NewMarket(plugin.MarketURL)
 	root, err := config.Dir()
 
 	if err != nil {
@@ -96,6 +100,38 @@ func (app *App) startPlugins() {
 	}
 
 	app.loadPluginThemes()
+}
+
+func (app *App) watchMarket() {
+	time.Sleep(marketDelay)
+
+	for {
+		if slices.ContainsFunc(app.plugged.manager.Items(), func(item plugin.Item) bool { return item.Market }) {
+			app.BrowseMarket(context.Background())
+		}
+
+		time.Sleep(marketEvery)
+	}
+}
+
+func (app *App) BrowseMarket(ctx context.Context) (plugin.Catalog, error) {
+	catalog, err := app.plugged.market.List(ctx)
+
+	if err != nil {
+		return catalog, err
+	}
+
+	withdrawn, err := app.plugged.manager.Withdraw(catalog.Withdrawn)
+
+	if err != nil {
+		app.toasts.Error("Couldn't save your plugins", err.Error())
+	}
+
+	for _, item := range withdrawn {
+		app.toasts.Error(item.Manifest.Name+" was turned off", "It was withdrawn from the marketplace. "+item.Withdrawn)
+	}
+
+	return catalog, nil
 }
 
 func (app *App) loadPluginThemes() bool {

@@ -458,7 +458,7 @@ func TestNetworkReachesOnlyTheListedSites(t *testing.T) {
 
 func TestMarketDownloadsAreVerified(t *testing.T) {
 	pack := scripted(t, `,"permissions":["hosts"]`, `print("hi")`)
-	data, archives, err := BuildIndex([]Package{pack})
+	data, archives, err := BuildIndex([]Package{pack}, nil)
 
 	if err != nil {
 		t.Fatal(err)
@@ -474,7 +474,8 @@ func TestMarketDownloadsAreVerified(t *testing.T) {
 	}))
 	defer server.Close()
 	market := NewMarket(server.URL)
-	listings, err := market.List(t.Context())
+	catalog, err := market.List(t.Context())
+	listings := catalog.Plugins
 
 	if err != nil || len(listings) != 1 {
 		t.Fatalf("got %+v, %v", listings, err)
@@ -531,6 +532,6 @@ func FuzzManifest(f *testing.F) {
 }
 
 func FuzzParseIndex(f *testing.F) {
-	f.Add([]byte(`{"format":1,"plugins":[]}`))
+	f.Add([]byte(`{"format":1,"plugins":[],"withdrawn":[{"id":"bad-one","reason":"It sends data away."}]}`))
 	f.Fuzz(func(_ *testing.T, data []byte) { ParseIndex(data) })
 }

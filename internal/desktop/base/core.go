@@ -1,6 +1,7 @@
 package base
 
 import (
+	"context"
 	"strconv"
 
 	"gioui.org/layout"
@@ -117,6 +118,7 @@ type Host interface {
 	RestartToUpdate()
 
 	Plugins() *plugin.Manager
+	BrowseMarket(ctx context.Context) (plugin.Catalog, error)
 	UseTheme(name string)
 }
 
