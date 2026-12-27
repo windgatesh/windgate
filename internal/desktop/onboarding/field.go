@@ -14,23 +14,21 @@ import (
 )
 
 const (
-	fieldWide    = 720
+	fieldWide    = 760
 	fieldTall    = 100
-	fieldText    = 46
-	fieldPad     = 32
-	fieldInset   = 10
-	fieldCorner  = 20
+	fieldText    = 42
+	fieldPad     = 44
+	fieldInset   = 12
 	fieldSpill   = 8
-	fieldFill    = 0.07
-	fieldRim     = 0.2
-	fieldLit     = 0.55
-	fieldHint    = 0.42
+	fieldFill    = 0.11
+	fieldLit     = 0.17
+	fieldHint    = 0.52
 	fieldHintGap = 0.14
 	fieldTracked = -0.02
 
-	actionText  = 30
-	actionPad   = 30
-	actionQuiet = 0.6
+	actionText  = 28
+	actionPad   = 38
+	actionQuiet = 0.75
 
 	letterShown = 650 * time.Millisecond
 	letterHide  = 170 * time.Millisecond
@@ -134,10 +132,9 @@ func (intro *Intro) drawField(gtx Context, field field, center float32, ink colo
 	}
 
 	giant := page.giant
-	shape := block.Shape{X: page.left + line.shaken(gtx, page), Y: center - fieldTall*giant/2, Width: min(fieldWide*giant, page.room()), Height: fieldTall * giant, Radius: fieldCorner * giant}
+	shape := block.Shape{X: page.left + line.shaken(gtx, page), Y: center - fieldTall*giant/2, Width: min(fieldWide*giant, page.room()), Height: fieldTall * giant, Radius: fieldTall * giant / 2}
 	lit := intro.lit(gtx, line, hoverKey, gtx.Focused(&line.editor))
-	paintShape(gtx, shape, kit.Fade(ink, fieldFill))
-	kit.Border(gtx, shape.Area(), shape.Corner(), gtx.Metric.PxPerDp, soft(kit.Fade(ink, mix(fieldRim, fieldLit, lit))))
+	paintShape(gtx, shape, kit.Fade(ink, mix(fieldFill, fieldLit, lit)))
 
 	hand := intro.fieldHand()
 	cells := field.cells(gtx, hand)
