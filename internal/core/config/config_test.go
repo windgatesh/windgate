@@ -60,3 +60,15 @@ func TestUnknownUploadAnimationFallsBack(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedThemeIsKeptWhenItExists(t *testing.T) {
+	settings := Defaults()
+
+	for saved, want := range map[string]string{"northlight": "northlight", "ember": "gruvbox", "gone": "midnight"} {
+		settings.Theme = saved
+
+		if got := settings.sanitized().Theme; got != want {
+			t.Errorf("got %q for %q, want %q", got, saved, want)
+		}
+	}
+}
