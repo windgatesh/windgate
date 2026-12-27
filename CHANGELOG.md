@@ -35,7 +35,7 @@ Any pane can fill the whole screen, and Windgate opens and connects with motion 
 - Windgate follows the Windows setting that turns off animations.
 
 ### Fixes
-- Ctrl+Backspace and Ctrl+Delete remove a whole word in every text field. They did nothing before.
+- Ctrl+Backspace and Ctrl+Delete remove a whole word in every text field. They did nothing before. They stop at `@`, `.`, `:` and slashes, and so do Ctrl+Left and Ctrl+Right.
 - Full screen covers the exact monitor when the window was maximized, survives minimizing, and adjusts when the resolution or the scaling changes.
 - The first window is never larger than the screen.
 - Connection errors are explained when Windows is not in English. They used to say only that the connection failed.

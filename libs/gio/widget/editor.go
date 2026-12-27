@@ -9,7 +9,6 @@ import (
 	"math"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"gioui.org/f32"
@@ -1116,10 +1115,12 @@ func (e *Editor) deleteWord(distance int) (deletedRunes int) {
 		return r
 	}
 	runes := 1
-	for range words {
-		r := next(runes)
-		wantSpace := unicode.IsSpace(r)
-		for r := next(runes); unicode.IsSpace(r) == wantSpace && !atEnd(runes); r = next(runes) {
+	for word := range words {
+		want := e.text.kindOf(next(runes))
+		if word == 0 && want != wordRune && e.text.kindOf(next(0)) == wordRune {
+			continue
+		}
+		for r := next(runes); e.text.kindOf(r) == want && !atEnd(runes); r = next(runes) {
 			runes += 1
 		}
 	}

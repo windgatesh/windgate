@@ -37,6 +37,7 @@ type password struct {
 
 func (password *password) start(required bool) {
 	password.required, password.ask = required, askFirst
+	password.line.editor.Mask = '•'
 
 	if required {
 		password.wheel.at = withPassword
