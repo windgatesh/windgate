@@ -516,7 +516,8 @@ func (e *Editor) command(gtx layout.Context, k key.Event) (EditorEvent, bool) {
 			e.text.MoveWord(1*direction, selAct)
 		}
 	}
-	if k.Modifiers.Contain(key.ModShortcut) {
+	deletes := k.Name == key.NameDeleteBackward || k.Name == key.NameDeleteForward
+	if k.Modifiers.Contain(key.ModShortcut) && !deletes {
 		switch k.Name {
 		// Initiate a paste operation, by requesting the clipboard contents; other
 		// half is in Editor.processKey() under clipboard.Event.
