@@ -2,6 +2,48 @@
 
 All notable changes to Windgate (formerly Boreal) are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+Any pane can fill the whole screen, and Windgate opens and connects with motion of its own.
+
+### Full screen
+- F11, or the button in the title bar, hides the sidebar, the tabs and the panels and leaves only the pane you are in. Move the pointer to the top edge to see the bar. Programs in the terminal no longer receive F11.
+
+### Design
+- The first launch opens from a black tile with the logo, which grows until it is the window while the logo moves to its place. On Windows this happens over the dimmed desktop. Any key or click skips ahead, and the desktop part is left out while something fills the screen.
+- The welcome opens on two ribbons of light that cross slowly under the text, in the colors of the theme. Light themes get them as ink.
+- The welcome phrase comes out from behind the logo as the logo rises. When you start, the logo moves to the corner and the button to the lower right, where it stays.
+- The welcome asks one thing at a time, in large type: the theme, the window background, the font, your servers and the password. Choose with the wheel, the arrows, a drag or a click, and go back with Escape or Back. The title at the top says what to do, and the number under the button which step you are on.
+- Choosing a theme spreads its colors from its name to the whole window. Each font is written in itself with the cursor at the end, and clicking the cursor changes its shape.
+- The servers in `~/.ssh/config` are listed in the welcome. Click one to leave it out, or write `user@server` in the field below to add another. They are saved when you finish.
+- The master password has its own field, which can show what you typed. It is asked twice.
+- On Windows 11 the welcome lets you choose a solid, Mica or Acrylic background, and turns to glass as you do.
+- The app icon and the default shell are no longer part of the welcome. They are in Settings.
+- With Mica or Acrylic, Settings, the start screen and the side forms now let the blur through too.
+- Drop-down lists roll to the new value when it changes.
+- Finishing the welcome turns its last button into a small Windgate, which grows until it fills the window. Escape on the first screen skips the welcome.
+- Themes are picked from thumbnails in Settings › Appearance.
+- Buttons, menus and checkboxes react when you point at them or press them.
+- The same block follows you in the app. It lands on the logo or the cursor when Windgate starts, waits in the middle while a host connects and then becomes the cursor.
+- Locking sends the app back and brings the password in, and unlocking does the opposite. A wrong password shakes the field and is selected, so you can type over it.
+- In Search Everywhere the highlight glides between results and the list resizes as you type. The markers in the side rail and in Settings glide too.
+- Settings shows keyboard shortcuts as separate keys.
+- A new theme spreads from the pointer.
+- Rows in Hosts, Keychain, Snippets, Port forwarding and Known hosts open and close when you add or remove them.
+- More options in the host form, the settings pages, folders in SFTP, empty panels and the reconnect notice come and go smoothly.
+- Panels, tabs and menus keep their speed when you interrupt them, instead of starting over.
+- Windgate follows the Windows setting that turns off animations.
+
+### Fixes
+- Ctrl+Backspace and Ctrl+Delete remove a whole word in every text field. They did nothing before. They stop at `@`, `.`, `:` and slashes, and so do Ctrl+Left and Ctrl+Right.
+- Full screen covers the exact monitor when the window was maximized, survives minimizing, and adjusts when the resolution or the scaling changes.
+- The first window is never larger than the screen.
+- Connection errors are explained when Windows is not in English. They used to say only that the connection failed.
+- In small windows the host form no longer runs off the right edge.
+- Notifications leave when their time is up instead of staying half faded.
+- The X on the Settings tab closes it at the first click.
+- Opening a panel in a small window no longer squeezes the terminal to one column and breaks its lines.
+
 ## 1.1.0 (2026-12-24)
 
 SFTP gets a new panel with safer transfers, Windgate uses much less memory and processor time, and the interface moves more smoothly.

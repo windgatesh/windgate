@@ -16,6 +16,7 @@ func (app *App) attachView(ev gioapp.ViewEvent) {
 
 	hwnd := event.HWND
 	app.view = hwnd
+	app.arrive(hwnd)
 	go app.win.Run(func() {
 		dragdrop.Enable(hwnd, app.dropFiles, app.dragHover)
 		extkeys.Enable(hwnd, app.extKey)

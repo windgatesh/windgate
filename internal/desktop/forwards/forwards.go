@@ -33,6 +33,7 @@ type Panel struct {
 	add      widget.Clickable
 	emptyAdd widget.Clickable
 	list     kit.ScrollList
+	moving   kit.Rows
 	menu     kit.Menu
 	rows     map[string]*fwdRow
 	groups   map[string]*widget.Clickable
@@ -148,7 +149,17 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 		)
 	}
 
-	dims := ui.List(gtx, &panel.list, len(panel.items), func(gtx Context, index int) Dimensions {
+	keys := make([]string, len(panel.items))
+
+	for index, item := range panel.items {
+		keys[index] = "profile " + item.profile
+
+		if item.rule != nil {
+			keys[index] = item.rule.ID
+		}
+	}
+
+	dims := ui.RowList(gtx, &panel.list, &panel.moving, keys, func(gtx Context, index int) Dimensions {
 		if panel.items[index].rule == nil {
 			return panel.profileHeader(gtx, panel.items[index].profile)
 		}

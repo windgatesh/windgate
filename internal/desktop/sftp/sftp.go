@@ -73,6 +73,13 @@ func (conn *sftpConn) snapshot() (string, []sshx.Entry, bool, error) {
 	return conn.cwd, conn.entries, conn.loading, conn.err
 }
 
+type folderOwner struct {
+	panel *Panel
+	path  string
+}
+
+const folderRise = 10
+
 type Panel struct {
 	app base.Host
 
@@ -416,14 +423,18 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 				return ui.EmptyState(gtx, icons.FolderOpen, "This folder is empty", "Drag files onto the window or use Upload to add some.")
 			}
 
-			return ui.List(gtx, &panel.list, len(drawn), func(gtx Context, index int) Dimensions {
-				entry := drawn[index]
+			shown := ui.Appearing(gtx, folderOwner{panel: panel, path: cwd}, kit.Slow)
 
-				if _, ok := ghosts[entry.Name]; ok {
-					return panel.ghostRow(app, gtx, entry, flying[entry.Name])
-				}
+			return kit.Rise(gtx, shown, image.Pt(0, gtx.Dp(folderRise)), func(gtx Context) Dimensions {
+				return ui.List(gtx, &panel.list, len(drawn), func(gtx Context, index int) Dimensions {
+					entry := drawn[index]
 
-				return panel.entryRow(app, gtx, conn, cwd, entries, entry, flying[entry.Name])
+					if _, ok := ghosts[entry.Name]; ok {
+						return panel.ghostRow(app, gtx, entry, flying[entry.Name])
+					}
+
+					return panel.entryRow(app, gtx, conn, cwd, entries, entry, flying[entry.Name])
+				})
 			})
 		}),
 	)

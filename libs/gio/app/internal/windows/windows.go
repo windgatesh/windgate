@@ -248,6 +248,7 @@ const (
 
 	MONITOR_DEFAULTTONULL    = 0
 	MONITOR_DEFAULTTOPRIMARY = 1
+	MONITOR_DEFAULTTONEAREST = 2
 
 	NI_COMPOSITIONSTR = 0x0015
 
@@ -347,6 +348,7 @@ const (
 	WM_CLOSE                 = 0x0010
 	WM_COPYDATA              = 0x004A
 	WM_CREATE                = 0x0001
+	WM_DISPLAYCHANGE         = 0x007E
 	WM_DPICHANGED            = 0x02E0
 	WM_DESTROY               = 0x0002
 	WM_ERASEBKGND            = 0x0014
@@ -1011,6 +1013,10 @@ func UpdateWindow(hwnd syscall.Handle) {
 
 func (p WindowPlacement) Rect() Rect {
 	return p.rcNormalPosition
+}
+
+func (p *WindowPlacement) SetShow(cmd int32) {
+	p.showCmd = uint32(cmd)
 }
 
 func (p WindowPlacement) IsMinimized() bool {

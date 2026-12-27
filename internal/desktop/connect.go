@@ -91,6 +91,8 @@ func (app *App) paneAction(pane *Pane, action string) {
 		app.toggleLog(pane)
 	case actionBroadcast:
 		app.toggleBroadcast(pane)
+	case actionFullscreen:
+		app.toggleFullscreen()
 	case actionCast:
 		app.toggleCast(pane)
 	}
@@ -174,16 +176,18 @@ func (app *App) newSSHPaneIn(host vault.Host, dir string) *Pane {
 	pane.asker = asker
 	pane.shownAt = shownAt
 	pane.icon = icons.Server
-	pane.color = app.th().TextMuted
-	pane.origin = origin{HostID: host.ID}
-
-	if host.ID == "" {
-		quick := host
-		quick.Password = ""
-		pane.origin = origin{Host: &quick}
-	}
+	pane.origin = hostOrigin(host)
 
 	return pane
+}
+
+func hostOrigin(host vault.Host) origin {
+	if host.ID != "" {
+		return origin{HostID: host.ID}
+	}
+
+	host.Password = ""
+	return origin{Host: &host}
 }
 
 func (app *App) detectOS(hostID string, client *sshx.Client) {
@@ -209,7 +213,7 @@ func (app *App) Connect(host vault.Host) {
 
 func (app *App) sftpOnConnect(host vault.Host) {
 	if host.OpensSFTP(app.settings.SFTPOnConnect) {
-		app.tools.show(app, app.tools.sftp)
+		app.tools.reveal(app, app.tools.sftp)
 	}
 }
 

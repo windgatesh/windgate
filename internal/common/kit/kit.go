@@ -46,6 +46,7 @@ type Kit struct {
 	pruned time.Time
 
 	pointer f32.Point
+	frame   uint64
 	window  image.Point
 	tip     tooltipState
 
@@ -312,6 +313,7 @@ func (ui *Kit) SectionTitle(gtx Context, value string) Dimensions {
 }
 
 func (ui *Kit) ReadPointer(gtx Context) {
+	ui.frame++
 	ui.window = gtx.Constraints.Max
 
 	for {

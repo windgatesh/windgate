@@ -84,7 +84,7 @@ func (page page) card(gtx Context, rows []layout.Widget) Dimensions {
 	area := image.Rectangle{Max: dims.Size}
 	radius := gtx.Dp(th.Radius)
 	if th.Chrome.OutlinedCards {
-		kit.RRect(gtx, area, radius, kit.Lerp(th.Editor, th.Text, cardLift))
+		kit.RRect(gtx, area, radius, kit.Fade(th.Text, cardLift))
 		call.Add(gtx.Ops)
 		kit.Border(gtx, area, radius, 1, th.Border)
 		return dims
@@ -105,6 +105,7 @@ func (page page) itemColor(title, desc string, descColor color.NRGBA, control la
 	th := ui.Th
 
 	text := func(gtx Context) Dimensions {
+		gtx.Constraints.Min.Y = 0
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{MaxLines: 2}, title) }),
 			layout.Rigid(func(gtx Context) Dimensions {

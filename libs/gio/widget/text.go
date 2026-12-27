@@ -7,7 +7,6 @@ import (
 	"math"
 	"slices"
 	"sort"
-	"unicode"
 	"unicode/utf8"
 
 	"gioui.org/f32"
@@ -721,13 +720,13 @@ func (e *textView) MoveWord(distance int, selAct selectionAction) {
 		return r
 	}
 	for range words {
-		for r := next(); unicode.IsSpace(r) && !atEnd(); r = next() {
+		for r := next(); e.kindOf(r) != wordRune && !atEnd(); r = next() {
 			e.MoveCaret(direction, 0)
 			caret = e.closestToRune(e.caret.start)
 		}
 		e.MoveCaret(direction, 0)
 		caret = e.closestToRune(e.caret.start)
-		for r := next(); !unicode.IsSpace(r) && !atEnd(); r = next() {
+		for r := next(); e.kindOf(r) == wordRune && !atEnd(); r = next() {
 			e.MoveCaret(direction, 0)
 			caret = e.closestToRune(e.caret.start)
 		}

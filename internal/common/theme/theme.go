@@ -23,9 +23,9 @@ const (
 	Dawn       = "dawn"
 )
 
-var Names = []string{Midnight, Northlight, Carbon, Graphite, Paper, Catppuccin, RosePine, Nord, Everforest, Gruvbox, TokyoNight, Latte, Dawn}
+var Names = []string{Midnight, Northlight, Carbon, Graphite, Catppuccin, RosePine, Nord, Everforest, Gruvbox, TokyoNight, Paper, Latte, Dawn}
 
-var Labels = []string{"Midnight", "Northlight", "Carbon", "Graphite", "Paper", "Catppuccin", "Rosé Pine", "Nord", "Everforest", "Gruvbox", "Tokyo Night", "Latte", "Rosé Pine Dawn"}
+var Labels = []string{"Midnight", "Northlight", "Carbon", "Graphite", "Catppuccin", "Rosé Pine", "Nord", "Everforest", "Gruvbox", "Tokyo Night", "Paper", "Latte", "Rosé Pine Dawn"}
 
 type Metrics struct {
 	ToolbarHeight unit.Dp
@@ -61,6 +61,7 @@ type Theme struct {
 	Panel            color.NRGBA
 	Editor           color.NRGBA
 	Popup            color.NRGBA
+	Sheet            color.NRGBA
 	Field            color.NRGBA
 	Border           color.NRGBA
 	Divider          color.NRGBA

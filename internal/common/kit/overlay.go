@@ -226,6 +226,7 @@ func (ui *Kit) menuCard(gtx Context, menu *Menu) Dimensions {
 	}
 
 	iconColumn := false
+	rowHeight := gtx.Dp(menuItemH)
 
 	for _, it := range menu.Items {
 		iconColumn = iconColumn || it.Icon != nil
@@ -235,7 +236,7 @@ func (ui *Kit) menuCard(gtx Context, menu *Menu) Dimensions {
 	dims := layout.UniformInset(6).Layout(gtx, func(gtx Context) Dimensions {
 		if menu.MaxHeight > 0 {
 			return menu.list.Layout(gtx, len(menu.Items), func(gtx Context, index int) Dimensions {
-				return ui.menuItem(gtx, &menu.clks[index], menu.Items[index], menu.active == index, iconColumn)
+				return ui.menuItem(gtx, &menu.clks[index], menu.Items[index], rowHeight, menu.active == index, iconColumn)
 			})
 		}
 
@@ -243,7 +244,7 @@ func (ui *Kit) menuCard(gtx Context, menu *Menu) Dimensions {
 
 		for index := range menu.Items {
 			children[index] = layout.Rigid(func(gtx Context) Dimensions {
-				return ui.menuItem(gtx, &menu.clks[index], menu.Items[index], menu.active == index, iconColumn)
+				return ui.menuItem(gtx, &menu.clks[index], menu.Items[index], rowHeight, menu.active == index, iconColumn)
 			})
 		}
 
@@ -263,7 +264,7 @@ func (ui *Kit) menuCard(gtx Context, menu *Menu) Dimensions {
 	return dims
 }
 
-func (ui *Kit) menuItem(gtx Context, clk *widget.Clickable, it MenuItem, active, iconColumn bool) Dimensions {
+func (ui *Kit) menuItem(gtx Context, clk *widget.Clickable, it MenuItem, height int, active, iconColumn bool) Dimensions {
 	th := ui.Th
 
 	if it.Label == "" {
@@ -273,7 +274,6 @@ func (ui *Kit) menuItem(gtx Context, clk *widget.Clickable, it MenuItem, active,
 	}
 
 	return clk.Layout(gtx, func(gtx Context) Dimensions {
-		height := gtx.Dp(menuItemH)
 		gtx.Constraints.Min.Y = height
 		fg := th.Text
 
@@ -333,7 +333,7 @@ func (ui *Kit) menuItem(gtx Context, clk *widget.Clickable, it MenuItem, active,
 					layout.Rigid(func(gtx Context) Dimensions {
 						if it.Checked {
 							return layout.Inset{Left: 12}.Layout(gtx, func(gtx Context) Dimensions {
-								return icons.Check.Layout(gtx, 16, th.Accent)
+								return Tick(gtx, 16, th.Accent, 1)
 							})
 						}
 
@@ -371,8 +371,16 @@ func (ui *Kit) shadow(gtx Context, size image.Point, radius int) {
 
 type Select struct {
 	Value int
-	btn   widget.Clickable
-	menu  Menu
+
+	btn    widget.Clickable
+	menu   Menu
+	seen   int
+	former int
+	turn   Anim
+}
+
+func (choices *Select) IsOpen() bool {
+	return choices.menu.IsOpen()
 }
 
 func (choices *Select) Update(gtx Context) bool {
@@ -399,9 +407,45 @@ func (ui *Kit) Select(gtx Context, choices *Select, options []string) Dimensions
 	return ui.SelectOptions(gtx, choices, opts)
 }
 
+func (ui *Kit) turnOption(gtx Context, open *Select, options []Option) Dimensions {
+	if open.Value < 0 || open.Value >= len(options) {
+		return Dimensions{}
+	}
+
+	if !open.turn.init {
+		open.turn.Set(1)
+		open.seen = open.Value
+	}
+
+	if open.seen != open.Value {
+		open.former, open.seen = open.seen, open.Value
+		open.turn.Set(0)
+	}
+
+	tint, turned := ui.Th.Text, open.turn.Animate(gtx, 1, Slow)
+
+	if turned >= 1 || open.former >= len(options) {
+		return ui.Label(gtx, TextStyle{Color: tint}, options[open.Value].Label)
+	}
+
+	way := float32(1)
+
+	if open.Value < open.former {
+		way = -1
+	}
+
+	reach := float32(gtx.Constraints.Max.Y) / 2
+	leaving := op.Affine(f32.AffineId().Offset(f32.Pt(0, -way*reach*turned))).Push(gtx.Ops)
+	ui.Label(gtx, TextStyle{Color: Fade(tint, 1-turned)}, options[open.former].Label)
+	leaving.Pop()
+	defer op.Affine(f32.AffineId().Offset(f32.Pt(0, way*reach*(1-turned)))).Push(gtx.Ops).Pop()
+	return ui.Label(gtx, TextStyle{Color: Fade(tint, turned)}, options[open.Value].Label)
+}
+
 func (ui *Kit) SelectOptions(gtx Context, open *Select, options []Option) Dimensions {
 	th := ui.Th
 	open.Update(gtx)
+	fieldHeight := gtx.Dp(th.FieldHeight)
 
 	if open.btn.Clicked(gtx) {
 		items := make([]MenuItem, len(options))
@@ -410,7 +454,7 @@ func (ui *Kit) SelectOptions(gtx Context, open *Select, options []Option) Dimens
 			items[index] = MenuItem{Label: option.Label, Icon: option.Icon, Checked: index == open.Value}
 		}
 
-		open.menu.Open(items, image.Pt(0, gtx.Dp(th.FieldHeight)+gtx.Dp(2)))
+		open.menu.Open(items, image.Pt(0, fieldHeight+gtx.Dp(2)))
 	}
 
 	var current Option
@@ -420,7 +464,7 @@ func (ui *Kit) SelectOptions(gtx Context, open *Select, options []Option) Dimens
 	}
 
 	dims := open.btn.Layout(gtx, func(gtx Context) Dimensions {
-		height := gtx.Dp(th.FieldHeight)
+		height := fieldHeight
 		width := gtx.Constraints.Max.X
 
 		if gtx.Constraints.Min.X > 0 {
@@ -429,15 +473,10 @@ func (ui *Kit) SelectOptions(gtx Context, open *Select, options []Option) Dimens
 
 		size := image.Pt(width, height)
 		area := image.Rectangle{Max: size}
+		active := max(ui.Hover(gtx, Key(open, keyHover), open.btn.Hovered()), ui.Animated(gtx, Key(open, keyActive), B2F(open.menu.IsOpen()), Fast))
 		RRect(gtx, area, gtx.Dp(th.RadiusSmall), th.Field)
-
-		line := th.FieldLine
-
-		if open.menu.IsOpen() {
-			line = th.TextFaint
-		}
-
-		Border(gtx, area, gtx.Dp(th.RadiusSmall), 1, line)
+		RRect(gtx, area, gtx.Dp(th.RadiusSmall), Fade(th.Hover, active))
+		Border(gtx, area, gtx.Dp(th.RadiusSmall), 1, Lerp(th.FieldLine, th.TextFaint, active))
 
 		gtx.Constraints = layout.Exact(size)
 		layout.Inset{Left: 8, Right: 4}.Layout(gtx, func(gtx Context) Dimensions {
@@ -454,11 +493,11 @@ func (ui *Kit) SelectOptions(gtx Context, open *Select, options []Option) Dimens
 				layout.Flexed(1, func(gtx Context) Dimensions {
 					gtx.Constraints.Min.Y = height
 					return layout.W.Layout(gtx, func(gtx Context) Dimensions {
-						return ui.Label(gtx, TextStyle{}, current.Label)
+						return ui.turnOption(gtx, open, options)
 					})
 				}),
 				layout.Rigid(func(gtx Context) Dimensions {
-					return icons.ExpandMore.Layout(gtx, 18, th.TextMuted)
+					return icons.ExpandMore.Layout(gtx, 18, Lerp(th.TextMuted, th.Text, active))
 				}),
 			)
 		})
@@ -758,11 +797,13 @@ func (ui *Kit) dockedDialog(gtx Context, dialog *Dialog, dialogOpts DialogOpts) 
 				return Dimensions{}
 			}
 
-			fade := gtx.Dp(dockedFooterFade)
-			shade := clip.Rect{Min: image.Pt(0, -fade), Max: image.Pt(gtx.Constraints.Max.X, 0)}.Push(gtx.Ops)
-			paint.LinearGradientOp{Stop1: f32.Pt(0, float32(-fade)), Color1: Fade(th.Editor, 0), Stop2: f32.Pt(0, 0), Color2: th.Editor}.Add(gtx.Ops)
-			paint.PaintOp{}.Add(gtx.Ops)
-			shade.Pop()
+			if !th.Chrome.Glass {
+				fade := gtx.Dp(dockedFooterFade)
+				shade := clip.Rect{Min: image.Pt(0, -fade), Max: image.Pt(gtx.Constraints.Max.X, 0)}.Push(gtx.Ops)
+				paint.LinearGradientOp{Stop1: f32.Pt(0, float32(-fade)), Color1: Fade(th.Editor, 0), Stop2: f32.Pt(0, 0), Color2: th.Editor}.Add(gtx.Ops)
+				paint.PaintOp{}.Add(gtx.Ops)
+				shade.Pop()
+			}
 
 			dims := layout.Inset{Left: 12, Right: 12, Top: 12, Bottom: 12}.Layout(gtx, func(gtx Context) Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X

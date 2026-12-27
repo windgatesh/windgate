@@ -20,7 +20,10 @@ import (
 	"github.com/windgatesh/windgate/internal/common/theme"
 )
 
-const doubleClick = 400 * time.Millisecond
+const (
+	doubleClick = 400 * time.Millisecond
+	rowPress    = 0.35
+)
 
 type Row struct {
 	clk       widget.Clickable
@@ -105,6 +108,7 @@ func (ui *Kit) Row(gtx Context, row *Row, rowOpts RowOpts, content Widget) Dimen
 
 		hv := ui.Hover(gtx, Key(&row.clk, keyHover), row.clk.Hovered())
 		sel := ui.Animated(gtx, Key(row, keyActive), B2F(rowOpts.Selected), Normal)
+		press := ui.Animated(gtx, Key(row, keyPress), B2F(row.clk.Pressed()), Fast)
 		selColor := th.Inactive
 
 		if rowOpts.Focused {
@@ -114,7 +118,7 @@ func (ui *Kit) Row(gtx Context, row *Row, rowOpts RowOpts, content Widget) Dimen
 		inner := image.Rect(gtx.Dp(6), 1, width-gtx.Dp(6), height-1)
 		radius := gtx.Dp(th.RadiusSmall)
 
-		if bg := Lerp(Fade(th.Hover, hv), selColor, sel); bg.A > 0 && !rowOpts.Plain {
+		if bg := Lerp(Lerp(Fade(th.Hover, hv), selColor, sel), th.Pressed, press*rowPress); bg.A > 0 && !rowOpts.Plain {
 			RRect(gtx, inner, radius, bg)
 		}
 

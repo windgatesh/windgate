@@ -65,7 +65,7 @@ func heroCard(ui *kit.Kit, gtx Context, hero hero) Dimensions {
 		call := macro.Stop()
 		box := image.Rectangle{Max: dims.Size}
 		radius := gtx.Dp(th.RadiusLarge)
-		kit.RRect(gtx, box, radius, kit.Lerp(th.Editor, th.Text, heroLift))
+		kit.RRect(gtx, box, radius, kit.Fade(th.Text, heroLift))
 		call.Add(gtx.Ops)
 		kit.Border(gtx, box, radius, 1, th.Border)
 		return dims

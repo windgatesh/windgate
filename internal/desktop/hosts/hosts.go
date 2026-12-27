@@ -77,12 +77,14 @@ type Panel struct {
 	app base.Host
 
 	sideList   kit.ScrollList
+	sideMoving kit.Rows
 	add        widget.Clickable
 	listHeight int
 	addFolder  widget.Clickable
 	more       widget.Clickable
 	moreMenu   kit.Menu
 	list       kit.ScrollList
+	moving     kit.Rows
 
 	hosts   []vault.Host
 	folders []string
@@ -139,6 +141,17 @@ type hostItem struct {
 	full   bool
 	fold   string
 	host   *vault.Host
+}
+
+func (item hostItem) key() string {
+	switch {
+	case item.newDir:
+		return "new folder"
+	case item.host != nil:
+		return item.host.ID
+	}
+
+	return "folder " + item.folder
 }
 
 func (panel *Panel) Title() string     { return "Hosts" }
@@ -288,7 +301,13 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 	panel.stepFolds(gtx)
 
 	items := panel.items()
-	dims := app.Kit().List(gtx, &panel.list, len(items), func(gtx Context, index int) Dimensions {
+	keys := make([]string, len(items))
+
+	for index, item := range items {
+		keys[index] = item.key()
+	}
+
+	dims := app.Kit().RowList(gtx, &panel.list, &panel.moving, keys, func(gtx Context, index int) Dimensions {
 		return panel.item(app, gtx, items[index])
 	})
 	panel.invalidateIfStale(gtx)
@@ -500,7 +519,7 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 			hostMenuEdit:      {Label: "Edit…", Icon: icons.Edit},
 			hostMenuDuplicate: {Label: "Duplicate", Icon: icons.Copy},
 			hostMenuMove:      {Label: "Move to folder…", Icon: icons.FolderOutline},
-			hostMenuCopy:      {Label: "Copy ssh command"},
+			hostMenuCopy:      {Label: "Copy ssh command", Icon: icons.Terminal},
 			hostMenuSep2:      kit.Separator(),
 			hostMenuDelete:    {Label: "Delete", Icon: icons.Delete, Danger: true},
 		}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
@@ -792,9 +811,22 @@ func (panel *Panel) Sidebar(gtx Context) Dimensions {
 		items = append(items, sideItem{empty: true})
 	}
 	panel.listHeight = gtx.Constraints.Max.Y
+	keys := make([]string, len(items))
+
+	for index, item := range items {
+		keys[index] = "header " + item.header
+
+		if item.empty {
+			keys[index] = "empty"
+		}
+
+		if item.header == "" && !item.empty {
+			keys[index] = item.host.key()
+		}
+	}
 
 	dims := layout.Inset{Left: 8, Right: 8}.Layout(gtx, func(gtx Context) Dimensions {
-		return ui.List(gtx, &panel.sideList, len(items), func(gtx Context, index int) Dimensions {
+		return ui.RowList(gtx, &panel.sideList, &panel.sideMoving, keys, func(gtx Context, index int) Dimensions {
 			it := items[index]
 
 			switch {

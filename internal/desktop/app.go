@@ -21,6 +21,7 @@ import (
 	"gioui.org/x/explorer"
 	"github.com/windgatesh/glyphs"
 
+	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/fonts"
 	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/common/kit"
@@ -41,6 +42,7 @@ import (
 	"github.com/windgatesh/windgate/internal/desktop/snippets"
 	"github.com/windgatesh/windgate/internal/desktop/welcome"
 	"github.com/windgatesh/windgate/internal/platform/backdrop"
+	"github.com/windgatesh/windgate/internal/platform/motion"
 	"github.com/windgatesh/windgate/internal/platform/open"
 	"github.com/windgatesh/windgate/internal/platform/shell"
 )
@@ -79,6 +81,9 @@ type App struct {
 	tools      tools
 	chrome     chrome
 	welcome    *welcome.Screen
+	arriving   bool
+	entrance   entrance
+	lockLogo   block.Shape
 	palette    *palette.Palette
 	toasts     toast.Stack
 	bannerLift int
@@ -107,6 +112,7 @@ type App struct {
 	clips       chan serverClip
 	allowedClip *serverClip
 
+	immersive  immersive
 	maximized  bool
 	fullscreen bool
 	closing    bool
@@ -144,6 +150,7 @@ func Run(args []string) error {
 		launches: make(chan launch.Request, 8),
 	}
 	app.syncLive()
+	kit.SetStill(motion.Reduced())
 	app.shaper, app.face = fonts.Load()
 	app.glyphs, _ = fonts.Glyphs(app.settings.TerminalFont)
 	settings.ReloadSchemes()
@@ -169,6 +176,7 @@ func Run(args []string) error {
 
 	if !app.settings.Onboarded {
 		app.Open(onboarding.New(app))
+		app.prepareArrival()
 	}
 
 	app.toasts.OnChange(app.Invalidate)
@@ -205,17 +213,25 @@ func (app *App) loop() error {
 		case gioapp.ConfigEvent:
 			app.maximized = value.Config.Mode == gioapp.Maximized
 			app.fullscreen = value.Config.Mode == gioapp.Fullscreen
+			app.trackFullscreen(value.Config.Mode)
 			app.configured()
 		case gioapp.ViewEvent:
 			app.attachView(value)
 		case gioapp.FrameEvent:
 			gtx := gioapp.NewContext(app.dissolve.begin(), value)
-			scene := op.Record(gtx.Ops)
-			locked := app.frame(gtx)
-			app.dissolve.finish(gtx, scene.Stop(), locked)
+			app.compose(gtx)
 			value.Frame(gtx.Ops)
 		}
 	}
+}
+
+func (app *App) compose(gtx Context) {
+	macro := op.Record(gtx.Ops)
+	locked := app.frame(gtx)
+	scene := macro.Stop()
+	app.dissolve.window = theme.Solid(app.th().Window)
+	app.dissolve.finish(gtx, scene, locked)
+	app.enter(gtx)
 }
 
 func (app *App) confirmClose() bool {
@@ -223,23 +239,23 @@ func (app *App) confirmClose() bool {
 		return false
 	}
 
-	ssh := 0
+	remote := 0
 
 	for _, tab := range app.ws.tabs {
 		for _, pane := range tab.root.panes(nil) {
-			if st, _ := pane.sess.State(); pane.sess.Kind == session.SSH && st == session.Connected {
-				ssh++
+			if st, _ := pane.sess.State(); pane.remote() && st == session.Connected {
+				remote++
 			}
 		}
 	}
 
 	tunnels := app.tunnels.Active()
 
-	if ssh == 0 && tunnels == 0 {
+	if remote == 0 && tunnels == 0 {
 		return false
 	}
 
-	msg := fmt.Sprintf("There are %d SSH sessions and %d active tunnels. All of them will be closed.", ssh, tunnels)
+	msg := fmt.Sprintf("There are %d remote sessions and %d active tunnels. All of them will be closed.", remote, tunnels)
 	app.Open(dialogs.NewConfirm(app.kit, "Quit Windgate?", msg, "Quit", func() {
 		app.closing = true
 		app.win.Perform(system.ActionClose)
@@ -309,6 +325,7 @@ func (app *App) frame(gtx Context) bool {
 	app.restoreTabs()
 	app.handleLaunches()
 	app.revealPending()
+	app.checkFullscreen()
 
 	if app.vault.Locked() {
 		app.lockedFrame(gtx)
@@ -322,15 +339,7 @@ func (app *App) frame(gtx Context) bool {
 	app.kit.Redact = app.redactor()
 	app.bannerLift = 0
 
-	if _, intro := app.modal.(*onboarding.Intro); !intro {
-		app.chrome.shell(app, gtx)
-		app.dropOverlay(gtx)
-	}
-
-	app.toasts.Layout(gtx, app.kit, app.bannerLift)
-
-	app.palette.Layout(gtx)
-
+	app.underModal(gtx)
 	app.layoutModal(gtx)
 	app.systemLock()
 	app.idleLock(gtx)
@@ -341,6 +350,24 @@ func (app *App) frame(gtx Context) bool {
 	}
 
 	return false
+}
+
+func (app *App) underModal(gtx Context) {
+	intro, welcome := app.modal.(*onboarding.Intro)
+
+	if welcome && intro.Leaving() {
+		app.welcome.Arrive(intro.SettleAt())
+		macro := op.Record(gtx.Ops)
+		defer func() { intro.Behind(macro.Stop()) }()
+	}
+
+	if !welcome || intro.Leaving() {
+		app.chrome.shell(app, gtx)
+		app.dropOverlay(gtx)
+	}
+
+	app.toasts.Layout(gtx, app.kit, app.bannerLift)
+	app.palette.Layout(gtx)
 }
 
 func (app *App) lockedFrame(gtx Context) {
@@ -393,7 +420,9 @@ func (app *App) layoutModal(gtx Context) {
 		return
 	}
 
-	app.leaving, app.leaveAt = modal, gtx.Now
+	if _, intro := modal.(*onboarding.Intro); !intro {
+		app.leaving, app.leaveAt = modal, gtx.Now
+	}
 
 	if app.modal == modal {
 		app.modal = nil
@@ -422,6 +451,7 @@ func shortcutFilters() []event.Filter {
 	}
 
 	filters = append(filters,
+		key.Filter{Name: key.NameF11},
 		key.Filter{Name: key.NameTab, Required: key.ModCtrl, Optional: key.ModShift},
 		key.Filter{Name: key.NamePageDown, Required: key.ModCtrl},
 		key.Filter{Name: key.NamePageUp, Required: key.ModCtrl},
@@ -494,6 +524,8 @@ func (app *App) shortcut(keyEvent key.Event) {
 		app.LockVault()
 	case "B":
 		app.toggleActiveBroadcast()
+	case key.NameF11:
+		app.toggleFullscreen()
 	case key.NameTab:
 		if shift {
 			app.ws.cycle(-1)
@@ -520,6 +552,10 @@ func (app *App) shortcut(keyEvent key.Event) {
 }
 
 func (app *App) SetTheme(name string) {
+	if _, welcome := app.modal.(*onboarding.Intro); !welcome && name != app.th().Name {
+		app.dissolve.kick(app.kit.Pointer())
+	}
+
 	app.settings.Theme = name
 	app.kit.SetTheme(app.buildTheme())
 	app.ws.applyTheme(app)

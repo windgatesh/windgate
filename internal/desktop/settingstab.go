@@ -41,6 +41,7 @@ type settingsTab struct {
 
 func (app *App) OpenSettings() {
 	app.palette.Close()
+	app.leaveFullscreen()
 
 	if app.settingsTab.page == nil {
 		app.settingsTab.page = settings.New(app)
@@ -57,7 +58,6 @@ func (app *App) revealSettings() {
 }
 
 func (app *App) settingsPage(gtx Context) Dimensions {
-	kit.Fill(gtx, app.th().Editor)
 	return app.paintSettings(gtx, app.settingsTab.appear.Animate(gtx, 1, kit.Slow))
 }
 
@@ -220,13 +220,13 @@ func (chrome *chrome) settingsTabChip(app *App, gtx Context, x, width int) int {
 		gtx = gtx.Disabled()
 	}
 
+	if tab.row.Clicked(gtx) {
+		app.revealSettings()
+	}
+
 	if tab.close.Clicked(gtx) {
 		app.closeSettings()
 		gtx.Execute(op.InvalidateCmd{})
-	}
-
-	if tab.row.Clicked(gtx) {
-		app.revealSettings()
 	}
 
 	ui := app.kit

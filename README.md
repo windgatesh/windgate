@@ -30,6 +30,7 @@
 - Its own VT emulator: truecolor, alternate screen, scrollback and reflow on resize
 - GPU glyph rasterizer with color emoji and ligatures
 - Tabs you can drag to reorder, split panes, and both restored on launch
+- Full screen with F11, for a terminal on its own
 - Broadcast input, scrollback search, clickable links, mouse reporting, OSC 7, 8 and 52, session logs
 - A background image behind the terminal, with its own dim and opacity
 

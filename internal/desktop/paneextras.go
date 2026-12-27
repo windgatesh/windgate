@@ -20,12 +20,14 @@ import (
 )
 
 const (
-	actionLog       = "log"
-	actionBroadcast = "broadcast"
-	actionCast      = "cast"
+	actionLog        = "log"
+	actionBroadcast  = "broadcast"
+	actionCast       = "cast"
+	actionFullscreen = "fullscreen"
 )
 
 func (app *App) paneExtras(pane *Pane) []termview.Extra {
+	full := termview.Extra{Action: actionFullscreen, Item: kit.MenuItem{Label: fullscreenLabel(app.immersive.on), Icon: icons.Fullscreen, Shortcut: fullscreenShortcut}}
 	log := termview.Extra{Action: actionLog, Item: kit.MenuItem{Label: "Log to file…", Icon: icons.File}}
 
 	if pane.sess.Logging() {
@@ -44,12 +46,12 @@ func (app *App) paneExtras(pane *Pane) []termview.Extra {
 			pick.Item.Label = "Include in broadcast"
 		}
 
-		return []termview.Extra{log, pick, cast}
+		return []termview.Extra{full, log, pick, cast}
 	case tab == nil || len(tab.root.panes(nil)) < 2:
 		cast.Item.Disabled = true
 	}
 
-	return []termview.Extra{log, cast}
+	return []termview.Extra{full, log, cast}
 }
 
 func (app *App) toggleLog(pane *Pane) {

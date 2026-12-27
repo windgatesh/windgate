@@ -2,6 +2,7 @@ package settings
 
 import (
 	"fmt"
+	"image"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,13 +10,14 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/paint"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/windgatesh/windgate/internal/common/effect"
 	"github.com/windgatesh/windgate/internal/common/fonts"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/theme"
+	"github.com/windgatesh/windgate/internal/common/themegrid"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/desktop/base"
 	"github.com/windgatesh/windgate/internal/desktop/dialogs"
@@ -39,7 +41,7 @@ var keymap = [][2]string{
 	{"Broadcast input to the tab", "Ctrl+Shift+B"},
 	{"Move focus between panes", "Alt+Arrows"},
 	{"Next / previous tab", "Ctrl+Tab / Ctrl+Shift+Tab"},
-	{"Tool windows", "Alt+1 … Alt+6"},
+	{"Tool windows", "Alt+1–6"},
 	{"Copy / paste", "Ctrl+Shift+C / Ctrl+Shift+V"},
 	{"Copy (with selection)", "Ctrl+C"},
 	{"Find in terminal", "Ctrl+Shift+F"},
@@ -47,7 +49,7 @@ var keymap = [][2]string{
 	{"Scroll history", "Shift+PgUp / Shift+PgDn"},
 	{"Font size", "Ctrl+= / Ctrl+- / Ctrl+0"},
 	{"Open link", "Ctrl+click"},
-	{"Settings", "Ctrl+Alt+S · Ctrl+,"},
+	{"Settings", "Ctrl+Alt+S / Ctrl+,"},
 	{"Lock Windgate", "Ctrl+Shift+L"},
 }
 
@@ -62,9 +64,12 @@ type Dialog struct {
 	saved   config.Settings
 	page    int
 	swap    kit.Anim
+	pill    kit.Anim
+	upward  bool
 
 	pages       []widget.Clickable
-	theme       kit.Select
+	theme       int
+	themes      themegrid.Grid
 	cur         kit.Segmented
 	clip        kit.Segmented
 	shell       kit.Select
@@ -126,7 +131,7 @@ func New(app base.Host) *Dialog {
 
 	for index, name := range theme.Names {
 		if name == settings.Theme {
-			dialog.theme.Value = index
+			dialog.theme = index
 		}
 	}
 
@@ -222,7 +227,7 @@ func fontChoices(families []string, selected string, scanned bool) []string {
 func (dialog *Dialog) collect(app base.Host) config.Settings {
 	settings, live := dialog.saved, app.Settings()
 	settings.SFTPSort, settings.SFTPReverse, settings.SFTPHideHidden, settings.SFTPFollow = live.SFTPSort, live.SFTPReverse, live.SFTPHideHidden, live.SFTPFollow
-	settings.Theme = theme.Names[dialog.theme.Value]
+	settings.Theme = theme.Names[dialog.theme]
 	settings.CursorStyle = cursorStyles[dialog.cur.Value]
 	settings.Clipboard = clipboardModes[dialog.clip.Value]
 	settings.TerminalFont = dialog.fontNames[dialog.termFont.Value]
@@ -363,7 +368,6 @@ func (dialog *Dialog) handle(gtx Context) {
 
 func (dialog *Dialog) pageBody(gtx Context) Dimensions {
 	app := dialog.app
-	ui := app.Kit()
 
 	return layout.Flex{}.Layout(gtx,
 		layout.Rigid(func(gtx Context) Dimensions { return dialog.sidebar(app, gtx) }),
@@ -371,28 +375,39 @@ func (dialog *Dialog) pageBody(gtx Context) Dimensions {
 		layout.Flexed(1, func(gtx Context) Dimensions {
 			shown := dialog.swap.Animate(gtx, 1, kit.Slow)
 
-			if shown < 1 {
-				defer paint.PushOpacity(gtx.Ops, shown).Pop()
+			from := image.Pt(0, gtx.Dp(pageRise))
+
+			if dialog.upward {
+				from = from.Mul(-1)
 			}
 
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions {
-					if dialog.page != pageAppearance {
-						return Dimensions{}
-					}
-
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						page{ui: ui}.header(settingsPages[pageAppearance].title),
-						layout.Rigid(func(gtx Context) Dimensions { return dialog.livePreviewView(app, gtx) }),
-					)
-				}),
-				layout.Flexed(1, func(gtx Context) Dimensions {
-					return ui.List(gtx, &dialog.list, 1, func(gtx Context, _ int) Dimensions { return dialog.content(app, gtx) })
-				}),
-			)
+			return kit.Rise(gtx, shown, from, func(gtx Context) Dimensions { return dialog.pageContent(gtx) })
 		}),
 	)
 }
+
+func (dialog *Dialog) pageContent(gtx Context) Dimensions {
+	app := dialog.app
+	ui := app.Kit()
+
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx Context) Dimensions {
+			if dialog.page != pageAppearance {
+				return Dimensions{}
+			}
+
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				page{ui: ui}.header(settingsPages[pageAppearance].title),
+				layout.Rigid(func(gtx Context) Dimensions { return dialog.livePreviewView(app, gtx) }),
+			)
+		}),
+		layout.Flexed(1, func(gtx Context) Dimensions {
+			return ui.List(gtx, &dialog.list, 1, func(gtx Context, _ int) Dimensions { return dialog.content(app, gtx) })
+		}),
+	)
+}
+
+const pageRise = unit.Dp(18)
 
 func (dialog *Dialog) Page(gtx Context) Dimensions {
 	app := dialog.app
@@ -451,6 +466,7 @@ type (
 )
 
 func (dialog *Dialog) SetPage(index int) {
+	dialog.upward = index < dialog.page
 	dialog.page = index
 	dialog.list.Position = layout.Position{}
 	dialog.list.Smooth = true

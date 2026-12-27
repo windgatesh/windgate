@@ -47,6 +47,7 @@ func (app *App) paletteEntries() []palette.Entry {
 		{"New snippet", "", icons.Snippet, func() { app.OpenIn(app.tools.snippets, snippets.NewEditor(app, vault.Snippet{})) }},
 		{"Split right", "Ctrl+Shift+D", icons.SplitRight, func() { app.ws.split(app, true) }},
 		{"Split down", "Ctrl+Shift+E", icons.SplitDown, func() { app.ws.split(app, false) }},
+		{"Full screen", fullscreenShortcut, icons.Fullscreen, app.toggleFullscreen},
 		{"Broadcast input to this tab", "Ctrl+Shift+B", icons.ArrowsOutline, app.toggleActiveBroadcast},
 		{"Find in terminal", "Ctrl+Shift+F", icons.Search, func() {
 			if pn := app.ws.activePane(); pn != nil {

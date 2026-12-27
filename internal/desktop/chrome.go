@@ -50,6 +50,9 @@ type chrome struct {
 	sideToggle widget.Clickable
 	sideShown  int
 	sideSwap   kit.Anim
+	railAt     kit.Anim
+	railShown  kit.Anim
+	railSlot   int
 	home       kit.Row
 	settings   kit.Row
 	upgrade    kit.Row
@@ -77,12 +80,17 @@ type chrome struct {
 	splitR     widget.Clickable
 	splitD     widget.Clickable
 	toolPanel  widget.Clickable
+	fullscreen widget.Clickable
 	minimize   widget.Clickable
 	maximize   widget.Clickable
 	close      widget.Clickable
 }
 
 func (chrome *chrome) shell(app *App, gtx Context) Dimensions {
+	if app.immersive.on {
+		return chrome.immersive(app, gtx)
+	}
+
 	th := app.th()
 	kit.Fill(gtx, th.Window)
 
@@ -148,17 +156,25 @@ func (chrome *chrome) activityBar(app *App, gtx Context) Dimensions {
 		layout.Rigid(kit.Gap(app.th().RailGroupGap)),
 		layout.Rigid(func(gtx Context) Dimensions {
 			var items []layout.FlexChild
+			slot := -1
 
-			for _, it := range app.tools.activity() {
+			for place, it := range app.tools.activity() {
 				index := it.index
 				tw := app.tools.list[index]
 				active := app.tools.open[base.Left] == index && app.docked[base.Left] == nil
+
+				if active {
+					slot = place
+				}
+
 				items = append(items, layout.Rigid(func(gtx Context) Dimensions {
 					return chrome.activityButton(app, gtx, &app.tools.rows[index], it.icon, tw.Title(), toolShortcut(index), active, false)
 				}))
 			}
 
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, items...)
+			dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx, items...)
+			chrome.railMarker(app, gtx, slot)
+			return dims
 		}),
 		layout.Flexed(1, func(gtx Context) Dimensions { return Dimensions{Size: image.Pt(0, gtx.Constraints.Min.Y)} }),
 		layout.Rigid(func(gtx Context) Dimensions {
@@ -178,6 +194,32 @@ func (chrome *chrome) activityBar(app *App, gtx Context) Dimensions {
 	)
 
 	return Dimensions{Size: size}
+}
+
+func (chrome *chrome) railMarker(app *App, gtx Context, slot int) {
+	th := app.th()
+
+	if !th.RailIndicator {
+		return
+	}
+
+	shown := chrome.railShown.Animate(gtx, kit.B2F(slot >= 0), kit.Normal)
+
+	if slot >= 0 {
+		chrome.railSlot = slot
+	}
+
+	height := gtx.Dp(th.RailItemHeight)
+	target := float32(chrome.railSlot * height)
+
+	if shown <= 0 {
+		chrome.railAt.Set(target)
+		return
+	}
+
+	bar := gtx.Dp(railIndicatorHeight)
+	top := int(chrome.railAt.Animate(gtx, target, kit.Slow)) + (height-bar)/2
+	kit.RRect(gtx, image.Rect(0, top, gtx.Dp(railIndicatorWidth), top+bar), gtx.Dp(railIndicatorWidth), kit.Fade(th.Text, shown))
 }
 
 func titleLine(gtx Context) int {
@@ -241,12 +283,6 @@ func (chrome *chrome) activityButton(app *App, gtx Context, row *kit.Row, ic *ic
 		kit.RRect(gtx, image.Rect(x, y, x+box, y+box), gtx.Dp(th.Radius), bg)
 	}
 
-	if th.RailIndicator && on > 0 {
-		bar := gtx.Dp(railIndicatorHeight)
-		y := (height - bar) / 2
-		kit.RRect(gtx, image.Rect(0, y, gtx.Dp(railIndicatorWidth), y+bar), gtx.Dp(railIndicatorWidth), kit.Fade(th.Text, on))
-	}
-
 	px := gtx.Dp(20)
 	off := op.Offset(image.Pt((width-px)/2, (height-px)/2)).Push(gtx.Ops)
 	ic.Layout(gtx, 20, fg)
@@ -281,6 +317,8 @@ func (chrome *chrome) sidebar(app *App, gtx Context) Dimensions {
 	if app.docked[base.Left] != nil {
 		full = gtx.Dp(sidebarFormWidth)
 	}
+
+	full = max(min(full, gtx.Constraints.Max.X-app.tools.mainRoom(app, gtx)), gtx.Dp(minPanelWidth))
 
 	if index := app.tools.open[base.Left]; index >= 0 {
 		app.tools.shown[base.Left] = index
@@ -450,7 +488,7 @@ func (chrome *chrome) formIsland(app *App, gtx Context, body layout.Widget) Dime
 	gap := gtx.Dp(formSheetGap)
 	radius := gtx.Dp(th.RadiusLarge)
 	sheet := clip.RRect{Rect: image.Rect(gap, 0, full.X+radius, full.Y+radius), NW: radius}
-	paint.FillShape(gtx.Ops, th.Editor, sheet.Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, th.Sheet, sheet.Op(gtx.Ops))
 	content := sheet.Push(gtx.Ops)
 	offset := op.Offset(image.Pt(gap, 0)).Push(gtx.Ops)
 	gtx.Constraints = layout.Exact(image.Pt(full.X-gap, full.Y))
@@ -509,7 +547,7 @@ func (chrome *chrome) card(app *App, gtx Context) Dimensions {
 		}
 
 		chrome.sheetSize = size
-		fill := th.Editor
+		fill := th.Sheet
 
 		if app.showingTerminal() {
 			fill = th.Background
@@ -591,7 +629,7 @@ func (chrome *chrome) header(app *App, gtx Context) Dimensions {
 	)
 
 	if pane != nil {
-		children = append(children, icon(&chrome.splitR, icons.SplitRight, "Split right", "Ctrl+Shift+D"), icon(&chrome.splitD, icons.SplitDown, "Split down", "Ctrl+Shift+E"))
+		children = append(children, icon(&chrome.splitR, icons.SplitRight, "Split right", "Ctrl+Shift+D"), icon(&chrome.splitD, icons.SplitDown, "Split down", "Ctrl+Shift+E"), icon(&chrome.fullscreen, icons.Fullscreen, fullscreenLabel(false), fullscreenShortcut))
 	}
 
 	if app.docked[base.Right] != nil {
@@ -645,6 +683,10 @@ func (chrome *chrome) handleHeader(app *App, gtx Context) {
 
 	if chrome.close.Clicked(gtx) {
 		app.win.Perform(system.ActionClose)
+	}
+
+	if chrome.fullscreen.Clicked(gtx) {
+		app.toggleFullscreen()
 	}
 
 	if chrome.splitR.Clicked(gtx) {

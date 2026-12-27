@@ -2,17 +2,17 @@ package settings
 
 import (
 	"image"
+	"strings"
 	"time"
 
 	"gioui.org/font"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 
 	"github.com/windgatesh/windgate/internal/common/icons"
-	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/common/kit"
-	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/desktop/base"
@@ -30,6 +30,11 @@ const (
 	pageMCP
 	pageData
 	pageAbout
+)
+
+const (
+	navChosen uint8 = iota + 100
+	navHover
 )
 
 const (
@@ -69,67 +74,69 @@ func (dialog *Dialog) sidebar(app base.Host, gtx Context) Dimensions {
 	gtx.Constraints.Min.X, gtx.Constraints.Max.X = width, width
 
 	var children []layout.FlexChild
+	top, chosen := 0, 0
 
 	for gi, settingsGroup := range settingsGroups {
 		children = append(children, layout.Rigid(func(gtx Context) Dimensions {
-			top := unit.Dp(18)
+			above := unit.Dp(18)
 
 			if gi == 0 {
-				top = 0
+				above = 0
 			}
 
-			return layout.Inset{Top: top, Left: 10, Bottom: 6}.Layout(gtx, func(gtx Context) Dimensions {
+			dims := layout.Inset{Top: above, Left: 10, Bottom: 6}.Layout(gtx, func(gtx Context) Dimensions {
 				return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextFaint, Weight: font.Medium}, settingsGroup.title)
 			})
+			top += dims.Size.Y
+			return dims
 		}))
 
 		for _, page := range settingsGroup.pages {
-			children = append(children, layout.Rigid(func(gtx Context) Dimensions { return dialog.navItem(app, gtx, page, width) }))
+			children = append(children, layout.Rigid(func(gtx Context) Dimensions {
+				if page == dialog.page {
+					chosen = top
+				}
+
+				dims := dialog.navItem(app, gtx, page, width)
+				top += dims.Size.Y
+				return dims
+			}))
 		}
 	}
 
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	macro := op.Record(gtx.Ops)
+	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	call := macro.Stop()
+	pill := int(dialog.pill.Animate(gtx, float32(chosen), kit.Slow))
+	kit.RRect(gtx, image.Rect(0, pill, width, pill+gtx.Dp(navRowHeight)), gtx.Dp(th.RadiusSmall), th.Selection)
+	call.Add(gtx.Ops)
+	return dims
 }
 
 func (dialog *Dialog) navItem(app base.Host, gtx Context, index, width int) Dimensions {
 	ui := app.Kit()
 	th := ui.Th
 	pg := settingsPages[index]
-	on := dialog.page == index
+	click := &dialog.pages[index]
+	on := ui.Animated(gtx, kit.Key(click, navChosen), kit.B2F(dialog.page == index), kit.Normal)
+	hover := ui.Hover(gtx, kit.Key(click, navHover), click.Hovered())
 
-	return dialog.pages[index].Layout(gtx, func(gtx Context) Dimensions {
+	return click.Layout(gtx, func(gtx Context) Dimensions {
 		size := image.Pt(width, gtx.Dp(navRowHeight))
 
-		switch {
-		case on:
-			kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(th.RadiusSmall), th.Selection)
-		case dialog.pages[index].Hovered():
-			kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(th.RadiusSmall), th.Hover)
-		}
+		kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(th.RadiusSmall), kit.Fade(th.Hover, hover*(1-on)))
 
 		gtx.Constraints = layout.Exact(size)
 		layout.Inset{Left: 10}.Layout(gtx, func(gtx Context) Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx Context) Dimensions {
-					tint := th.TextFaint
-
-					if on {
-						tint = th.Accent
-					}
-
-					return pg.icon.Layout(gtx, 16, tint)
+					return pg.icon.Layout(gtx, 16, kit.Lerp(kit.Lerp(th.TextFaint, th.TextMuted, hover), th.Accent, on))
 				}),
 				layout.Rigid(kit.Gap(10)),
 				layout.Rigid(func(gtx Context) Dimensions {
 					gtx.Constraints.Min.Y = size.Y
 					return layout.W.Layout(gtx, func(gtx Context) Dimensions {
-						tint := th.TextMuted
-
-						if on {
-							tint = th.Text
-						}
-
-						return ui.Label(gtx, kit.TextStyle{Color: tint}, pg.title)
+						return ui.Label(gtx, kit.TextStyle{Color: kit.Lerp(th.TextMuted, th.Text, max(hover, on))}, pg.title)
 					})
 				}),
 			)
@@ -171,9 +178,9 @@ func (dialog *Dialog) appearancePage(app base.Host, page page) []layout.FlexChil
 	glass := backdrop.Supported() && backdropKinds[dialog.backdrop.Value] != config.BackdropNone
 
 	window := []layout.Widget{
-		page.item("Density", "How much room rows and panels take.", page.segmented(&dialog.density, []string{"Compact", "Normal", "Comfortable"})),
+		page.item("Density", "", page.segmented(&dialog.density, []string{"Compact", "Normal", "Comfortable"})),
 		page.item("Corners", "", page.segmented(&dialog.corners, []string{"Sharp", "Normal", "Round"})),
-		page.item("App icon", "In the taskbar and Alt+Tab.", page.segmented(&dialog.appIcon, []string{"Dark", "Light"})),
+		page.item("App icon", "", page.segmented(&dialog.appIcon, []string{"Dark", "Light"})),
 	}
 
 	if backdrop.Supported() {
@@ -206,7 +213,7 @@ func (dialog *Dialog) appearancePage(app base.Host, page page) []layout.FlexChil
 	)
 
 	hosts := []layout.Widget{
-		page.item("Icons", "Show each host's operating system, or a terminal icon for all of them.", page.segmented(&dialog.hostIcon, []string{"Operating system", "Terminal"})),
+		page.item("Icons", "", page.segmented(&dialog.hostIcon, []string{"Operating system", "Terminal"})),
 	}
 
 	if hostIconModes[dialog.hostIcon.Value] == config.HostIconsOS {
@@ -217,14 +224,20 @@ func (dialog *Dialog) appearancePage(app base.Host, page page) []layout.FlexChil
 
 	return []layout.FlexChild{
 		page.group("Theme",
-			page.item("Theme", "Colors for the whole app.", page.choose(&dialog.theme, theme.Labels)),
-			page.item("Accent color", "Buttons, switches and the active item.", func(gtx Context) Dimensions { return dialog.swatches(app, gtx) }),
+			page.block(func(gtx Context) Dimensions {
+				if index, clicked := dialog.themes.Clicked(gtx); clicked {
+					dialog.theme = index
+				}
+
+				return dialog.themes.Layout(gtx, page.ui, dialog.theme)
+			}),
+			page.item("Accent color", "", func(gtx Context) Dimensions { return dialog.swatches(app, gtx) }),
 		),
 		page.group("Window", window...),
 		page.group("Terminal", terminal...),
 		page.group("Tabs",
 			page.item("Style", "", page.segmented(&dialog.tabStyle, []string{"Classic", "Pill", "Underline"})),
-			page.item("Icons", "Show the host or shell icon in each tab.", page.toggle(&dialog.tabIcons)),
+			page.item("Icons", "", page.toggle(&dialog.tabIcons)),
 			page.item("Activity", "Brighten a background tab when its terminal prints something new.", page.toggle(&dialog.tabActivity)),
 		),
 		page.group("Hosts", hosts...),
@@ -241,15 +254,15 @@ func (dialog *Dialog) terminalPage(app base.Host, page page) []layout.FlexChild 
 	return []layout.FlexChild{
 		page.header(settingsPages[pageTerminal].title),
 		page.group("Shell",
-			page.item("Default shell", keys.Label("Opens with Ctrl+Shift+T and the + button."), page.choose(&dialog.shell, names)),
-			page.item("Reopen tabs on start", "Bring back the tabs and panes from last time.", page.toggle(&dialog.restore)),
+			page.item("Default shell", "", page.choose(&dialog.shell, names)),
+			page.item("Reopen tabs on start", "", page.toggle(&dialog.restore)),
 		),
 		page.group("Output",
 			page.item("Highlight", "Color IPs, URLs, paths, dates and errors.", page.toggle(&dialog.hl)),
-			page.item("Scrollback", "Lines kept above the screen.", dialog.slider(page, &dialog.scrollback, scrollbackSlider)),
+			page.item("Scrollback", "", dialog.slider(page, &dialog.scrollback, scrollbackSlider)),
 		),
 		page.group("Clipboard",
-			page.item("Copy on select", "Copy text as soon as you select it.", page.toggle(&dialog.copySel)),
+			page.item("Copy on select", "", page.toggle(&dialog.copySel)),
 			page.item("Programs can copy", "When a program in the terminal asks to set the clipboard.", page.segmented(&dialog.clip, []string{"Ask", "Allow", "Block"})),
 		),
 		page.group("Broadcast",
@@ -284,7 +297,7 @@ func (dialog *Dialog) sshPage(page page, now time.Time) []layout.FlexChild {
 		),
 		page.group("Files",
 			page.item("Open SFTP on connect", "Show the server's files when you connect to a host. Each host can choose otherwise in its options.", page.toggle(&dialog.sftpOpen)),
-			page.item("Upload animation", "How a file looks in the list while it goes up.", page.choose(&dialog.uploadEffect, effectLabels())),
+			page.item("Upload animation", "", page.choose(&dialog.uploadEffect, effectLabels())),
 			page.block(func(gtx Context) Dimensions { return dialog.effectPreview(page.ui, gtx) }),
 		),
 		page.group("Known hosts",
@@ -304,14 +317,33 @@ func (dialog *Dialog) sshPage(page page, now time.Time) []layout.FlexChild {
 
 func (dialog *Dialog) shortcutsPage(page page) []layout.FlexChild {
 	ui := page.ui
-	th := ui.Th
 	rows := make([]layout.Widget, len(keymap))
 
 	for index, km := range keymap {
 		rows[index] = page.item(km[0], "", func(gtx Context) Dimensions {
-			return ui.Badge(gtx, keys.Label(km[1]), th.TextMuted)
+			return shortcutChoices(gtx, ui, strings.Split(km[1], shortcutBetween))
 		})
 	}
 
 	return []layout.FlexChild{page.header(settingsPages[pageShortcuts].title), page.group("", rows...)}
+}
+
+const shortcutBetween = " / "
+
+func shortcutChoices(gtx Context, ui *kit.Kit, choices []string) Dimensions {
+	children := make([]layout.FlexChild, 0, 2*len(choices))
+
+	for index, choice := range choices {
+		if index > 0 {
+			children = append(children, layout.Rigid(func(gtx Context) Dimensions {
+				return layout.Inset{Left: 8, Right: 8}.Layout(gtx, func(gtx Context) Dimensions {
+					return ui.Label(gtx, kit.TextStyle{Size: ui.Th.TextSizeSmall, Color: ui.Th.TextFaint}, "/")
+				})
+			}))
+		}
+
+		children = append(children, layout.Rigid(func(gtx Context) Dimensions { return ui.Shortcut(gtx, choice) }))
+	}
+
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 }

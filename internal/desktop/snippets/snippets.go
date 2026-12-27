@@ -31,6 +31,7 @@ type Panel struct {
 	add      widget.Clickable
 	emptyAdd widget.Clickable
 	list     kit.ScrollList
+	moving   kit.Rows
 	menu     kit.Menu
 	rows     map[string]*kit.Row
 	run      map[string]*widget.Clickable
@@ -83,7 +84,13 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 		)
 	}
 
-	dims := ui.List(gtx, &panel.list, len(panel.snippets), func(gtx Context, index int) Dimensions {
+	keys := make([]string, len(panel.snippets))
+
+	for index, snippet := range panel.snippets {
+		keys[index] = snippet.ID
+	}
+
+	dims := ui.RowList(gtx, &panel.list, &panel.moving, keys, func(gtx Context, index int) Dimensions {
 		snippet := panel.snippets[index]
 		row := panel.rows[snippet.ID]
 
