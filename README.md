@@ -45,7 +45,7 @@
 - Local, remote and SOCKS5 port forwarding
 - SFTP with a transfer queue, remote editing and drag and drop in both directions
 - Snippets with placeholders, server metrics and output triggers
-- Plugins that add themes, commands and automation, written in Lua, with permissions you accept and a [marketplace](https://github.com/windgatesh/plugins)
+- Plugins that add themes, commands and automation, written in Lua, with permissions you accept and a [marketplace](https://github.com/windgatesh/marketplace)
 - An MCP server, off by default, so AI clients can use your hosts without ever seeing a secret
 
 ## <img src=".github/icons/image.svg" width="20" height="20" alt="" /> Screenshots
