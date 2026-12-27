@@ -19,8 +19,8 @@ const (
 
 	sideMargin = 96
 	footCenter = 110
-	headCenter = 98
-	headLeast  = unit.Dp(86)
+	headCenter = 150
+	headLeast  = unit.Dp(94)
 	wideWindow = unit.Dp(1000)
 )
 
