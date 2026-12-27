@@ -29,7 +29,6 @@ type line struct {
 	typedAt  time.Time
 	shakenAt time.Time
 	count    int
-	grew     bool
 }
 
 func (line *line) text() string {
@@ -38,7 +37,7 @@ func (line *line) text() string {
 
 func (line *line) clear() {
 	line.editor.SetText("")
-	line.count, line.grew = 0, false
+	line.count = 0
 }
 
 func (line *line) shake(now time.Time) {
@@ -67,7 +66,6 @@ func (line *line) listen(gtx Context, ui *kit.Kit) {
 	count := line.editor.Len()
 
 	if count != line.count {
-		line.grew = count == line.count+1
 		line.count, line.typedAt = count, gtx.Now
 	}
 }

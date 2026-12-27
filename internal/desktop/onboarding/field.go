@@ -30,13 +30,9 @@ const (
 	actionPad   = 38
 	actionQuiet = 0.75
 
-	letterShown = 650 * time.Millisecond
-	letterHide  = 170 * time.Millisecond
-	letterPut   = 260 * time.Millisecond
-	letterReach = 0.3
-	dotPitch    = 0.52
-	dotSide     = 0.26
-	hintTime    = 420 * time.Millisecond
+	dotPitch = 0.52
+	dotSide  = 0.26
+	hintTime = 420 * time.Millisecond
 )
 
 type action struct {
@@ -55,9 +51,8 @@ type field struct {
 }
 
 type cell struct {
-	letters        []letter
-	width          float32
-	hidden, placed float32
+	letters       []letter
+	width, hidden float32
 }
 
 func (intro *Intro) fieldHand() hand {
@@ -66,37 +61,22 @@ func (intro *Intro) fieldHand() hand {
 	return hand
 }
 
-func (field field) cells(gtx Context, hand hand) []cell {
-	line := field.line
-	typed := []rune(line.text())
-	since := gtx.Now.Sub(line.typedAt)
+func (field field) cells(hand hand) []cell {
+	typed := []rune(field.line.text())
 	cells := make([]cell, len(typed))
 
 	for index, value := range typed {
 		letters, width := hand.spell(string(value))
-		hidden, placed := kit.B2F(field.masked), float32(1)
-
-		if line.grew && index == len(typed)-1 && !kit.Still() {
-			hidden *= share(since-letterShown, letterHide)
-			placed = kit.EaseOut(float32(clamp01(since.Seconds() / letterPut.Seconds())))
-
-			if placed < 1 || (field.masked && hidden < 1) {
-				gtx.Execute(op.InvalidateCmd{})
-			}
-		}
-
-		hidden = min(hidden, 1-field.seen)
-		cells[index] = cell{letters: letters, width: mix(width, dotPitch*hand.size, hidden), hidden: hidden, placed: placed}
+		hidden := min(kit.B2F(field.masked), 1-field.seen)
+		cells[index] = cell{letters: letters, width: mix(width, dotPitch*hand.size, hidden), hidden: hidden}
 	}
 
 	return cells
 }
 
 func (cell cell) paint(gtx Context, hand hand, across float32, ink color.NRGBA) {
-	down := letterReach * hand.size * (1 - cell.placed)
-
 	for _, letter := range cell.letters {
-		hand.paint(gtx, letter, f32.Pt(across+letter.left, down+baseline*hand.size), kit.Fade(ink, cell.placed*(1-cell.hidden)))
+		hand.paint(gtx, letter, f32.Pt(across+letter.left, baseline*hand.size), kit.Fade(ink, 1-cell.hidden))
 	}
 
 	side := dotSide * hand.size * cell.hidden
@@ -137,7 +117,7 @@ func (intro *Intro) drawField(gtx Context, field field, center float32, ink colo
 	paintShape(gtx, shape, kit.Fade(ink, mix(fieldFill, fieldLit, lit)))
 
 	hand := intro.fieldHand()
-	cells := field.cells(gtx, hand)
+	cells := field.cells(hand)
 	actionWide := intro.actionWidth(field.action)
 	room := shape.Width - 2*fieldPad*giant - actionWide
 	caret, _ := line.editor.Selection()
