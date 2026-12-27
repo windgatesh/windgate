@@ -4,7 +4,15 @@ All notable changes to Windgate (formerly Boreal) are listed here. Versions foll
 
 ## Unreleased
 
-Any pane can fill the whole screen, and Windgate opens and connects with motion of its own.
+Plugins add themes and functions to Windgate, any pane can fill the whole screen, and Windgate opens and connects with motion of its own.
+
+### Plugins
+- Settings › Plugins installs plugins and themes from the [marketplace](https://github.com/windgatesh/plugins), or from a file. Every download is checked before it is installed.
+- VS Code color themes work, from a `.vsix` or a `.json`.
+- Plugins can add commands to Search Everywhere and to the terminal's menu, with their own shortcuts, color text in the terminal, write in the status bar, change the theme, and act when a session connects, disconnects or prints a line.
+- Before installing a plugin you see what it asks for. Plugins never receive passwords or keys, and they stop while Windgate is locked. An update that asks for more waits for you.
+- Starting with `WINDGATE_NO_PLUGINS=1` leaves their code out.
+- The [plugin guide](docs/plugins.md) explains how to make one.
 
 ### Full screen
 - F11, or the button in the title bar, hides the sidebar, the tabs and the panels and leaves only the pane you are in. Move the pointer to the top edge to see the bar. Programs in the terminal no longer receive F11.
@@ -35,6 +43,7 @@ Any pane can fill the whole screen, and Windgate opens and connects with motion 
 - Windgate follows the Windows setting that turns off animations.
 
 ### Fixes
+- The Northlight theme stays after a restart. Windgate went back to Midnight.
 - Ctrl+Backspace and Ctrl+Delete remove a whole word in every text field. They did nothing before. They stop at `@`, `.`, `:` and slashes, and so do Ctrl+Left and Ctrl+Right.
 - Full screen covers the exact monitor when the window was maximized, survives minimizing, and adjusts when the resolution or the scaling changes.
 - The first window is never larger than the screen.
