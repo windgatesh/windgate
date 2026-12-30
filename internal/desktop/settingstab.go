@@ -120,6 +120,12 @@ func (chrome *chrome) settingsEvents(app *App, gtx Context, width int) {
 
 		switch pointerEvent.Kind {
 		case pointer.Press:
+			if pointerEvent.Buttons.Contain(pointer.ButtonTertiary) && !app.settingsTab.closing {
+				app.closeSettings()
+				gtx.Execute(op.InvalidateCmd{})
+				continue
+			}
+
 			if pointerEvent.Buttons.Contain(pointer.ButtonPrimary) {
 				tr.press(pointerEvent)
 			}
