@@ -543,7 +543,7 @@ func (workspace *workspace) update(app *App, gtx Context) {
 				break
 			}
 
-			if workspace.tabs[index].closing {
+			if workspace.tabs[index].closing || workspace.tabs[index] == app.chrome.renaming {
 				continue
 			}
 
