@@ -154,6 +154,10 @@ func (chrome *chrome) tabEvents(app *App, gtx Context, tab *Tab, width int) {
 				continue
 			}
 
+			if tab.close.Hovered() {
+				continue
+			}
+
 			app.hideSettings()
 			tr.press(pointerEvent)
 		case pointer.Drag:
