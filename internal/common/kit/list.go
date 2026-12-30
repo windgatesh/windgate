@@ -154,6 +154,25 @@ type ScrollList struct {
 	wheel   bool
 }
 
+func (list *ScrollList) Reveal(index int) {
+	position := list.Position
+
+	if position.Count == 0 || index < position.First || index == position.First && position.Offset > 0 {
+		list.ScrollTo(index)
+		return
+	}
+
+	last := position.First + position.Count - 1
+
+	if position.OffsetLast < 0 {
+		last--
+	}
+
+	if index > last {
+		list.ScrollBy(float32(index - last))
+	}
+}
+
 const (
 	scrollLinger     = 900 * time.Millisecond
 	smoothScrollEase = 0.28
