@@ -21,7 +21,6 @@ import (
 	"github.com/windgatesh/windgate/internal/core/session"
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/desktop/base"
-	"github.com/windgatesh/windgate/internal/desktop/dialogs"
 )
 
 const (
@@ -50,6 +49,7 @@ type sftpConn struct {
 	err     error
 
 	followed string
+	fresh    string
 }
 
 func (conn *sftpConn) sftp() *sshx.SFTP {
@@ -71,6 +71,11 @@ func (conn *sftpConn) snapshot() (string, []sshx.Entry, bool, error) {
 	defer conn.mu.Unlock()
 
 	return conn.cwd, conn.entries, conn.loading, conn.err
+}
+
+type place struct {
+	session string
+	dir     string
 }
 
 type folderOwner struct {
@@ -103,7 +108,9 @@ type Panel struct {
 	address                                     address
 	trash, unselect, reconnect                  widget.Clickable
 	menuRow                                     string
-	lastCwd                                     string
+	last                                        place
+	places                                      map[place]layout.Position
+	naming                                      naming
 	jobRows                                     map[int]*jobRow
 	clear                                       widget.Clickable
 	dismiss                                     []widget.Clickable
@@ -332,8 +339,15 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 		return app.Kit().EmptyState(gtx, icons.Sync, "Opening SFTP…", "")
 	}
 
-	if cwd != panel.lastCwd {
-		panel.lastCwd = cwd
+	if here := (place{session: sess.ID, dir: cwd}); here != panel.last {
+		if panel.places == nil {
+			panel.places = map[place]layout.Position{}
+		}
+
+		panel.places[panel.last] = panel.list.Position
+		panel.list.Position = panel.places[here]
+		panel.last = here
+		panel.naming.active = false
 		panel.address.open = false
 		panel.sel = selection{}
 		panel.closeFilter()
@@ -345,6 +359,7 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 	flying := panel.flights.to(conn.hostID, cwd)
 	listed, ghosts := panel.flights.ghosts.with(entries, flying)
 	entries = panel.shown.of(entries, options(app.Settings(), panel.query()))
+	panel.selectFresh(conn, entries)
 	panel.handle(app, gtx, conn, cwd, entries)
 	panel.keys(app, gtx, conn, cwd, entries)
 	drawn := entries
@@ -415,19 +430,29 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 			event.Op(gtx.Ops, panel)
 			area.Pop()
 
-			if len(drawn) == 0 && all > 0 {
+			above := 0
+
+			if panel.naming.creating() {
+				above = 1
+			}
+
+			if len(drawn)+above == 0 && all > 0 {
 				return ui.EmptyState(gtx, icons.Search, "Nothing to show", "Hidden files or the filter leave out everything in this folder.")
 			}
 
-			if len(drawn) == 0 && !loading {
+			if len(drawn)+above == 0 && !loading {
 				return ui.EmptyState(gtx, icons.FolderOpen, "This folder is empty", "Drag files onto the window or use Upload to add some.")
 			}
 
 			shown := ui.Appearing(gtx, folderOwner{panel: panel, path: cwd}, kit.Slow)
 
 			return kit.Rise(gtx, shown, image.Pt(0, gtx.Dp(folderRise)), func(gtx Context) Dimensions {
-				return ui.List(gtx, &panel.list, len(drawn), func(gtx Context, index int) Dimensions {
-					entry := drawn[index]
+				return ui.List(gtx, &panel.list, len(drawn)+above, func(gtx Context, index int) Dimensions {
+					if index < above {
+						return panel.newFolderRow(app, gtx)
+					}
+
+					entry := drawn[index-above]
 
 					if _, ok := ghosts[entry.Name]; ok {
 						return panel.ghostRow(app, gtx, entry, flying[entry.Name])
@@ -468,25 +493,7 @@ func (panel *Panel) handle(app base.Host, gtx Context, conn *sftpConn, cwd strin
 	}
 
 	if panel.mkdir.Clicked(gtx) {
-		form := dialogs.NewForm(app.Kit(), "New folder", "Create", dialogs.NewField("Name", "folder", ""))
-		form.OnOK = func(values []string) bool {
-			name := strings.TrimSpace(values[0])
-
-			if name == "" {
-				return false
-			}
-
-			go func() {
-				if err := conn.sftp().Mkdir(path.Join(cwd, name)); err != nil {
-					app.Toasts().Error("Couldn't create the folder", err.Error())
-					return
-				}
-
-				panel.refresh(app, conn, cwd)
-			}()
-			return true
-		}
-		app.OpenIn(panel, form)
+		panel.startFolder(app, conn, cwd)
 	}
 
 	for {
@@ -525,7 +532,7 @@ func (panel *Panel) handle(app base.Host, gtx Context, conn *sftpConn, cwd strin
 		case sftpMenuCopyPath:
 			gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(paths(cwd, panel.picks)))})
 		case sftpMenuRename:
-			panel.rename(app, conn, cwd, entry)
+			panel.startRename(app, conn, cwd, entry)
 		case sftpMenuProps:
 			panel.properties(app, conn, cwd, entry)
 		case sftpMenuDelete:

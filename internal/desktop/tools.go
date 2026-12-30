@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"image"
+	"slices"
 
 	"gioui.org/gesture"
 	"gioui.org/io/pointer"
@@ -31,6 +32,8 @@ const (
 	resizeGrab        = unit.Dp(6)
 	sidebarHidden     = "none"
 )
+
+var sidebarNames = []string{"hosts", "keychain", "forwards", "snippets", "knownhosts", "sftp"}
 
 type tools struct {
 	list     []base.Tool
@@ -68,7 +71,7 @@ func (tools *tools) init(app *App) {
 	tools.width = [2]unit.Dp{unit.Dp(app.settings.SidebarWidth), rightPanelWidth}
 
 	if app.settings.SidebarOpen != sidebarHidden {
-		tools.open[base.Left] = 0
+		tools.open[base.Left] = max(slices.Index(sidebarNames, app.settings.SidebarOpen), 0)
 	}
 
 	tools.refresh(app)
@@ -118,10 +121,10 @@ func (tools *tools) reveal(app *App, tool base.Tool) {
 }
 
 func (tools *tools) saveOpen(app *App) {
-	app.settings.SidebarOpen = "hosts"
+	app.settings.SidebarOpen = sidebarHidden
 
-	if tools.open[base.Left] < 0 {
-		app.settings.SidebarOpen = sidebarHidden
+	if index := tools.open[base.Left]; index >= 0 {
+		app.settings.SidebarOpen = sidebarNames[index]
 	}
 }
 

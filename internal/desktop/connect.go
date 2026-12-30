@@ -131,6 +131,7 @@ func (app *App) newLocalPaneIn(pr shell.Profile, dir string) *Pane {
 	})
 	pane := app.newPane(sess)
 	pane.shownAt = shownAt
+	pane.view.ConPTY = pane.view.ConPTY && !pr.Readline()
 	pane.origin = origin{Profile: pr.ID, Command: pr.Command, Title: pr.Name}
 	return pane
 }

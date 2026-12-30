@@ -105,6 +105,10 @@ func (vault *Vault) RenameFolder(from, to string) error {
 
 		data.Folders = compactFolders(data.Folders)
 
+		for index, folder := range data.Collapsed {
+			data.Collapsed[index] = reparent(folder, from, to)
+		}
+
 		for index := range data.Hosts {
 			data.Hosts[index].Group = reparent(CleanFolder(data.Hosts[index].Group), from, to)
 		}
@@ -122,11 +126,31 @@ func (vault *Vault) DeleteFolder(path string) error {
 
 	return vault.update(func(data *Data) {
 		data.Folders = slices.DeleteFunc(data.Folders, func(file string) bool { return InFolder(CleanFolder(file), path) })
+		data.Collapsed = slices.DeleteFunc(data.Collapsed, func(folder string) bool { return InFolder(folder, path) })
 
 		for index := range data.Hosts {
 			if InFolder(CleanFolder(data.Hosts[index].Group), path) {
 				data.Hosts[index].Group = parent
 			}
+		}
+	})
+}
+
+func (vault *Vault) CollapseFolder(path string, collapsed bool) error {
+	path = CleanFolder(path)
+
+	if path == "" || slices.Contains(vault.Snapshot().Collapsed, path) == collapsed {
+		return nil
+	}
+
+	return vault.update(func(data *Data) {
+		existing := data.AllFolders()
+		data.Collapsed = slices.DeleteFunc(data.Collapsed, func(folder string) bool {
+			return folder == path || !slices.Contains(existing, folder)
+		})
+
+		if collapsed {
+			data.Collapsed = append(data.Collapsed, path)
 		}
 	})
 }

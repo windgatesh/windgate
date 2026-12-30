@@ -177,6 +177,7 @@ type Data struct {
 	Triggers   []Trigger   `json:"triggers,omitempty"`
 	KnownHosts []KnownHost `json:"knownHosts"`
 	Folders    []string    `json:"folders,omitempty"`
+	Collapsed  []string    `json:"collapsed,omitempty"`
 	MCP        MCPPolicy   `json:"mcp,omitzero"`
 }
 
@@ -225,6 +226,7 @@ func (vault *Vault) Snapshot() Data {
 		Triggers:   slices.Clone(vault.data.Triggers),
 		KnownHosts: slices.Clone(vault.data.KnownHosts),
 		Folders:    slices.Clone(vault.data.Folders),
+		Collapsed:  slices.Clone(vault.data.Collapsed),
 	}
 }
 

@@ -51,7 +51,14 @@ Plugins add themes and functions to Windgate, any pane can fill the whole screen
 - Connection errors are explained when Windows is not in English. They used to say only that the connection failed.
 - In small windows the host form no longer runs off the right edge.
 - Notifications leave when their time is up instead of staying half faded.
-- The X on the Settings tab closes it at the first click.
+- The X on the Settings tab closes it at the first click, and so does a middle click.
+- Folders in Hosts open the way you left them, and so do the side panel and the focused pane of a split tab.
+- New folders and new names are typed straight into the list, in Hosts and in SFTP. SFTP used to open a form on the side.
+- Clicking inside a name while editing it no longer closes it.
+- Closing a folder in Hosts no longer stops halfway.
+- Ctrl+Backspace removes a whole word in WSL and Git Bash, and Ctrl+Delete does in WSL.
+- In SFTP, Delete works after Ctrl+A, the arrows no longer scroll the list on every press, and each folder keeps its place in the list. Changing tabs clears the selection, so it never carries over to another server.
+- Quitting while Windgate is locked no longer loses the open tabs.
 - Opening a panel in a small window no longer squeezes the terminal to one column and breaks its lines.
 
 ## 1.1.0 (2026-12-24)

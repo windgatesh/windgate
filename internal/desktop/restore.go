@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ const sessionFile = "tabs.json"
 
 type savedNode struct {
 	Origin   *origin    `json:"origin,omitempty"`
+	Focused  bool       `json:"focused,omitempty"`
 	Vertical bool       `json:"vertical,omitempty"`
 	Ratio    float32    `json:"ratio,omitempty"`
 	A        *savedNode `json:"a,omitempty"`
@@ -39,7 +41,7 @@ func sessionPath() (string, error) {
 	return filepath.Join(dir, sessionFile), nil
 }
 
-func saveNode(node *node) *savedNode {
+func saveNode(node *node, active *Pane) *savedNode {
 	if node == nil {
 		return nil
 	}
@@ -51,10 +53,10 @@ func saveNode(node *node) *savedNode {
 
 		origin := node.pane.origin
 		origin.Dir = node.pane.sess.Dir()
-		return &savedNode{Origin: &origin}
+		return &savedNode{Origin: &origin, Focused: node.pane == active}
 	}
 
-	first, second := saveNode(node.first), saveNode(node.second)
+	first, second := saveNode(node.first, active), saveNode(node.second, active)
 
 	switch {
 	case first == nil:
@@ -67,6 +69,10 @@ func saveNode(node *node) *savedNode {
 }
 
 func (app *App) saveTabs() {
+	if !app.restored {
+		return
+	}
+
 	if path, err := sessionPath(); err == nil {
 		app.saveTabsTo(path)
 	}
@@ -86,7 +92,7 @@ func (app *App) saveTabsTo(path string) {
 			continue
 		}
 
-		root := saveNode(tab.root)
+		root := saveNode(tab.root, tab.active)
 
 		if root == nil {
 			continue
@@ -107,28 +113,34 @@ func (app *App) saveTabsTo(path string) {
 	}
 }
 
-func (app *App) restoreNode(savedNode *savedNode) *node {
+func (app *App) restoreNode(savedNode *savedNode) (*node, *Pane) {
 	if savedNode == nil {
-		return nil
+		return nil, nil
 	}
 
 	if savedNode.Origin != nil {
 		pane, ok := app.paneFrom(*savedNode.Origin)
 
 		if !ok {
-			return nil
+			return nil, nil
 		}
 
-		return &node{pane: pane}
+		if !savedNode.Focused {
+			return &node{pane: pane}, nil
+		}
+
+		return &node{pane: pane}, pane
 	}
 
-	first, second := app.restoreNode(savedNode.A), app.restoreNode(savedNode.B)
+	first, focusedFirst := app.restoreNode(savedNode.A)
+	second, focusedSecond := app.restoreNode(savedNode.B)
+	focused := cmp.Or(focusedFirst, focusedSecond)
 
 	switch {
 	case first == nil:
-		return second
+		return second, focused
 	case second == nil:
-		return first
+		return first, focused
 	}
 
 	ratio := savedNode.Ratio
@@ -137,7 +149,7 @@ func (app *App) restoreNode(savedNode *savedNode) *node {
 		ratio = 0.5
 	}
 
-	return &node{vertical: savedNode.Vertical, ratio: ratio, first: first, second: second}
+	return &node{vertical: savedNode.Vertical, ratio: ratio, first: first, second: second}, focused
 }
 
 func (app *App) restoreTabs() {
@@ -170,14 +182,13 @@ func (app *App) restoreTabsFrom(path string) {
 	}
 
 	for _, st := range saved.Tabs {
-		root := app.restoreNode(st.Root)
+		root, focused := app.restoreNode(st.Root)
 
 		if root == nil {
 			continue
 		}
 
-		panes := root.panes(nil)
-		tab := &Tab{root: root, active: panes[0], name: st.Name}
+		tab := &Tab{root: root, active: cmp.Or(focused, root.panes(nil)[0]), name: st.Name}
 		tab.appear.Set(0)
 		app.ws.tabs = append(app.ws.tabs, tab)
 	}

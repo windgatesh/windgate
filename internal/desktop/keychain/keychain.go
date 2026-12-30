@@ -147,6 +147,10 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 
 		ev := row.Update(gtx)
 
+		if panel.renaming == key.ID {
+			ev = kit.RowEvents{}
+		}
+
 		if ev.Click {
 			panel.selected = key.ID
 			app.OpenDocked(base.Right, NewKeyDetail(app, key))

@@ -113,6 +113,8 @@ type Panel struct {
 	moved    bool
 	pressAt  map[*widget.Draggable]*f32.Point
 	edit     folderEdit
+	revealed string
+	reveal   bool
 
 	gen      int
 	itemsKey itemsKey
@@ -164,6 +166,12 @@ func (panel *Panel) Refresh() {
 	data := app.Vault().Snapshot()
 	panel.hosts = data.Hosts
 	panel.folders = data.AllFolders()
+	panel.collapsed = map[string]bool{}
+
+	for _, folder := range data.Collapsed {
+		panel.collapsed[folder] = true
+	}
+
 	panel.gen++
 	sort.Slice(panel.hosts, func(index, next int) bool {
 		return strings.ToLower(panel.hosts[index].Title()) < strings.ToLower(panel.hosts[next].Title())
@@ -179,7 +187,6 @@ func (panel *Panel) ensure() {
 	panel.drags = map[string]*widget.Draggable{}
 	panel.groups = map[string]*groupRow{}
 	panel.connect = map[string]*widget.Clickable{}
-	panel.collapsed = map[string]bool{}
 	panel.folding = map[string]*kit.Anim{}
 	panel.foldShown = map[string]float32{}
 	panel.over = map[*bool]bool{}
@@ -307,6 +314,7 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 		keys[index] = item.key()
 	}
 
+	panel.showFolder(&panel.list, items, 0)
 	dims := app.Kit().RowList(gtx, &panel.list, &panel.moving, keys, func(gtx Context, index int) Dimensions {
 		return panel.item(app, gtx, items[index])
 	})
@@ -324,11 +332,7 @@ func (panel *Panel) stepFolds(gtx Context) {
 	clear(panel.foldShown)
 
 	for folder, anim := range panel.folding {
-		shown := anim.Animate(gtx, 1, kit.Slow)
-
-		if panel.collapsed[folder] {
-			shown = anim.Leave(gtx, 0, kit.Normal)
-		}
+		shown := panel.stepFold(gtx, folder, anim)
 
 		if !anim.Running(gtx.Now) {
 			delete(panel.folding, folder)
@@ -341,6 +345,14 @@ func (panel *Panel) stepFolds(gtx Context) {
 	panel.folds = len(panel.foldShown)
 }
 
+func (panel *Panel) stepFold(gtx Context, folder string, anim *kit.Anim) float32 {
+	if panel.collapsed[folder] {
+		return anim.Leave(gtx, 0, kit.Normal)
+	}
+
+	return anim.Animate(gtx, 1, kit.Slow)
+}
+
 func (panel *Panel) toggleFolder(folder string) {
 	if _, ok := panel.folding[folder]; !ok {
 		anim := &kit.Anim{}
@@ -350,6 +362,7 @@ func (panel *Panel) toggleFolder(folder string) {
 
 	panel.collapsed[folder] = !panel.collapsed[folder]
 	panel.gen++
+	panel.app.Vault().CollapseFolder(folder, panel.collapsed[folder])
 }
 
 func (panel *Panel) item(app base.Host, gtx Context, it hostItem) Dimensions {
@@ -401,11 +414,13 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 
 	ev := group.row.Update(gtx)
 
-	if ev.Click {
+	editing := panel.edit.active && panel.edit.path == it.folder
+
+	if ev.Click && !editing {
 		panel.toggleFolder(it.folder)
 	}
 
-	if ev.Context {
+	if ev.Context && !editing {
 		panel.menuFolder = it.folder
 		panel.folderMenu.Width = 230
 		panel.folderMenu.Open([]kit.MenuItem{
@@ -426,7 +441,7 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 	hv := ui.Hover(gtx, kit.Key(group, 9), group.row.Hovered())
 	fg := kit.Lerp(th.TextMuted, th.Text, hv)
 	row := func(gtx Context) Dimensions {
-		return ui.Row(gtx, &group.row, kit.RowOpts{Indent: unit.Dp(it.depth * folderIndent)}, func(gtx Context) Dimensions {
+		return ui.Row(gtx, &group.row, kit.RowOpts{Selected: editing, Focused: true, Indent: unit.Dp(it.depth * folderIndent)}, func(gtx Context) Dimensions {
 			openness := kit.B2F(!panel.collapsed[it.folder])
 
 			if shown, folding := panel.foldShown[it.folder]; folding {
@@ -448,7 +463,7 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 				layout.Rigid(func(gtx Context) Dimensions { return folder.Layout(gtx, 18, fg) }),
 				layout.Rigid(kit.Gap(10)),
 				layout.Flexed(1, func(gtx Context) Dimensions {
-					if panel.edit.active && panel.edit.path == it.folder {
+					if editing {
 						return panel.editField(app, gtx)
 					}
 
@@ -456,6 +471,10 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 				}),
 			)
 		})
+	}
+
+	if editing {
+		return row(gtx)
 	}
 
 	dims := panel.draggable(app, gtx, &group.drag, row, vault.FolderName(it.folder), icons.FolderOutline)
@@ -825,6 +844,7 @@ func (panel *Panel) Sidebar(gtx Context) Dimensions {
 		}
 	}
 
+	panel.showFolder(&panel.sideList, hosts, 1)
 	dims := layout.Inset{Left: 8, Right: 8}.Layout(gtx, func(gtx Context) Dimensions {
 		return ui.RowList(gtx, &panel.sideList, &panel.sideMoving, keys, func(gtx Context, index int) Dimensions {
 			it := items[index]
