@@ -7,7 +7,7 @@ All notable changes to Windgate (formerly Boreal) are listed here. Versions foll
 Plugins add themes and functions to Windgate, any pane can fill the whole screen, and Windgate opens and connects with motion of its own.
 
 ### Plugins
-- The [marketplace](https://github.com/windgatesh/marketplace) has its own icon in the sidebar (`Alt+7`), where you search and install plugins and themes. Settings › Plugins keeps the ones you have, and installs from a file. Every download is checked before it is installed. Click one to open its page in a tab, with its README, its permissions and the button to install it.
+- The [marketplace](https://github.com/windgatesh/marketplace) has its own icon in the sidebar (`Alt+7`), where you search and install plugins and themes. Settings › Plugins keeps the ones you have, and installs from a file. Every download is checked before it is installed. Click one to open its page in a tab, with its README, its permissions and the button to install it. Each page has its own background, which the author can replace with an image.
 - VS Code color themes work, from a `.vsix` or a `.json`.
 - Plugins can add commands to Search Everywhere and to the terminal's menu, with their own shortcuts, color text in the terminal, write in the status bar, change the theme, and act when a session connects, disconnects or prints a line.
 - Before installing a plugin you see what it asks for. Plugins never receive passwords or keys, and they stop while Windgate is locked. An update that asks for more waits for you.
