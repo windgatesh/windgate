@@ -423,12 +423,20 @@ func (dialog *Dialog) pageContent(gtx Context) Dimensions {
 			)
 		}),
 		layout.Flexed(1, func(gtx Context) Dimensions {
-			return ui.List(gtx, &dialog.list, 1, func(gtx Context, _ int) Dimensions { return dialog.content(app, gtx) })
+			size := gtx.Constraints.Max
+			gtx.Constraints = layout.Exact(size.Add(image.Pt(gtx.Dp(scrollGutter), 0)))
+			ui.List(gtx, &dialog.list, 1, func(gtx Context, _ int) Dimensions {
+				return layout.Inset{Right: scrollGutter}.Layout(gtx, func(gtx Context) Dimensions { return dialog.content(app, gtx) })
+			})
+			return Dimensions{Size: size}
 		}),
 	)
 }
 
-const pageRise = unit.Dp(18)
+const (
+	pageRise     = unit.Dp(18)
+	scrollGutter = unit.Dp(14)
+)
 
 func (dialog *Dialog) Page(gtx Context) Dimensions {
 	app := dialog.app

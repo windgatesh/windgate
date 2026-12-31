@@ -3,7 +3,6 @@ package settings
 import (
 	"hash/fnv"
 	"image"
-	"image/color"
 	"math"
 	"strings"
 	"time"
@@ -12,7 +11,6 @@ import (
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
@@ -32,16 +30,17 @@ const (
 	bannerLow    = 0.7
 	bannerFolds  = 600
 
-	scrimTop   = 0.08
-	scrimGlass = 0.6
-	scrimCurve = 1.8
-	scrimSteps = 12
+	bannerShare = 0.8
+	bannerPeak  = 0.24
+	bannerCurve = 1.8
+	bannerStrip = 2
 
 	tileSize   = unit.Dp(104)
 	tileIcon   = unit.Dp(44)
 	tileRadius = unit.Dp(18)
 	tileGap    = unit.Dp(24)
 	tileGrow   = 0.12
+	tileLift   = 0.08
 	titleSize  = unit.Sp(30)
 	metaShade  = 0.72
 )
@@ -124,7 +123,7 @@ func (view *pluginView) header(gtx Context, entered float32) Dimensions {
 }
 
 func (view *pluginView) backdrop(gtx Context, size image.Point, entered float32) {
-	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	macro := op.Record(gtx.Ops)
 	th := view.app.Kit().Th
 	gtx.Constraints = layout.Exact(size)
 	shown := float32(0)
@@ -147,29 +146,18 @@ func (view *pluginView) backdrop(gtx Context, size image.Point, entered float32)
 		zoom.Pop()
 	}
 
-	view.scrim(gtx, size)
+	art := macro.Stop()
+	kit.Strips(gtx, image.Rectangle{Max: size}, size.Y/bannerStrip, bannerOpacity, art)
 }
 
-func (view *pluginView) scrim(gtx Context, size image.Point) {
-	base := view.app.Kit().Th.Background
-	most := float32(1)
-
-	if base.A < 0xff {
-		most = scrimGlass
+func bannerOpacity(along float32) float32 {
+	if along < bannerPeak {
+		rise := along / bannerPeak
+		return bannerShare * rise * rise * (3 - 2*rise)
 	}
 
-	cover := func(step int) color.NRGBA {
-		left := 1 - float64(step)/scrimSteps
-		return kit.Fade(theme.Solid(base), min(1-(1-scrimTop)*float32(math.Pow(left, scrimCurve)), most))
-	}
-
-	for step := range scrimSteps {
-		from, to := size.Y*step/scrimSteps, size.Y*(step+1)/scrimSteps
-		area := clip.Rect{Min: image.Pt(0, from), Max: image.Pt(size.X, to)}.Push(gtx.Ops)
-		paint.LinearGradientOp{Stop1: f32.Pt(0, float32(from)), Color1: cover(step), Stop2: f32.Pt(0, float32(to)), Color2: cover(step + 1)}.Add(gtx.Ops)
-		paint.PaintOp{}.Add(gtx.Ops)
-		area.Pop()
-	}
+	fall := (along - bannerPeak) / (1 - bannerPeak)
+	return bannerShare * float32(math.Pow(float64(1-fall), bannerCurve))
 }
 
 func (view *pluginView) tile(gtx Context, shown float32) Dimensions {
@@ -186,7 +174,7 @@ func (view *pluginView) tile(gtx Context, shown float32) Dimensions {
 		return Dimensions{Size: size}
 	}
 
-	kit.RRect(gtx, box, radius, theme.Solid(th.Raised(pluginTileLift)))
+	kit.RRect(gtx, box, radius, theme.Mix(theme.Solid(th.Window), theme.Solid(th.Text), tileLift))
 	kit.Border(gtx, box, radius, 1, th.Border)
 	icon := gtx.Dp(tileIcon)
 	defer op.Offset(size.Sub(image.Pt(icon, icon)).Div(2)).Push(gtx.Ops).Pop()

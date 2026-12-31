@@ -44,6 +44,7 @@ Plugins add themes and functions to Windgate, any pane can fill the whole screen
 - Taking a screenshot while you drag a server or a folder no longer leaves it stuck to the pointer. It goes back to its place.
 - Notices rise from the bottom of the window, with the newest closest to the edge, and they stay while the pointer is on them. Questions such as quitting or deleting rise from there too. Quitting says which servers will disconnect, and Enter accepts it.
 - Folders have new, rounder icons in two tones, and their front tilts when they open. Hosts has a list as its icon.
+- The header of a plugin melts into the page, and settings fade at their edges, also over a translucent window. In settings, the scrollbar no longer covers the cards.
 - Server metrics have line charts in color for CPU, memory and swap, disk reads and writes, network and load, over the last 5 minutes. Move the pointer over a chart to read any moment. The disk card lists every disk. Network no longer counts Docker traffic twice.
 - Tabs show the icon of the server's system, like the list of hosts.
 - Recent on the start screen shows only the name of each server, without its user and address.
