@@ -1,7 +1,6 @@
 package desktop
 
 import (
-	"fmt"
 	"image"
 	"net/url"
 	"path/filepath"
@@ -78,18 +77,17 @@ type App struct {
 	vault    *vault.Vault
 	profiles []shell.Profile
 
-	ws         workspace
-	tools      tools
-	chrome     chrome
-	welcome    *welcome.Screen
-	arriving   bool
-	entrance   entrance
-	lockLogo   block.Shape
-	palette    *palette.Palette
-	toasts     toast.Stack
-	bannerLift int
-	tunnels    *tunnel.Manager
-	transfers  *transfer.Queue
+	ws        workspace
+	tools     tools
+	chrome    chrome
+	welcome   *welcome.Screen
+	arriving  bool
+	entrance  entrance
+	lockLogo  block.Shape
+	palette   *palette.Palette
+	toasts    toast.Stack
+	tunnels   *tunnel.Manager
+	transfers *transfer.Queue
 
 	modal       base.Modal
 	leaving     base.Modal
@@ -118,6 +116,7 @@ type App struct {
 	maximized  bool
 	fullscreen bool
 	closing    bool
+	quitting   base.Modal
 	hideAddrs  atomic.Bool
 	autoUpdate atomic.Bool
 	updates    updater
@@ -247,27 +246,33 @@ func (app *App) confirmClose() bool {
 		return false
 	}
 
-	remote := 0
+	if app.quitting != nil && app.modal == app.quitting {
+		return true
+	}
+
+	var remote []string
 
 	for _, tab := range app.ws.tabs {
 		for _, pane := range tab.root.panes(nil) {
 			if st, _ := pane.sess.State(); pane.remote() && st == session.Connected {
-				remote++
+				remote = append(remote, pane.sess.Title())
 			}
 		}
 	}
 
 	tunnels := app.tunnels.Active()
 
-	if remote == 0 && tunnels == 0 {
+	if len(remote) == 0 && tunnels == 0 {
 		return false
 	}
 
-	msg := fmt.Sprintf("There are %d remote sessions and %d active tunnels. All of them will be closed.", remote, tunnels)
-	app.Open(dialogs.NewConfirm(app.kit, "Quit Windgate?", msg, "Quit", func() {
+	confirm := dialogs.NewConfirm(app.kit, "Quit Windgate?", quitMessage(remote, tunnels), "Quit", func() {
 		app.closing = true
 		app.win.Perform(system.ActionClose)
-	}))
+	})
+	confirm.Kind, confirm.Enter = kit.Primary, true
+	app.quitting = confirm
+	app.Open(confirm)
 	app.Invalidate()
 	return true
 }
@@ -348,7 +353,6 @@ func (app *App) frame(gtx Context) bool {
 	gtx.Constraints.Min = gtx.Constraints.Max
 	app.kit.ReadPointer(gtx)
 	app.kit.HideIPs = app.hideAddrs.Load()
-	app.bannerLift = 0
 
 	app.underModal(gtx)
 	app.layoutModal(gtx)
@@ -374,20 +378,42 @@ func (app *App) underModal(gtx Context) {
 
 	if !welcome || intro.Leaving() {
 		app.chrome.shell(app, gtx)
+
 		app.dropOverlay(gtx)
 	}
 
-	app.toasts.Layout(gtx, app.kit, app.bannerLift)
+	app.layFloor(gtx, !welcome)
+	_, asking := app.modal.(*dialogs.Confirm)
+	app.toasts.Tuck(asking)
+	app.toasts.Layout(gtx, app.kit)
 	app.palette.Layout(gtx)
+}
+
+func (app *App) layFloor(gtx Context, shell bool) {
+	size := gtx.Constraints.Max
+	area, fill := image.Rectangle{Min: image.Pt(0, size.Y), Max: size}, app.th().Window
+
+	if shell && !app.immersive.on {
+		left, floor := app.palette.Area.Min.X, app.chrome.floor
+		area = image.Rect(left, size.Y-floor.Y, left+floor.X, size.Y)
+		fill = app.th().Sheet
+	}
+
+	if shell && app.showingTerminal() {
+		fill = app.th().Background
+	}
+
+	app.kit.Floor = kit.Floor{Area: area, Fill: fill}
 }
 
 func (app *App) lockedFrame(gtx Context) {
 	app.syncVault()
+	app.layFloor(gtx, false)
 	app.ws.reap(app)
 	gtx.Constraints.Min = gtx.Constraints.Max
 	app.kit.ReadPointer(gtx)
 	app.lockLayout(gtx)
-	app.toasts.Layout(gtx, app.kit, 0)
+	app.toasts.Layout(gtx, app.kit)
 	app.kit.TrackPointer(gtx)
 }
 

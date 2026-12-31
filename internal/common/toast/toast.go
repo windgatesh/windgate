@@ -2,10 +2,12 @@ package toast
 
 import (
 	"image"
+	"slices"
 	"sync"
 	"time"
 
 	"gioui.org/font"
+	"gioui.org/gesture"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -16,13 +18,25 @@ import (
 
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
+	"github.com/windgatesh/windgate/internal/common/theme"
 )
 
 const (
 	toastLife  = 5 * time.Second
-	toastWidth = unit.Dp(360)
+	toastHold  = 2 * time.Second
+	toastWidth = unit.Dp(380)
+	toastPad   = unit.Dp(14)
+	tileSize   = unit.Dp(34)
+	tileRadius = unit.Dp(9)
+	tileTint   = 0.16
+	closeSize  = unit.Dp(20)
+	pillLift   = 0.1
+	lineLift   = 0.06
+	pillHover  = 0.18
 	maxToasts  = 4
 	keyAction  = 0xf0
+	keyClose   = 0xf1
+	keyTuck    = 0xf2
 )
 
 type toastKind uint8
@@ -45,7 +59,9 @@ type toast struct {
 	kind    toastKind
 	title   string
 	message string
-	born    time.Time
+	until   time.Time
+	hover   gesture.Hover
+	held    bool
 	close   widget.Clickable
 	act     widget.Clickable
 	label   string
@@ -56,6 +72,7 @@ type toast struct {
 }
 
 type Stack struct {
+	tucked   bool
 	mu       sync.Mutex
 	items    []*toast
 	onChange func()
@@ -63,7 +80,7 @@ type Stack struct {
 
 func (stack *Stack) push(it *toast) {
 	stack.mu.Lock()
-	it.born = time.Now()
+	it.until = time.Now().Add(it.life())
 	it.appear.Set(0)
 	stack.items = append(stack.items, it)
 
@@ -103,9 +120,61 @@ func (stack *Stack) ErrorAction(title, msg, label string, fn func()) {
 	stack.push(&toast{kind: toastError, title: title, message: msg, label: label, action: fn})
 }
 
-func (stack *Stack) Layout(gtx Context, ui *kit.Kit, lift int) {
+func (stack *Stack) Tuck(on bool) {
+	stack.tucked = on
+}
+
+func (stack *Stack) Layout(gtx Context, ui *kit.Kit) {
+	items := stack.step(gtx)
+
+	if len(items) == 0 {
+		return
+	}
+
+	width := ui.DropWidth(gtx, toastWidth)
+	out := ui.Animated(gtx, kit.Key(stack, keyTuck), kit.B2F(!stack.tucked), kit.Normal)
+	open, top := float32(0), 0
+
+	macro := op.Record(gtx.Ops)
+
+	for _, it := range items {
+		shown := it.shown(gtx)
+
+		if it.leaving && shown <= 0 {
+			it.gone = true
+			gtx.Execute(op.InvalidateCmd{})
+			continue
+		}
+
+		shown *= out
+		open = max(open, shown)
+		top += it.row(gtx, ui, image.Pt(width, gtx.Constraints.Max.Y), top, shown)
+	}
+
+	ui.Drop(gtx, image.Pt(width, top), open, macro.Stop())
+}
+
+func (it *toast) row(gtx Context, ui *kit.Kit, limit image.Point, top int, shown float32) int {
+	macro := op.Record(gtx.Ops)
+	nested := gtx
+	nested.Constraints = layout.Constraints{Min: image.Pt(limit.X, 0), Max: limit}
+	dims := layout.UniformInset(toastPad).Layout(nested, func(gtx Context) Dimensions { return it.layout(gtx, ui) })
+	content := macro.Stop()
+
+	height := int(float32(dims.Size.Y) * shown)
+	defer op.Offset(image.Pt(0, top)).Push(gtx.Ops).Pop()
+	defer clip.Rect{Max: image.Pt(limit.X, height)}.Push(gtx.Ops).Pop()
+	it.hover.Add(gtx.Ops)
+	defer paint.PushOpacity(gtx.Ops, shown*shown).Pop()
+	content.Add(gtx.Ops)
+	return height
+}
+
+func (stack *Stack) step(gtx Context) []*toast {
 	stack.mu.Lock()
+	defer stack.mu.Unlock()
 	now := time.Now()
+	next := time.Time{}
 	var live []*toast
 
 	for _, it := range stack.items {
@@ -114,68 +183,65 @@ func (stack *Stack) Layout(gtx Context, ui *kit.Kit, lift int) {
 			it.leaving = true
 		}
 
-		if it.close.Clicked(gtx) || now.Sub(it.born) >= it.life() {
+		if it.close.Clicked(gtx) {
 			it.leaving = true
 		}
 
-		if !it.gone {
-			live = append(live, it)
+		over := it.hover.Update(gtx.Source)
+
+		if stack.tucked || it.held && !over {
+			it.until = later(it.until, now.Add(toastHold))
+		}
+
+		it.held = over
+
+		if !over && !now.Before(it.until) {
+			it.leaving = true
+		}
+
+		if it.gone {
+			continue
+		}
+
+		live = append(live, it)
+
+		if !it.leaving && !over && (next.IsZero() || it.until.Before(next)) {
+			next = it.until
 		}
 	}
 
 	stack.items = live
-	items := append([]*toast(nil), live...)
-	stack.mu.Unlock()
-
-	if len(items) == 0 {
-		return
-	}
-
-	next := time.Time{}
-
-	for _, it := range items {
-		if at := it.born.Add(it.life()); !it.leaving && (next.IsZero() || at.Before(next)) {
-			next = at
-		}
-	}
 
 	if !next.IsZero() {
 		gtx.Execute(op.InvalidateCmd{At: next})
 	}
 
-	th := ui.Th
-	size := gtx.Constraints.Max
-	width := gtx.Dp(toastWidth)
-	y := size.Y - gtx.Dp(th.StatusHeight) - gtx.Dp(12) - lift
+	return slices.Clone(live)
+}
 
-	for index := len(items) - 1; index >= 0; index-- {
-		it := items[index]
-
-		rec := op.Record(gtx.Ops)
-		nested := gtx
-		nested.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, size.Y)}
-		dims := layout.Inset{Top: 10, Bottom: 12, Left: 12, Right: 8}.Layout(nested, func(gtx Context) Dimensions {
-			return it.layout(gtx, ui)
-		})
-		call := rec.Stop()
-
-		ap := it.shown(gtx)
-
-		if it.leaving && ap <= 0 {
-			it.gone = true
-			gtx.Execute(op.InvalidateCmd{})
-			continue
-		}
-
-		x := size.X - width - gtx.Dp(16) + int(float32(gtx.Dp(40))*(1-ap))
-		off := op.Offset(image.Pt(x, y-dims.Size.Y)).Push(gtx.Ops)
-		opacity := paint.PushOpacity(gtx.Ops, ap)
-		ui.SurfaceRect(gtx, image.Rectangle{Max: dims.Size}, gtx.Dp(12), th.Popup, true)
-		call.Add(gtx.Ops)
-		opacity.Pop()
-		off.Pop()
-		y -= int(float32(dims.Size.Y+gtx.Dp(8)) * ap)
+func later(first, second time.Time) time.Time {
+	if first.After(second) {
+		return first
 	}
+
+	return second
+}
+
+func (it *toast) closeButton(gtx Context, ui *kit.Kit) Dimensions {
+	th := ui.Th
+	size := image.Pt(gtx.Dp(closeSize), gtx.Dp(closeSize))
+	shown := ui.Animated(gtx, kit.Key(it, keyClose), kit.B2F(it.held), kit.Fast)
+	defer paint.PushOpacity(gtx.Ops, shown).Pop()
+	gtx.Constraints = layout.Exact(size)
+
+	return it.close.Layout(gtx, func(gtx Context) Dimensions {
+		hover := ui.Hover(gtx, kit.Key(&it.close, keyClose), it.close.Hovered())
+		layout.Center.Layout(gtx, func(gtx Context) Dimensions {
+			return icons.Close.Layout(gtx, 14, kit.Lerp(th.TextMuted, th.Text, hover))
+		})
+		kit.Cursor(gtx, size, pointer.CursorPointer)
+		return Dimensions{Size: size}
+	})
 }
 
 func (it *toast) shown(gtx Context) float32 {
@@ -199,49 +265,67 @@ func (it *toast) layout(gtx Context, ui *kit.Kit) Dimensions {
 		ic, col = icons.LucideBell, th.Accent
 	}
 
+	body := func(gtx Context) Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx Context) Dimensions {
+				return ui.Label(gtx, kit.TextStyle{Weight: font.SemiBold, MaxLines: 1}, it.title)
+			}),
+			layout.Rigid(func(gtx Context) Dimensions {
+				if it.message == "" || it.kind == toastNotice {
+					return Dimensions{}
+				}
+
+				return layout.Inset{Top: 1}.Layout(gtx, func(gtx Context) Dimensions {
+					return ui.Label(gtx, kit.TextStyle{Color: th.TextMuted, Size: th.TextSizeSmall, MaxLines: 3}, it.message)
+				})
+			}),
+		)
+	}
+
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx Context) Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions { return ic.Layout(gtx, 16, col) }),
-				layout.Rigid(kit.Gap(8)),
-				layout.Flexed(1, func(gtx Context) Dimensions {
-					return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, MaxLines: 1}, it.title)
+				layout.Rigid(func(gtx Context) Dimensions {
+					size := image.Pt(gtx.Dp(tileSize), gtx.Dp(tileSize))
+					kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(tileRadius), theme.Mix(theme.Solid(th.Window), col, tileTint))
+					gtx.Constraints = layout.Exact(size)
+					return layout.Center.Layout(gtx, func(gtx Context) Dimensions { return ic.Layout(gtx, 18, col) })
 				}),
+				layout.Rigid(kit.Gap(10)),
+				layout.Flexed(1, body),
 				layout.Rigid(func(gtx Context) Dimensions {
 					if it.action == nil {
 						return Dimensions{}
 					}
 
-					return layout.Inset{Left: 12, Right: 4}.Layout(gtx, func(gtx Context) Dimensions { return it.actionLink(gtx, ui) })
+					return layout.Inset{Left: 10}.Layout(gtx, func(gtx Context) Dimensions { return it.pill(gtx, ui) })
 				}),
-				layout.Rigid(func(gtx Context) Dimensions {
-					return ui.IconButtonSized(gtx, &it.close, icons.Close, false, 22, 14, th.TextMuted)
-				}),
+				layout.Rigid(kit.Gap(8)),
+				layout.Rigid(func(gtx Context) Dimensions { return it.closeButton(gtx, ui) }),
 			)
 		}),
 		layout.Rigid(func(gtx Context) Dimensions {
-			if it.message == "" {
+			if it.message == "" || it.kind != toastNotice {
 				return Dimensions{}
 			}
 
-			if it.kind == toastNotice {
-				return layout.Inset{Top: 8, Right: 4}.Layout(gtx, func(gtx Context) Dimensions { return it.line(gtx, ui) })
-			}
-
-			return layout.Inset{Top: 2, Left: 24, Right: 26}.Layout(gtx, func(gtx Context) Dimensions {
-				return ui.Label(gtx, kit.TextStyle{Color: th.TextMuted, Size: th.TextSizeSmall, MaxLines: 3}, it.message)
-			})
+			return layout.Inset{Top: 10}.Layout(gtx, func(gtx Context) Dimensions { return it.line(gtx, ui) })
 		}),
 	)
 }
 
-func (it *toast) actionLink(gtx Context, ui *kit.Kit) Dimensions {
+func (it *toast) pill(gtx Context, ui *kit.Kit) Dimensions {
 	th := ui.Th
 	hover := ui.Hover(gtx, kit.Key(&it.act, keyAction), it.act.Hovered())
 
 	return it.act.Layout(gtx, func(gtx Context) Dimensions {
-		tint := kit.Lerp(th.Accent, th.Text, hover)
-		dims := ui.Label(gtx, kit.TextStyle{Color: tint, Weight: font.Medium, Size: th.TextSizeSmall}, it.label)
+		gtx.Constraints.Min = image.Point{}
+		tint := kit.Lerp(th.Raised(pillLift), th.Raised(pillHover), hover)
+		dims := kit.Background(gtx, tint, th.RadiusSmall, func(gtx Context) Dimensions {
+			return layout.Inset{Top: 5, Bottom: 5, Left: 10, Right: 10}.Layout(gtx, func(gtx Context) Dimensions {
+				return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, Size: th.TextSizeSmall}, it.label)
+			})
+		})
 		kit.Cursor(gtx, dims.Size, pointer.CursorPointer)
 		return dims
 	})
@@ -259,7 +343,7 @@ func (it *toast) line(gtx Context, ui *kit.Kit) Dimensions {
 
 	bounds := image.Rectangle{Max: dims.Size}
 	area := clip.UniformRRect(bounds, gtx.Dp(6)).Push(gtx.Ops)
-	kit.Rect(gtx, bounds, th.Background)
+	kit.Rect(gtx, bounds, th.Raised(lineLift))
 	area.Pop()
 	call.Add(gtx.Ops)
 	return dims

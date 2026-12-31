@@ -41,6 +41,7 @@ type Kit struct {
 	Shaper *text.Shaper
 	Mat    *material.Theme
 	Exit   float32
+	Floor  Floor
 
 	anims  map[animKey]*Anim
 	pruned time.Time

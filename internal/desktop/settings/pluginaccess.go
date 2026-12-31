@@ -3,6 +3,7 @@ package settings
 import (
 	"strings"
 
+	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/core/plugin"
 	"github.com/windgatesh/windgate/internal/desktop/base"
 	"github.com/windgatesh/windgate/internal/desktop/dialogs"
@@ -52,6 +53,7 @@ func announce(app base.Host, manifest plugin.Manifest) {
 func askAccess(app base.Host, manifest plugin.Manifest, action string, accept func()) {
 	message := "By " + manifest.Author + ". It will be able to:\n" + permissionBullet + strings.Join(manifest.Access().Describe(), "\n"+permissionBullet)
 	confirm := dialogs.NewConfirm(app.Kit(), "Allow "+manifest.Name+"?", message, action, accept)
+	confirm.Kind = kit.Primary
 	confirm.Lines = len(manifest.Permissions)*2 + 2
 	app.Open(confirm)
 }

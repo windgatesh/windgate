@@ -293,11 +293,19 @@ func (app *App) askServerClip(serverClip serverClip) {
 		preview = string(letters[:clipPreview]) + "…"
 	}
 
-	msg := fmt.Sprintf("A program in %s wants to copy %d characters to your clipboard: “%s”", serverClip.from, len([]rune(serverClip.text)), preview)
-	app.Open(dialogs.NewConfirm(app.kit, "Allow clipboard access?", msg, "Copy", func() {
+	length := len([]rune(serverClip.text))
+	size := fmt.Sprintf("%d characters", length)
+
+	if length == 1 {
+		size = "1 character"
+	}
+
+	confirm := dialogs.NewConfirm(app.kit, "Copy from "+serverClip.from+"?", size+": “"+preview+"”", "Copy", func() {
 		app.allowedClip = &serverClip
 		app.Invalidate()
-	}))
+	})
+	confirm.Kind = kit.Primary
+	app.Open(confirm)
 }
 
 func (app *App) writeServerClip(gtx Context, serverClip serverClip) {

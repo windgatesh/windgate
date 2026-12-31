@@ -172,8 +172,7 @@ func (app *App) lostBanner(gtx Context, pane *Pane) {
 	})
 	body := rec.Stop()
 
-	app.bannerLift = max(app.bannerLift, int(float32(dims.Size.Y+gtx.Dp(16))*x))
-	at := image.Pt((size.X-dims.Size.X)/2, size.Y-dims.Size.Y-gtx.Dp(16)+int(float32(gtx.Dp(28))*(1-x)))
+	at := image.Pt((size.X-dims.Size.X)/2, size.Y-ui.Floor.Raised-dims.Size.Y-gtx.Dp(16)+int(float32(gtx.Dp(28))*(1-x)))
 	off := op.Offset(at).Push(gtx.Ops)
 	opa := paint.PushOpacity(gtx.Ops, x)
 	ui.SurfaceRect(gtx, image.Rectangle{Max: dims.Size}, dims.Size.Y/2, th.Popup, true)
