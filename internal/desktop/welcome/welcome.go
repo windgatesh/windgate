@@ -217,13 +217,10 @@ func (screen *Screen) recentRow(app base.Host, gtx Context, host vault.Host, ins
 					return ic.Layout(gtx, 16, ui.IconTint(tint, kit.Lerp(th.TextFaint, th.Text, hv)))
 				}),
 				layout.Rigid(kit.Gap(12)),
-				layout.Rigid(func(gtx Context) Dimensions {
+				layout.Flexed(1, func(gtx Context) Dimensions {
 					return ui.Label(gtx, kit.TextStyle{Color: kit.Lerp(fg, th.Text, 0.6)}, host.Title())
 				}),
 				layout.Rigid(kit.Gap(10)),
-				layout.Flexed(1, func(gtx Context) Dimensions {
-					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextFaint, MaxLines: 1}, host.Target())
-				}),
 				layout.Rigid(func(gtx Context) Dimensions {
 					if host.LastUsed.IsZero() {
 						return Dimensions{}
