@@ -136,7 +136,7 @@ func (dialog *Dialog) previewImage(gtx Context, shape clip.RRect, box image.Rect
 
 	defer shape.Push(gtx.Ops).Pop()
 	defer paint.PushOpacity(gtx.Ops, float32(dialog.live.settings.TermImageOpacity)/100).Pop()
-	dialog.image.thumb.paintCover(gtx, box)
+	paintCover(gtx, dialog.image.thumb.op, box)
 }
 
 func previewRailIcons(gtx Context, preview *theme.Theme, rail int) {

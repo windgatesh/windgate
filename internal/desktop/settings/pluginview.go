@@ -13,17 +13,14 @@ import (
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/prose"
-	"github.com/windgatesh/windgate/internal/core/apptheme"
 	"github.com/windgatesh/windgate/internal/core/markdown"
 	"github.com/windgatesh/windgate/internal/core/plugin"
 	"github.com/windgatesh/windgate/internal/desktop/base"
 )
 
 const (
-	viewMaxWidth  = unit.Dp(760)
-	viewArtWidth  = unit.Dp(132)
-	viewArtHeight = unit.Dp(86)
-	viewBottom    = unit.Dp(40)
+	viewMaxWidth = unit.Dp(760)
+	viewBottom   = unit.Dp(40)
 )
 
 type pluginView struct {
@@ -31,6 +28,10 @@ type pluginView struct {
 	section *pluginsPage
 	listing plugin.Listing
 	readme  *prose.Document
+	banner  banner
+	enter   kit.Anim
+	arrive  kit.Anim
+	hidden  bool
 	asked   string
 	loading bool
 	problem string
@@ -42,7 +43,7 @@ type pluginView struct {
 
 func (view *pluginView) Title() string     { return view.listing.Name }
 func (view *pluginView) Icon() *icons.Icon { return icons.Plugin }
-func (view *pluginView) Flush()            {}
+func (view *pluginView) Flush()            { view.hidden = true }
 
 func (view *pluginView) installed() (plugin.Item, bool) {
 	for _, item := range view.app.Plugins().Items() {
@@ -90,6 +91,8 @@ func (view *pluginView) load() {
 	view.section.background(view.app, func() func() {
 		pack, err := view.section.market.Download(context.Background(), listing)
 		blocks := readmeBlocks(listing.Name, pack.Readme())
+		picture, _ := pack.Banner()
+		picture = shrink(picture, bannerPixels)
 
 		return func() {
 			if view.asked != listing.SHA256 {
@@ -104,6 +107,8 @@ func (view *pluginView) load() {
 			}
 
 			view.readme = prose.New(blocks)
+			view.arrive.Set(0)
+			view.banner.show(picture)
 		}
 	})
 }
@@ -120,8 +125,10 @@ func readmeBlocks(name, source string) []markdown.Block {
 
 func (view *pluginView) Page(gtx Context) Dimensions {
 	view.update(gtx)
+	entered := view.enter.Animate(gtx, 1, enterTime)
+	arrived := view.arrive.Animate(gtx, kit.B2F(view.readme != nil), kit.Slow)
 	ui := view.app.Kit()
-	parts := []layout.Widget{view.header, view.access}
+	parts := []layout.Widget{view.access}
 
 	switch {
 	case view.problem != "":
@@ -132,18 +139,18 @@ func (view *pluginView) Page(gtx Context) Dimensions {
 		parts = append(parts, view.note("No README."))
 	}
 
-	count := len(parts)
+	count := len(parts) + 1
 
 	if view.readme != nil {
 		count += view.readme.Len()
 	}
 
 	return ui.List(gtx, &view.list, count, func(gtx Context, index int) Dimensions {
-		inset := layout.Inset{Left: pageInsetSide, Right: pageInsetSide}
-
 		if index == 0 {
-			inset.Top = pageInsetTop
+			return view.header(gtx, entered)
 		}
+
+		inset := layout.Inset{Left: pageInsetSide, Right: pageInsetSide}
 
 		if index == count-1 {
 			inset.Bottom = viewBottom
@@ -153,37 +160,21 @@ func (view *pluginView) Page(gtx Context) Dimensions {
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(viewMaxWidth))
 			gtx.Constraints.Min.X = min(gtx.Constraints.Min.X, gtx.Constraints.Max.X)
 
-			if index < len(parts) {
-				return parts[index](gtx)
-			}
+			return enterPart(gtx, entered, enterBody, func(gtx Context) Dimensions {
+				if index <= len(parts) {
+					return parts[index-1](gtx)
+				}
 
-			return view.readme.Layout(ui, gtx, index-len(parts), view.app.OpenURL)
+				return kit.Rise(gtx, arrived, image.Point{}, func(gtx Context) Dimensions {
+					return view.readme.Layout(ui, gtx, index-len(parts)-1, view.app.OpenURL)
+				})
+			})
 		})
 	})
 }
 
-func (view *pluginView) header(gtx Context) Dimensions {
-	ui := view.app.Kit()
-	listing := view.listing
-
-	var look *apptheme.Theme
-
-	if len(listing.Looks) > 0 {
-		look = &listing.Looks[0]
-	}
-
-	return heroCard(ui, gtx, hero{
-		art: func(gtx Context) Dimensions {
-			return pluginArt(ui, gtx, view.section.row(listing.ID), look, image.Pt(gtx.Dp(viewArtWidth), gtx.Dp(viewArtHeight)))
-		},
-		title:    listing.Name,
-		subtitle: listing.Description,
-		pill:     listing.Version + " · " + listing.Author,
-		action:   view.action,
-	})
-}
-
 func (view *pluginView) action(gtx Context) Dimensions {
+	gtx.Constraints.Min.X = 0
 	ui := view.app.Kit()
 	item, installed := view.installed()
 
@@ -227,13 +218,8 @@ func (view *pluginView) access(gtx Context) Dimensions {
 		}))
 	}
 
-	if view.listing.Homepage != "" {
-		rows = append(rows, layout.Rigid(func(gtx Context) Dimensions {
-			return layout.Inset{Top: 6}.Layout(gtx, func(gtx Context) Dimensions {
-				gtx.Constraints.Min.X = 0
-				return ui.Button(gtx, &view.home, kit.Secondary, icons.Link, "Source code")
-			})
-		}))
+	if len(rows) == 0 {
+		return Dimensions{}
 	}
 
 	return layout.Inset{Bottom: groupGap}.Layout(gtx, func(gtx Context) Dimensions {

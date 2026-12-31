@@ -41,6 +41,7 @@ type Market struct {
 	moving  kit.Rows
 	rows    map[string]*kit.Row
 	views   map[string]*pluginView
+	front   *pluginView
 	more    widget.Clickable
 	menu    kit.Menu
 }
@@ -204,6 +205,12 @@ func (market *Market) show(listing plugin.Listing) {
 		market.views[listing.ID] = view
 	}
 
+	if view != market.front || view.hidden {
+		view.enter.Set(0)
+		view.list.Position = layout.Position{}
+	}
+
+	market.front, view.hidden = view, false
 	market.app.OpenPlugin(view)
 }
 
