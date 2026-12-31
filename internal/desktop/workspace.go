@@ -436,21 +436,21 @@ func (workspace *workspace) applySettings(app *App) {
 }
 
 func (workspace *workspace) layout(app *App, gtx Context) Dimensions {
-	if app.showingSettings() {
+	if tab := app.shownPage(); tab != nil {
 		workspace.releaseHidden(nil)
-		return app.settingsPage(gtx)
+		return app.layoutPage(gtx, tab)
 	}
 
-	leaving := app.settingsExit(gtx)
+	page, leaving := app.leavingPage(gtx)
 
-	if leaving <= 0 {
+	if page == nil {
 		return workspace.content(app, gtx)
 	}
 
 	entering := paint.PushOpacity(gtx.Ops, max(1-2*leaving, 0))
 	dims := workspace.content(app, gtx)
 	entering.Pop()
-	app.paintSettings(gtx.Disabled(), max(2*leaving-1, 0))
+	paintPage(gtx.Disabled(), page, max(2*leaving-1, 0))
 	return dims
 }
 

@@ -66,7 +66,8 @@ type App struct {
 	win         *gioapp.Window
 	view        uintptr
 	termImage   termImage
-	settingsTab settingsTab
+	settingsTab pageTab
+	pluginTab   pageTab
 	explorer    *explorer.Explorer
 	kit         *kit.Kit
 	shaper      *text.Shaper
@@ -173,7 +174,7 @@ func Run(args []string) error {
 		app.tools.sftp.RestoreEdits(filepath.Join(dir, editsDir))
 	}
 
-	app.ws.onShow = app.hideSettings
+	app.ws.onShow = app.hidePage
 	app.started = time.Now()
 	app.welcome = welcome.New(app)
 	app.palette = palette.New(app.kit, app.paletteEntries, app.paletteQuick, app.ws.focusActive)

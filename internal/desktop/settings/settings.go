@@ -15,6 +15,7 @@ import (
 
 	"github.com/windgatesh/windgate/internal/common/effect"
 	"github.com/windgatesh/windgate/internal/common/fonts"
+	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/common/themegrid"
@@ -308,6 +309,9 @@ func (dialog *Dialog) followTheme() {
 	dialog.saved.Theme = live
 	dialog.schemes.themeColors = nil
 }
+
+func (dialog *Dialog) Title() string     { return "Settings" }
+func (dialog *Dialog) Icon() *icons.Icon { return icons.Settings }
 
 func (dialog *Dialog) Flush() {
 	dialog.pending = false

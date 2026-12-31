@@ -63,6 +63,13 @@ type Tool interface {
 	Refresh()
 }
 
+type Page interface {
+	Title() string
+	Icon() *icons.Icon
+	Page(gtx Context) Dimensions
+	Flush()
+}
+
 type Host interface {
 	Kit() *kit.Kit
 	Vault() *vault.Vault
@@ -122,6 +129,7 @@ type Host interface {
 	UseTheme(name string)
 	ShowMarket()
 	ManagePlugins()
+	OpenPlugin(page Page)
 }
 
 type UpdateState uint8

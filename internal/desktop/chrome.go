@@ -73,8 +73,6 @@ type chrome struct {
 	tabPos     map[*Tab][2]int
 	stripX     int
 	stripSpan  int
-	settingsX  int
-	settingsW  int
 	sheetSize  image.Point
 	openTab    image.Rectangle
 	strip      tabStrip

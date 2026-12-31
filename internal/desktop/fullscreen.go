@@ -59,7 +59,7 @@ func (app *App) toggleFullscreen() {
 		return
 	}
 
-	app.hideSettings()
+	app.hidePage()
 	app.immersive = immersive{on: true, maximized: app.maximized, until: time.Now().Add(barIntro)}
 	app.win.Option(gioapp.Fullscreen.Option())
 	app.ws.focusActive()
@@ -93,7 +93,7 @@ func (app *App) trackFullscreen(mode gioapp.WindowMode) {
 }
 
 func (app *App) checkFullscreen() {
-	if app.immersive.on && (app.ws.activePane() == nil || app.showingSettings()) {
+	if app.immersive.on && (app.ws.activePane() == nil || app.shownPage() != nil) {
 		app.leaveFullscreen()
 	}
 }

@@ -38,8 +38,7 @@ func (app *App) ShowPalette()                 { app.palette.Show() }
 func (app *App) ShowMarket()                  { app.tools.show(app, app.tools.market) }
 
 func (app *App) ManagePlugins() {
-	app.OpenSettings()
-	app.settingsTab.page.ShowPlugins()
+	app.openSettings().ShowPlugins()
 }
 
 func (app *App) ActiveSession() *session.Session {

@@ -41,7 +41,7 @@ type screen struct {
 func newScreen(t *testing.T, folders ...string) *screen {
 	t.Helper()
 	app := settingsOverTabs(t)
-	app.settingsTab = settingsTab{}
+	app.settingsTab = pageTab{}
 	app.ws.tabs = nil
 	app.settings.SidebarWidth = 280
 	app.settings.FontSize, app.settings.LineHeight = 13, 1.2
