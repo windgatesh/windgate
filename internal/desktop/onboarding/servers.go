@@ -30,7 +30,6 @@ const (
 	addressText = 22
 	addressGap  = 28
 	addressInk  = 0.6
-	addressBlur = 0.23
 	addedTime   = 620 * time.Millisecond
 	lineWait    = 260 * time.Millisecond
 	serverShape = "user@server"
@@ -187,7 +186,7 @@ func (intro *Intro) drawServer(gtx Context, listed *server, center float32, ink 
 	page, half := intro.page, serverRow*intro.page.giant/2
 	hovered := live && intro.stage.hovers(listed)
 	hover, off := intro.lit(gtx, listed, hoverKey, hovered), intro.lit(gtx, listed, chosenKey, listed.off)
-	hand := intro.giant(serverText).fitted(listed.name, page.room())
+	hand := intro.giant(serverText).fitted(intro.disguised(listed.name), page.room())
 	left := page.left
 
 	if listed.typed {
@@ -212,16 +211,33 @@ func (intro *Intro) drawServer(gtx Context, listed *server, center float32, ink 
 	intro.write(gtx, small, listed.address, f32.Pt(across, center), tint)
 }
 
-func (intro *Intro) write(gtx Context, hand hand, value string, place f32.Point, tint color.NRGBA) (width float32) {
-	if !intro.app.Kit().HideIPs || !privacy.HasIP(value) {
-		return hand.write(gtx, value, place, tint)
+func (intro *Intro) disguised(value string) string {
+	if !intro.app.Kit().HideIPs {
+		return value
 	}
 
 	shown, _ := privacy.Disguise(value)
-	kit.Blur(gtx, hand.size*addressBlur, func(gtx Context, share float32) {
-		width = hand.write(gtx, shown, place, kit.Fade(tint, share))
-	})
-	return width
+	return shown
+}
+
+func (intro *Intro) write(gtx Context, hand hand, value string, place f32.Point, tint color.NRGBA) (width float32) {
+	if !intro.app.Kit().HideIPs {
+		return hand.write(gtx, value, place, tint)
+	}
+
+	shown, spans := privacy.Disguise(value)
+	runes, from, half := []rune(shown), 0, hand.size/2
+
+	for _, span := range spans {
+		width += hand.write(gtx, string(runes[from:span.Start]), place.Add(f32.Pt(width, 0)), tint)
+		_, covered := hand.spell(string(runes[span.Start:span.End]))
+		left := place.X + width
+		intro.app.Kit().Cover(gtx, image.Rect(int(left), int(place.Y-half), int(left+covered), int(place.Y+half)), tint)
+		width += covered
+		from = span.End
+	}
+
+	return width + hand.write(gtx, string(runes[from:]), place.Add(f32.Pt(width, 0)), tint)
 }
 
 func (intro *Intro) drawEntry(gtx Context, center float32, ink color.NRGBA, live bool) {

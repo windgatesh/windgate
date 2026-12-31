@@ -5,7 +5,7 @@ import (
 	"unicode/utf8"
 )
 
-const decoyDigits = "2846935207"
+const cover = "00000000"
 
 type Span struct {
 	Start, End int
@@ -34,25 +34,13 @@ func Disguise(text string) (string, []Span) {
 
 		write(text[from:area[0]])
 		start := written
-		write(decoy(text[area[0]:area[1]]))
+		write(cover)
 		spans = append(spans, Span{Start: start, End: written})
 		from = area[1]
 	}
 
 	write(text[from:])
 	return out.String(), spans
-}
-
-func decoy(address string) string {
-	masked := []byte(address)
-
-	for index, char := range masked {
-		if char != '.' && char != ':' {
-			masked[index] = decoyDigits[index%len(decoyDigits)]
-		}
-	}
-
-	return string(masked)
 }
 
 func nextIP(text string, from int) []int {
