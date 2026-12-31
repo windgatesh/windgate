@@ -19,6 +19,7 @@ import (
 	"github.com/windgatesh/windgate/internal/desktop/palette"
 	"github.com/windgatesh/windgate/internal/desktop/welcome"
 	"github.com/windgatesh/windgate/internal/platform/shell"
+	"github.com/windgatesh/windgate/internal/platform/titlebar"
 )
 
 const (
@@ -86,9 +87,17 @@ func (screen *screen) click(at f32.Point, button pointer.Buttons) {
 var (
 	settingsClose = f32.Pt(534, 34)
 	settingsChip  = f32.Pt(430, 34)
-	addFolder     = f32.Pt(263, 125)
-	firstRow      = f32.Pt(200, 156)
+	addFolder     = inSidebar(263, 125)
+	firstRow      = inSidebar(200, 156)
 )
+
+func inSidebar(x, y float32) f32.Point {
+	if titlebar.Native {
+		y += float32(macLogoHeight)
+	}
+
+	return f32.Pt(x, y)
+}
 
 func TestSettingsTabClosesWithThePointer(t *testing.T) {
 	cases := map[string]struct {
