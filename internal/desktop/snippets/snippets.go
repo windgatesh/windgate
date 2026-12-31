@@ -117,7 +117,7 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 			panel.menu.Open([]kit.MenuItem{
 				snipMenuRun:    {Label: "Run", Icon: icons.Play},
 				snipMenuPaste:  {Label: "Paste without running", Icon: icons.Paste},
-				snipMenuRunOn:  {Label: "Run on hosts…", Icon: icons.Server},
+				snipMenuRunOn:  {Label: "Run on hosts…", Icon: icons.Hosts},
 				snipMenuSep1:   kit.Separator(),
 				snipMenuEdit:   {Label: "Edit…", Icon: icons.Edit},
 				snipMenuSep2:   kit.Separator(),

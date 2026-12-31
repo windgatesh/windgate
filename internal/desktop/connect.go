@@ -179,7 +179,6 @@ func (app *App) newSSHPaneIn(host vault.Host, dir string) *Pane {
 	pane := app.newPane(sess)
 	pane.asker = asker
 	pane.shownAt = shownAt
-	pane.icon = icons.Server
 	pane.origin = hostOrigin(host)
 
 	return pane

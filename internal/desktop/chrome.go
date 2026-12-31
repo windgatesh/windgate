@@ -120,7 +120,7 @@ type activityItem struct {
 
 func (tools *tools) activity() []activityItem {
 	return []activityItem{
-		{tools.indexOf(tools.hosts), icons.LucideServer},
+		{tools.indexOf(tools.hosts), icons.Hosts},
 		{tools.indexOf(tools.sftp), icons.LucideFolder},
 		{tools.indexOf(tools.snippets), icons.LucideCode},
 		{tools.indexOf(tools.keys), icons.LucideKey},
