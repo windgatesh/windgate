@@ -146,6 +146,9 @@ jobs:
       - name: Fuzz theme files
         run: go test ./internal/core/apptheme -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
 
+      - name: Fuzz plugin READMEs
+        run: go test ./internal/core/markdown -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
+
       - name: Fuzz plugin packages
         run: |
           go test ./internal/core/plugin -run '^$' -fuzz '^FuzzReadPackage$' -fuzztime 20s
