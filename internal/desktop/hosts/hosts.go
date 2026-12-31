@@ -652,7 +652,7 @@ func (panel *Panel) acceptDrop(app base.Host, gtx Context, tag *bool, folder str
 		ev, ok := gtx.Event(
 			transfer.TargetFilter{Target: tag, Type: hostMime},
 			transfer.TargetFilter{Target: tag, Type: folderMime},
-			pointer.Filter{Target: tag, Kinds: pointer.Enter | pointer.Leave},
+			pointer.Filter{Target: tag, Kinds: pointer.Enter | pointer.Leave | pointer.Cancel},
 		)
 
 		if !ok {

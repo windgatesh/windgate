@@ -177,6 +177,7 @@ func (panel *Panel) draggable(gtx Context, draggable *widget.Draggable, row func
 		panel.grabs[draggable] = held
 	}
 
+	lost := panel.readGrab(gtx, held)
 	moved := draggable.Dragging() && (held.lifted || position.X*position.X+position.Y*position.Y > reach*reach)
 
 	if draggable.Dragging() {
@@ -190,6 +191,9 @@ func (panel *Panel) draggable(gtx Context, draggable *widget.Draggable, row func
 	if held.lifted && !moved {
 		panel.moving.Carry(lifted.key, held.offset)
 		panel.sideMoving.Carry(lifted.key, held.offset)
+	}
+
+	if held.lifted && !moved && !lost {
 		panel.place(lifted.key)
 	}
 
@@ -213,18 +217,6 @@ func (panel *Panel) draggable(gtx Context, draggable *widget.Draggable, row func
 
 	held.lifted = moved
 
-	for {
-		received, ok := gtx.Event(pointer.Filter{Target: held, Kinds: pointer.Press})
-
-		if !ok {
-			break
-		}
-
-		if press, ok := received.(pointer.Event); ok {
-			held.at = press.Position
-		}
-	}
-
 	lift := ui.Animated(gtx, kit.Key(draggable, keyLift), kit.B2F(moved), kit.Slow)
 	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
 
@@ -245,6 +237,26 @@ func (panel *Panel) draggable(gtx Context, draggable *widget.Draggable, row func
 	event.Op(gtx.Ops, held)
 	area.Pop()
 	return dims
+}
+
+func (panel *Panel) readGrab(gtx Context, held *grab) (lost bool) {
+	for {
+		received, ok := gtx.Event(pointer.Filter{Target: held, Kinds: pointer.Press | pointer.Cancel})
+
+		if !ok {
+			return lost
+		}
+
+		event, ok := received.(pointer.Event)
+
+		if !ok {
+			continue
+		}
+
+		if lost = event.Kind == pointer.Cancel; !lost {
+			held.at = event.Position
+		}
+	}
 }
 
 func (panel *Panel) ghostArea(gtx Context, lifted ghost, at f32.Point, row image.Point, lift float32) image.Rectangle {

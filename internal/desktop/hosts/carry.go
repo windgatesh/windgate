@@ -21,6 +21,8 @@ const (
 	scrollStep  = 32 * time.Millisecond
 )
 
+func (panel *Panel) Carrying() bool { return panel.carried != nil }
+
 func (panel *Panel) rowList(gtx Context, list *kit.ScrollList, keys []string, row layout.ListElement) Dimensions {
 	held := panel.carried
 
