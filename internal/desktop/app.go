@@ -174,6 +174,7 @@ func Run(args []string) error {
 	}
 
 	app.ws.onShow = app.hidePage
+	app.ws.onDrop = app.tabDropped
 	app.started = time.Now()
 	app.welcome = welcome.New(app)
 	app.palette = palette.New(app.kit, app.paletteEntries, app.paletteQuick, app.ws.focusActive)

@@ -29,6 +29,7 @@ type pageTab struct {
 	grow   kit.Anim
 	track  tabTrack
 	slot   int
+	turn   int
 	x      int
 	width  int
 	shown  bool
@@ -70,6 +71,7 @@ func (app *App) openPage(tab *pageTab, page base.Page) {
 	if tab.page == nil {
 		tab.grow.Set(0)
 		tab.slot = len(app.ws.tabs)
+		tab.turn = max(app.settingsTab.turn, app.pluginTab.turn) + 1
 	}
 
 	if tab.page != page {
@@ -128,7 +130,7 @@ func paintPage(gtx Context, page base.Page, shown float32) Dimensions {
 	return page.Page(gtx)
 }
 
-func (app *App) pageWidths(gtx Context, avail, most int) int {
+func (app *App) pageWidths(gtx Context, avail, least, most int) int {
 	open, taken := 0, 0
 
 	for _, tab := range app.pageTabs() {
@@ -137,7 +139,7 @@ func (app *App) pageWidths(gtx Context, avail, most int) int {
 		}
 	}
 
-	full := min(most, avail/(open+1))
+	full := min(most, max(least, avail/max(open+len(app.ws.tabs), 1)))
 
 	for _, tab := range app.pageTabs() {
 		tab.measure(gtx, full)
@@ -165,12 +167,19 @@ func (tab *pageTab) measure(gtx Context, full int) {
 }
 
 func (app *App) placePages(x, from, before int) int {
-	for _, tab := range app.pageTabs() {
+	pages := app.pageTabs()
+
+	if pages[1].turn < pages[0].turn {
+		pages[0], pages[1] = pages[1], pages[0]
+	}
+
+	for _, tab := range pages {
 		slot := min(max(tab.slot, 0), len(app.ws.tabs))
 
 		if tab.width > 0 && slot >= from && slot < before {
 			tab.x = x
 			x += tab.width
+			app.chrome.strip.order = append(app.chrome.strip.order, stripChip{page: tab, width: tab.width})
 		}
 	}
 
@@ -201,54 +210,25 @@ func (chrome *chrome) pageEvents(app *App, gtx Context, tab *pageTab) {
 				continue
 			}
 
-			if pointerEvent.Buttons.Contain(pointer.ButtonPrimary) {
+			if pointerEvent.Buttons.Contain(pointer.ButtonPrimary) && !tab.closing && !tab.close.Hovered() {
+				app.revealPage(tab)
 				tr.press(pointerEvent)
 			}
 		case pointer.Drag:
+			if !pointerEvent.Buttons.Contain(pointer.ButtonPrimary) {
+				tr.down, tr.dragging = false, false
+				gtx.Execute(op.InvalidateCmd{})
+				continue
+			}
+
 			if tr.down && tr.follow(gtx, pointerEvent) {
-				tab.slot = chrome.slotAt(app, tr.center(tab.width))
+				chrome.carryTab(app, tr)
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		case pointer.Release, pointer.Cancel:
 			tr.down, tr.dragging = false, false
 		}
 	}
-}
-
-func (chrome *chrome) slotAt(app *App, center float32) int {
-	slot := 0
-
-	for index, tab := range app.ws.tabs {
-		place, ok := chrome.tabPos[tab]
-
-		if ok && float32(place[0]+place[1]/2) < center {
-			slot = index + 1
-		}
-	}
-
-	return slot
-}
-
-func (chrome *chrome) crossPages(app *App, from int, center float32) bool {
-	for _, tab := range app.pageTabs() {
-		if tab.width == 0 {
-			continue
-		}
-
-		mid := float32(tab.x) + float32(tab.width)/2
-		slot := min(max(tab.slot, 0), len(app.ws.tabs))
-
-		switch {
-		case from == slot-1 && center > mid:
-			tab.slot = slot - 1
-			return true
-		case from == slot && center < mid:
-			tab.slot = slot + 1
-			return true
-		}
-	}
-
-	return false
 }
 
 func (app *App) hidePage() {
@@ -331,7 +311,13 @@ func (chrome *chrome) pageChip(app *App, gtx Context, tab *pageTab) {
 
 	defer op.Offset(image.Pt(x, top)).Push(gtx.Ops).Pop()
 	size := image.Pt(width, height)
-	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	area := image.Rectangle{Max: size}
+
+	if !tab.shown {
+		area = chrome.besideFront(x, size)
+	}
+
+	defer clip.Rect(area).Push(gtx.Ops).Pop()
 	tab.track.placedX = x
 	defer func() {
 		pass := pointer.PassOp{}.Push(gtx.Ops)

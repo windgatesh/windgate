@@ -46,6 +46,7 @@ Plugins add themes and functions to Windgate, any pane can fill the whole screen
 - Folders have new, rounder icons in two tones, and their front tilts when they open. Hosts has a list as its icon.
 - The header of a plugin melts into the page, and settings fade at their edges, also over a translucent window. In settings, the scrollbar no longer covers the cards and the chosen color scheme is no longer cut.
 - Server metrics have line charts in color for CPU, memory and swap, disk reads and writes, network and load, over the last 5 minutes. Move the pointer over a chart to read any moment. The disk card lists every disk. Network no longer counts Docker traffic twice.
+- Every tab can be dragged past any other, also Settings and plugins. A tab moves over when you cover half of it, and the one you hold comes to the front without covering the names around it.
 - Tabs show the icon of the server's system, like the list of hosts.
 - Recent on the start screen shows only the name of each server, without its user and address.
 - Tabs keep the name of the server after connecting, instead of changing to `root@host`.

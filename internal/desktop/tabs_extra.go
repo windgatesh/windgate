@@ -89,12 +89,16 @@ func (chrome *chrome) tabX(app *App, gtx Context, tab *Tab, target, width int) i
 
 func (chrome *chrome) slideX(app *App, gtx Context, tr *tabTrack, target, width int) int {
 	if tr.dragging {
-		held := min(max(tr.cursor-tr.start.X, 0), float32(max(chrome.stripSpan-width, 0)))
+		held := chrome.heldX(tr, width)
 		app.kit.Animated(gtx, kit.Key(tr, tabSlideKey), held, 0)
 		return int(held)
 	}
 
 	return int(app.kit.Animated(gtx, kit.Key(tr, tabSlideKey), float32(target), kit.Normal))
+}
+
+func (chrome *chrome) heldX(tr *tabTrack, width int) float32 {
+	return min(max(tr.cursor-tr.start.X, 0), float32(max(chrome.stripSpan-width, 0)))
 }
 
 func (tr *tabTrack) follow(gtx Context, pointerEvent pointer.Event) bool {
@@ -113,10 +117,6 @@ func (tr *tabTrack) press(pointerEvent pointer.Event) {
 	tr.pressAt, tr.cursor = float32(tr.placedX)+pointerEvent.Position.X, float32(tr.placedX)+pointerEvent.Position.X
 }
 
-func (tr *tabTrack) center(width int) float32 {
-	return tr.cursor - tr.start.X + float32(width)/2
-}
-
 func (chrome *chrome) trackTab(gtx Context, tab *Tab, drawnX int, size image.Point) {
 	tr := &tab.track
 	tr.placedX = drawnX
@@ -125,7 +125,7 @@ func (chrome *chrome) trackTab(gtx Context, tab *Tab, drawnX int, size image.Poi
 	event.Op(gtx.Ops, tr)
 }
 
-func (chrome *chrome) tabEvents(app *App, gtx Context, tab *Tab, width int) {
+func (chrome *chrome) tabEvents(app *App, gtx Context, tab *Tab) {
 	tr := &tab.track
 	x := tr.placedX
 
@@ -158,15 +158,21 @@ func (chrome *chrome) tabEvents(app *App, gtx Context, tab *Tab, width int) {
 				continue
 			}
 
-			app.hidePage()
+			app.ws.showTab(tab)
 			tr.press(pointerEvent)
 		case pointer.Drag:
+			if !pointerEvent.Buttons.Contain(pointer.ButtonPrimary) {
+				tr.down, tr.dragging = false, false
+				gtx.Execute(op.InvalidateCmd{})
+				continue
+			}
+
 			if !tr.down {
 				continue
 			}
 
 			if tr.follow(gtx, pointerEvent) {
-				chrome.reorder(app, tab, tr.center(width))
+				chrome.carryTab(app, tr)
 				gtx.Execute(op.InvalidateCmd{})
 			}
 		case pointer.Release, pointer.Cancel:
@@ -174,51 +180,6 @@ func (chrome *chrome) tabEvents(app *App, gtx Context, tab *Tab, width int) {
 		}
 	}
 
-}
-
-func (chrome *chrome) reorder(app *App, tab *Tab, at float32) {
-	from := -1
-
-	for index, candidate := range app.ws.tabs {
-		if candidate == tab {
-			from = index
-		}
-	}
-
-	if from < 0 {
-		return
-	}
-
-	if chrome.crossPages(app, from, at) {
-		return
-	}
-
-	for index, candidate := range app.ws.tabs {
-		place, ok := chrome.tabPos[candidate]
-
-		if !ok || index == from || at < float32(place[0]) || at > float32(place[0]+place[1]) {
-			continue
-		}
-
-		mid := float32(place[0] + place[1]/2)
-
-		if (index > from && at < mid) || (index < from && at > mid) {
-			continue
-		}
-
-		active := app.ws.tabs[app.ws.active]
-		tabs := append(app.ws.tabs[:from:from], app.ws.tabs[from+1:]...)
-		tabs = append(tabs[:index], append([]*Tab{tab}, tabs[index:]...)...)
-		app.ws.tabs = tabs
-
-		for next, tab := range tabs {
-			if tab == active {
-				app.ws.active = next
-			}
-		}
-
-		return
-	}
 }
 
 func (chrome *chrome) openTabMenu(app *App, tab *Tab, at image.Point) {

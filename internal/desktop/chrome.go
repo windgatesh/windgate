@@ -70,7 +70,6 @@ type chrome struct {
 	ctxTab     *Tab
 	renaming   *Tab
 	rename     kit.InlineEdit
-	tabPos     map[*Tab][2]int
 	stripX     int
 	stripSpan  int
 	floor      image.Point
