@@ -6,7 +6,6 @@ import (
 	"io"
 	"math"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -35,8 +34,6 @@ const (
 )
 
 const folderIndent = 16
-
-const dragThreshold = 6
 
 const (
 	actionButton  = 26
@@ -96,8 +93,12 @@ type Panel struct {
 	collapsed map[string]bool
 	folding   map[string]*kit.Anim
 	foldShown map[string]float32
-	folds     int
-	selected  string
+	foldRows  map[string]int
+
+	heldFolder string
+	heldLift   float32
+	folds      int
+	selected   string
 
 	menu       kit.Menu
 	menuHost   vault.Host
@@ -106,15 +107,22 @@ type Panel struct {
 	folderMenu kit.Menu
 	menuFolder string
 
-	rootDrop bool
-	dragging bool
-	dragNow  bool
-	over     map[*bool]bool
-	moved    bool
-	pressAt  map[*widget.Draggable]*f32.Point
-	edit     folderEdit
-	revealed string
-	reveal   bool
+	rootDrop  bool
+	dragging  bool
+	dragNow   bool
+	over      map[*bool]bool
+	moved     bool
+	grabs     map[*widget.Draggable]*grab
+	live      *kit.Rows
+	space     slot
+	target    slot
+	aiming    bool
+	gaps      map[slot]*kit.Anim
+	opened    map[gapAt]opening
+	slotShown float32
+	edit      folderEdit
+	revealed  string
+	reveal    bool
 
 	gen      int
 	itemsKey itemsKey
@@ -126,6 +134,9 @@ type groupRow struct {
 	row  kit.Row
 	drag widget.Draggable
 	drop bool
+
+	enteredAt f32.Point
+	landing   landing
 }
 
 type itemsKey struct {
@@ -142,18 +153,19 @@ type hostItem struct {
 	newDir bool
 	full   bool
 	fold   string
+	place  int
 	host   *vault.Host
 }
 
 func (item hostItem) key() string {
 	switch {
 	case item.newDir:
-		return "new folder"
+		return newFolderKey
 	case item.host != nil:
 		return item.host.ID
 	}
 
-	return "folder " + item.folder
+	return folderKey(item.folder)
 }
 
 func (panel *Panel) Title() string     { return "Hosts" }
@@ -173,9 +185,7 @@ func (panel *Panel) Refresh() {
 	}
 
 	panel.gen++
-	sort.Slice(panel.hosts, func(index, next int) bool {
-		return strings.ToLower(panel.hosts[index].Title()) < strings.ToLower(panel.hosts[next].Title())
-	})
+	vault.SortHosts(panel.hosts)
 }
 
 func (panel *Panel) ensure() {
@@ -190,7 +200,9 @@ func (panel *Panel) ensure() {
 	panel.folding = map[string]*kit.Anim{}
 	panel.foldShown = map[string]float32{}
 	panel.over = map[*bool]bool{}
-	panel.pressAt = map[*widget.Draggable]*f32.Point{}
+	panel.grabs = map[*widget.Draggable]*grab{}
+	panel.gaps = map[slot]*kit.Anim{}
+	panel.opened = map[gapAt]opening{}
 }
 
 func (panel *Panel) Actions(gtx Context) Dimensions {
@@ -298,14 +310,23 @@ func (panel *Panel) buildItems() []hostItem {
 		}
 	}
 	walk("", 0, "")
+	panel.foldRows = map[string]int{}
+
+	for index := range out {
+		out[index].place = panel.foldRows[out[index].fold]
+		panel.foldRows[out[index].fold]++
+	}
+
 	return out
 }
 
 func (panel *Panel) Body(gtx Context) Dimensions {
 	app := panel.app
 	panel.ensure()
+	panel.live = &panel.moving
 	panel.handleMenus(app, gtx)
 	panel.stepFolds(gtx)
+	panel.stepGaps(gtx)
 
 	items := panel.items()
 	keys := make([]string, len(items))
@@ -315,6 +336,7 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 	}
 
 	panel.showFolder(&panel.list, items, 0)
+	panel.moving.Instant = panel.foldedKeys(items)
 	dims := app.Kit().RowList(gtx, &panel.list, &panel.moving, keys, func(gtx Context, index int) Dimensions {
 		return panel.item(app, gtx, items[index])
 	})
@@ -332,7 +354,7 @@ func (panel *Panel) stepFolds(gtx Context) {
 	clear(panel.foldShown)
 
 	for folder, anim := range panel.folding {
-		shown := panel.stepFold(gtx, folder, anim)
+		shown := anim.Animate(gtx, kit.B2F(!panel.collapsed[folder]), kit.Slow)
 
 		if !anim.Running(gtx.Now) {
 			delete(panel.folding, folder)
@@ -343,14 +365,23 @@ func (panel *Panel) stepFolds(gtx Context) {
 	}
 
 	panel.folds = len(panel.foldShown)
+	panel.stepHeld(gtx)
 }
 
-func (panel *Panel) stepFold(gtx Context, folder string, anim *kit.Anim) float32 {
-	if panel.collapsed[folder] {
-		return anim.Leave(gtx, 0, kit.Normal)
+func (panel *Panel) foldedKeys(items []hostItem) map[string]struct{} {
+	if len(panel.foldShown) == 0 {
+		return nil
 	}
 
-	return anim.Animate(gtx, 1, kit.Slow)
+	folded := map[string]struct{}{}
+
+	for _, item := range items {
+		if item.fold != "" {
+			folded[item.key()] = struct{}{}
+		}
+	}
+
+	return folded
 }
 
 func (panel *Panel) toggleFolder(folder string) {
@@ -366,18 +397,32 @@ func (panel *Panel) toggleFolder(folder string) {
 }
 
 func (panel *Panel) item(app base.Host, gtx Context, it hostItem) Dimensions {
+	if !panel.inHeldFolder(it) {
+		return panel.spaced(gtx, it, func(gtx Context) Dimensions { return panel.foldingItem(app, gtx, it) })
+	}
+
+	return kit.Unfold(gtx, 1-panel.heldLift, func(gtx Context) Dimensions { return panel.foldingItem(app, gtx, it) })
+}
+
+func (panel *Panel) foldingItem(app base.Host, gtx Context, it hostItem) Dimensions {
 	shown, folding := panel.foldShown[it.fold]
 
 	if !folding || shown >= 1 {
 		return panel.itemRow(app, gtx, it)
 	}
 
+	tall := float32(gtx.Dp(app.Kit().Th.RowHeight))
+	height := int(min(tall*(shown*float32(panel.foldRows[it.fold])-float32(it.place)), tall))
+
+	if height <= 0 {
+		return Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
+	}
+
 	macro := op.Record(gtx.Ops)
 	dims := panel.itemRow(app, gtx, it)
 	call := macro.Stop()
-	height := int(float32(dims.Size.Y) * shown)
 	defer clip.Rect{Max: image.Pt(dims.Size.X, height)}.Push(gtx.Ops).Pop()
-	defer paint.PushOpacity(gtx.Ops, shown).Pop()
+	defer paint.PushOpacity(gtx.Ops, float32(height)/tall).Pop()
 	call.Add(gtx.Ops)
 	return Dimensions{Size: image.Pt(dims.Size.X, height)}
 }
@@ -436,31 +481,23 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 		group.drag.Offer(gtx, mime, io.NopCloser(strings.NewReader(it.folder)))
 	}
 
-	panel.acceptDrop(app, gtx, &group.drop, it.folder)
+	panel.acceptDrop(app, gtx, &group.drop, it.folder, group)
 
 	hv := ui.Hover(gtx, kit.Key(group, 9), group.row.Hovered())
 	fg := kit.Lerp(th.TextMuted, th.Text, hv)
+	indent := panel.indent(gtx, group, unit.Dp(it.depth*folderIndent))
 	row := func(gtx Context) Dimensions {
-		return ui.Row(gtx, &group.row, kit.RowOpts{Selected: editing, Focused: true, Indent: unit.Dp(it.depth * folderIndent)}, func(gtx Context) Dimensions {
+		return ui.Row(gtx, &group.row, kit.RowOpts{Selected: editing || panel.receiving(&group.drop), Focused: true, Indent: indent}, func(gtx Context) Dimensions {
 			openness := kit.B2F(!panel.collapsed[it.folder])
 
 			if shown, folding := panel.foldShown[it.folder]; folding {
 				openness = shown
 			}
 
-			folder := icons.FolderOutline
-
-			switch {
-			case it.full && panel.collapsed[it.folder]:
-				folder = icons.FolderFilled
-			case it.full:
-				folder = icons.FolderOpen
-			}
-
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx Context) Dimensions { return chevron(gtx, openness, th.TextFaint) }),
 				layout.Rigid(kit.Gap(6)),
-				layout.Rigid(func(gtx Context) Dimensions { return folder.Layout(gtx, 18, fg) }),
+				layout.Rigid(func(gtx Context) Dimensions { return folderIcon(gtx, it.full, openness, fg) }),
 				layout.Rigid(kit.Gap(10)),
 				layout.Flexed(1, func(gtx Context) Dimensions {
 					if editing {
@@ -477,8 +514,9 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 		return row(gtx)
 	}
 
-	dims := panel.draggable(app, gtx, &group.drag, row, vault.FolderName(it.folder), icons.FolderOutline)
+	dims := panel.draggable(gtx, &group.drag, row, ghost{key: it.key(), label: vault.FolderName(it.folder), icon: icons.FolderOutline, tint: th.TextMuted, indent: indent + folderIconAt})
 	panel.dropArea(app, gtx, &group.drop, dims.Size)
+	panel.land(gtx, group, image.Pt(gtx.Dp(rowInset+indent+folderIconAt), dims.Size.Y/2))
 
 	if panel.menuFolder == it.folder {
 		ui.Menu(gtx, &panel.folderMenu)
@@ -549,13 +587,8 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 	}
 
 	selected := panel.selected == host.ID
-	indent := unit.Dp(depth*folderIndent + 22)
 	ic, tint := base.HostIcon(app.Settings(), host.OS)
-
-	if len(panel.folders) == 0 {
-		indent = 0
-	}
-
+	indent := panel.indent(gtx, line, panel.hostIndent(depth))
 	row := func(gtx Context) Dimensions {
 		hv := ui.Hover(gtx, kit.Key(line, 9), line.Hovered())
 		fg := kit.Lerp(kit.Lerp(th.TextMuted, th.Text, hv), th.Text, kit.B2F(selected))
@@ -577,7 +610,7 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 		})
 	}
 
-	dims := panel.draggable(app, gtx, drag, row, host.Title(), ic)
+	dims := panel.draggable(gtx, drag, row, ghost{key: host.ID, label: host.Title(), icon: ic, tint: ui.IconTint(tint, th.TextMuted), indent: indent})
 
 	if panel.menuHost.ID == host.ID {
 		ui.Menu(gtx, &panel.menu)
@@ -587,71 +620,14 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 	return dims
 }
 
-func (panel *Panel) draggable(app base.Host, gtx Context, draggable *widget.Draggable, row layout.Widget, label string, ic *icons.Icon) Dimensions {
-	moved := draggable.Dragging() && draggable.Pos().X*draggable.Pos().X+draggable.Pos().Y*draggable.Pos().Y > float32(gtx.Dp(dragThreshold)*gtx.Dp(dragThreshold))
-
-	if draggable.Dragging() {
-		panel.moved = moved
-	}
-
-	if moved {
-		panel.dragNow = true
-	}
-
-	at := panel.pressAt[draggable]
-
-	if at == nil {
-		at = new(f32.Point)
-		panel.pressAt[draggable] = at
-	}
-
-	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: at, Kinds: pointer.Press})
-
-		if !ok {
-			break
-		}
-
-		if pointerEvent, ok := ev.(pointer.Event); ok {
-			*at = pointerEvent.Position
-		}
-	}
-
-	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
-	dims := draggable.Layout(gtx, row, func(gtx Context) Dimensions {
-		if !moved {
-			return Dimensions{}
-		}
-
-		defer op.Offset(at.Round().Add(image.Pt(gtx.Dp(14), gtx.Dp(12)))).Push(gtx.Ops).Pop()
-		return panel.ghost(app, gtx, label, ic)
-	})
-	area := clip.Rect{Max: dims.Size}.Push(gtx.Ops)
-	event.Op(gtx.Ops, at)
-	area.Pop()
-	return dims
-}
-
-func (panel *Panel) ghost(app base.Host, gtx Context, label string, ic *icons.Icon) Dimensions {
-	ui := app.Kit()
-	th := app.Kit().Th
-	gtx.Constraints.Min = image.Point{}
-	return ui.Surface(gtx, kit.SurfaceOpts{Radius: th.RadiusSmall, Fill: th.Popup, Shadow: true}, func(gtx Context) Dimensions {
-		return layout.Inset{Left: 8, Right: 10, Top: 4, Bottom: 4}.Layout(gtx, func(gtx Context) Dimensions {
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions { return ic.Layout(gtx, 14, th.TextMuted) }),
-				layout.Rigid(kit.Gap(6)),
-				layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall}, label) }),
-			)
-		})
-	})
+func (panel *Panel) receiving(tag *bool) bool {
+	return panel.dragging && panel.over[tag] && panel.target.row == ""
 }
 
 func (panel *Panel) dropArea(app base.Host, gtx Context, tag *bool, size image.Point) {
-	if panel.dragging && panel.over[tag] {
+	if panel.receiving(tag) {
 		th := app.Kit().Th
 		area := image.Rect(gtx.Dp(6), 1, size.X-gtx.Dp(6), size.Y-1)
-		kit.RRect(gtx, area, gtx.Dp(th.RadiusSmall), kit.Fade(th.Text, 0.06))
 		kit.Border(gtx, area, gtx.Dp(th.RadiusSmall), 1, th.FieldLine)
 	}
 
@@ -660,7 +636,7 @@ func (panel *Panel) dropArea(app base.Host, gtx Context, tag *bool, size image.P
 	event.Op(gtx.Ops, tag)
 }
 
-func (panel *Panel) acceptDrop(app base.Host, gtx Context, tag *bool, folder string) {
+func (panel *Panel) acceptDrop(app base.Host, gtx Context, tag *bool, folder string, group *groupRow) {
 	for {
 		ev, ok := gtx.Event(
 			transfer.TargetFilter{Target: tag, Type: hostMime},
@@ -674,7 +650,11 @@ func (panel *Panel) acceptDrop(app base.Host, gtx Context, tag *bool, folder str
 
 		switch value := ev.(type) {
 		case pointer.Event:
-			panel.over[tag] = value.Kind == pointer.Enter
+			panel.over[tag] = value.Kind == pointer.Enter && !panel.isHeld(group)
+
+			if group != nil {
+				group.enteredAt = value.Position
+			}
 		case transfer.CancelEvent:
 			panel.over[tag] = false
 		case transfer.DataEvent:
@@ -685,30 +665,40 @@ func (panel *Panel) acceptDrop(app base.Host, gtx Context, tag *bool, folder str
 
 			if panel.moved {
 				panel.moved = false
-				panel.drop(app, value.Type, string(data), folder)
+				dropped := panel.dropped(value.Type, string(data))
+
+				if panel.drop(app, value.Type, string(data), folder) && group != nil && panel.collapsed[folder] {
+					group.landing = landing{ghost: dropped, from: group.enteredAt}
+					group.landing.left.Set(1)
+				}
 			}
 		}
 	}
 }
 
-func (panel *Panel) drop(app base.Host, mime, value, folder string) {
+func (panel *Panel) drop(app base.Host, mime, value, folder string) bool {
 	switch mime {
 	case hostMime:
 		app.Vault().MoveHost(value, folder)
+		return true
 	case folderMime:
-		if folder == value || vault.FolderParent(value) == folder {
-			return
+		if folder == value || vault.InFolder(folder, value) || vault.FolderParent(value) == folder {
+			return false
 		}
 
 		to := vault.CleanFolder(folder + vault.FolderSep + vault.FolderName(value))
 
 		if slices.Contains(panel.folders, to) {
 			app.Toasts().Error("Folder already exists", "A folder named “"+vault.FolderName(to)+"” already exists there.")
-			return
+			return false
 		}
 
+		panel.renamed(value, to)
 		app.Vault().RenameFolder(value, to)
+		return true
 	}
+
+	return false
 }
 
 func (panel *Panel) handleMenus(app base.Host, gtx Context) {
@@ -739,7 +729,7 @@ func (panel *Panel) hostAction(app base.Host, gtx Context, index int) {
 		app.OpenDocked(base.Right, NewEditor(app, host))
 	case hostMenuDuplicate:
 		host.ID = ""
-		host.Label += " (copy)"
+		host.Label = host.Title() + " (copy)"
 		app.Vault().SaveHost(host)
 	case hostMenuMove:
 		panel.openMoveMenu(gtx, host)
@@ -815,8 +805,10 @@ func (panel *Panel) Sidebar(gtx Context) Dimensions {
 	ui := app.Kit()
 	panel.ensure()
 	panel.beginFrame()
+	panel.live = &panel.sideMoving
 	panel.handleMenus(app, gtx)
 	panel.stepFolds(gtx)
+	panel.stepGaps(gtx)
 
 	var items []sideItem
 	items = append(items, sideItem{header: "Hosts"})
@@ -845,6 +837,7 @@ func (panel *Panel) Sidebar(gtx Context) Dimensions {
 	}
 
 	panel.showFolder(&panel.sideList, hosts, 1)
+	panel.sideMoving.Instant = panel.foldedKeys(hosts)
 	dims := layout.Inset{Left: 8, Right: 8}.Layout(gtx, func(gtx Context) Dimensions {
 		return ui.RowList(gtx, &panel.sideList, &panel.sideMoving, keys, func(gtx Context, index int) Dimensions {
 			it := items[index]
@@ -867,7 +860,7 @@ func (panel *Panel) sectionHeader(app base.Host, gtx Context, title string, host
 	ui := app.Kit()
 
 	if hosts {
-		panel.acceptDrop(app, gtx, &panel.rootDrop, "")
+		panel.acceptDrop(app, gtx, &panel.rootDrop, "", nil)
 	}
 
 	dims := layout.Inset{Left: 12, Right: 4, Top: 18, Bottom: 4}.Layout(gtx, func(gtx Context) Dimensions {

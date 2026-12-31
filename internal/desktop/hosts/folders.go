@@ -97,12 +97,20 @@ func (panel *Panel) commitEdit(app base.Host) {
 	}
 
 	if folderEdit.path == "" {
+		panel.renameRows(func(key string) string {
+			if key == newFolderKey {
+				return folderKey(to)
+			}
+
+			return key
+		})
 		app.Vault().CreateFolder(to)
 		panel.revealed, panel.reveal = to, true
 		return
 	}
 
 	if to != folderEdit.path {
+		panel.renamed(folderEdit.path, to)
 		app.Vault().RenameFolder(folderEdit.path, to)
 	}
 }

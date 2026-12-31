@@ -3,6 +3,7 @@ package desktop
 import (
 	"image"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,6 +16,8 @@ import (
 	"gioui.org/unit"
 
 	"github.com/windgatesh/windgate/internal/common/fonts"
+	"github.com/windgatesh/windgate/internal/common/theme"
+	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/desktop/hosts"
 	"github.com/windgatesh/windgate/internal/desktop/palette"
 	"github.com/windgatesh/windgate/internal/desktop/welcome"
@@ -60,6 +63,7 @@ func (screen *screen) frame() {
 	screen.ops.Reset()
 	screen.now = screen.now.Add(16 * time.Millisecond)
 	gtx := layout.Context{Ops: &screen.ops, Now: screen.now, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Source: screen.router.Source(), Constraints: layout.Exact(image.Pt(1100, 700))}
+	screen.app.stepRecolor(gtx)
 	screen.app.syncVault()
 	screen.app.kit.ReadPointer(gtx)
 	screen.app.underModal(gtx)
@@ -79,6 +83,26 @@ func (screen *screen) click(at f32.Point, button pointer.Buttons) {
 		step.Time = time.Duration(screen.now.UnixNano())
 		screen.router.Queue(step)
 		screen.frame()
+	}
+
+	screen.settle()
+}
+
+func (screen *screen) drag(from, to f32.Point) {
+	for _, step := range []pointer.Event{
+		{Kind: pointer.Move, Position: from},
+		{Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: from},
+		{Kind: pointer.Move, Buttons: pointer.ButtonPrimary, Position: from.Sub(f32.Pt(0, 10))},
+		{Kind: pointer.Move, Buttons: pointer.ButtonPrimary, Position: to},
+		{Kind: pointer.Release, Position: to},
+	} {
+		step.Source, step.Time = pointer.Mouse, time.Duration(screen.now.UnixNano())
+		screen.router.Queue(step)
+		screen.frame()
+
+		for range 5 {
+			screen.frame()
+		}
 	}
 
 	screen.settle()
@@ -154,6 +178,108 @@ func TestClickingTheNameKeepsEditingIt(t *testing.T) {
 
 	if got := screen.app.vault.Snapshot().AllFolders(); len(got) != 2 || got[1] != "New" {
 		t.Fatalf("got %v, want the new folder", got)
+	}
+}
+
+func TestDraggingAHostMovesItToTheFolder(t *testing.T) {
+	screen := newScreen(t, "Clients")
+
+	if _, err := screen.app.vault.SaveHost(vault.Host{Address: "10.20.30.40", Username: "root"}); err != nil {
+		t.Fatal(err)
+	}
+
+	screen.settle()
+	hostRow := firstRow.Add(f32.Pt(0, float32(screen.app.kit.Th.RowHeight)))
+
+	screen.drag(hostRow, firstRow)
+
+	if got := screen.app.vault.Snapshot().Hosts[0].Group; got != "Clients" {
+		t.Fatalf("got the host in %q, want Clients", got)
+	}
+}
+
+func TestDraggingAHostReordersTheList(t *testing.T) {
+	screen := newScreen(t)
+
+	for _, name := range []string{"alpha", "beta", "gamma"} {
+		if _, err := screen.app.vault.SaveHost(vault.Host{Label: name, Address: "10.20.30.40", Username: "root"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	screen.settle()
+	row := func(index int) f32.Point {
+		return firstRow.Add(f32.Pt(0, float32(index)*float32(screen.app.kit.Th.RowHeight)))
+	}
+
+	check := func(want ...string) {
+		t.Helper()
+		hosts := screen.app.vault.Snapshot().Hosts
+		vault.SortHosts(hosts)
+		var got []string
+
+		for _, host := range hosts {
+			got = append(got, host.Label)
+		}
+
+		if !slices.Equal(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+
+	screen.drag(row(1), row(0).Sub(f32.Pt(0, 8)))
+	check("beta", "alpha", "gamma")
+	screen.drag(row(0), row(5))
+	check("alpha", "gamma", "beta")
+	screen.drag(row(2), row(0).Sub(f32.Pt(0, 8)))
+	check("beta", "alpha", "gamma")
+}
+
+func TestDraggingAFolderMovesItIntoTheOther(t *testing.T) {
+	screen := newScreen(t, "Clients", "Work", "Work/Acme")
+	screen.drag(firstRow.Add(f32.Pt(0, float32(screen.app.kit.Th.RowHeight))), firstRow)
+
+	if got := screen.app.vault.Snapshot().AllFolders(); !slices.Contains(got, "Clients/Work/Acme") {
+		t.Fatalf("got %v, want Work and its folder inside Clients", got)
+	}
+}
+
+func TestDraggingAFolderReordersTheList(t *testing.T) {
+	screen := newScreen(t, "Alpha", "Beta", "Gamma/Inner")
+	tall := float32(screen.app.kit.Th.RowHeight)
+	edge := f32.Pt(0, tall/2-3)
+	row := func(index int) f32.Point { return firstRow.Add(f32.Pt(0, float32(index)*tall)) }
+
+	check := func(want ...string) {
+		t.Helper()
+
+		if got := screen.app.vault.Snapshot().AllFolders(); !slices.Equal(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+
+	screen.drag(row(1), row(0).Sub(edge))
+	check("Beta", "Alpha", "Gamma", "Gamma/Inner")
+	screen.drag(row(2), row(0).Sub(edge))
+	check("Gamma", "Gamma/Inner", "Beta", "Alpha")
+	screen.drag(row(1), row(2).Sub(edge))
+	check("Gamma", "Beta", "Inner", "Alpha")
+}
+
+func TestSettingsRecolorTheWindowLittleByLittle(t *testing.T) {
+	screen := newScreen(t)
+	before := screen.app.th().Window
+	changed := screen.app.Settings()
+	changed.Theme = theme.Paper
+	screen.app.UpdateSettings(changed)
+	screen.frame()
+	screen.frame()
+	during := screen.app.th().Window
+	screen.settle()
+	after := screen.app.th().Window
+
+	if during == before || during == after || after != screen.app.buildTheme().Window {
+		t.Fatalf("got %v, %v, %v, want a step between the two themes", before, during, after)
 	}
 }
 
