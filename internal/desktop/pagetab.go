@@ -19,12 +19,12 @@ import (
 )
 
 const (
-	pageRise    = unit.Dp(14)
 	pageChipMin = unit.Dp(40)
 )
 
 type pageTab struct {
 	page   base.Page
+	former base.Page
 	appear kit.Anim
 	grow   kit.Anim
 	track  tabTrack
@@ -73,7 +73,7 @@ func (app *App) openPage(tab *pageTab, page base.Page) {
 	}
 
 	if tab.page != page {
-		tab.page = page
+		tab.former, tab.page = tab.page, page
 		tab.appear.Set(0)
 	}
 
@@ -96,7 +96,17 @@ func (app *App) layoutPage(gtx Context, tab *pageTab) Dimensions {
 		}
 	}
 
-	return paintPage(gtx, tab, tab.appear.Animate(gtx, 1, kit.Slow))
+	shown := tab.appear.Animate(gtx, 1, kit.Slow)
+
+	if shown >= 1 {
+		tab.former = nil
+	}
+
+	if tab.former != nil {
+		paintPage(gtx.Disabled(), tab.former, max(1-2*shown, 0))
+	}
+
+	return paintPage(gtx, tab.page, shown)
 }
 
 func (app *App) leavingPage(gtx Context) (*pageTab, float32) {
@@ -113,11 +123,9 @@ func (app *App) leavingPage(gtx Context) (*pageTab, float32) {
 	return nil, 0
 }
 
-func paintPage(gtx Context, tab *pageTab, shown float32) Dimensions {
-	rise := int(float32(gtx.Dp(pageRise)) * (1 - shown))
+func paintPage(gtx Context, page base.Page, shown float32) Dimensions {
 	defer paint.PushOpacity(gtx.Ops, shown).Pop()
-	defer op.Offset(image.Pt(0, rise)).Push(gtx.Ops).Pop()
-	return tab.page.Page(gtx)
+	return page.Page(gtx)
 }
 
 func (app *App) pageWidths(gtx Context, avail, most int) int {

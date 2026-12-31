@@ -450,7 +450,7 @@ func (workspace *workspace) layout(app *App, gtx Context) Dimensions {
 	entering := paint.PushOpacity(gtx.Ops, max(1-2*leaving, 0))
 	dims := workspace.content(app, gtx)
 	entering.Pop()
-	paintPage(gtx.Disabled(), page, max(2*leaving-1, 0))
+	paintPage(gtx.Disabled(), page.page, max(2*leaving-1, 0))
 	return dims
 }
 
