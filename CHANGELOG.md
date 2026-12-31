@@ -44,7 +44,7 @@ Plugins add themes and functions to Windgate, any pane can fill the whole screen
 - Taking a screenshot while you drag a server or a folder no longer leaves it stuck to the pointer. It goes back to its place.
 - Notices rise from the bottom of the window, with the newest closest to the edge, and they stay while the pointer is on them. Questions such as quitting or deleting rise from there too. Quitting says which servers will disconnect, and Enter accepts it.
 - Folders have new, rounder icons in two tones, and their front tilts when they open. Hosts has a list as its icon.
-- The header of a plugin melts into the page, and settings fade at their edges, also over a translucent window. In settings, the scrollbar no longer covers the cards.
+- The header of a plugin melts into the page, and settings fade at their edges, also over a translucent window. In settings, the scrollbar no longer covers the cards and the chosen color scheme is no longer cut.
 - Server metrics have line charts in color for CPU, memory and swap, disk reads and writes, network and load, over the last 5 minutes. Move the pointer over a chart to read any moment. The disk card lists every disk. Network no longer counts Docker traffic twice.
 - Tabs show the icon of the server's system, like the list of hosts.
 - Recent on the start screen shows only the name of each server, without its user and address.
@@ -332,6 +332,7 @@ A security and performance beta, and the first build that updates itself.
 ### Performance
 - The terminal uploads only the rows that change, reuses rows when scrolling and skips frames where nothing changed.
 - Split panes share one glyph cache, resizing waits until you stop dragging, and terminal cells use 20% less memory.
+- Server metrics are only fetched for the visible pane.
 
 ## 0.1.0 (2026-10-14)
 
@@ -352,6 +353,7 @@ The first public beta.
 - Agent forwarding and a command to run on connect, per host.
 - Local, remote and dynamic (SOCKS5) port forwarding.
 - SFTP panel with a transfer queue, folder transfers, remote editing and drag and drop in both directions.
+- Server metrics for SSH sessions: CPU, memory, disk, network, load and uptime.
 
 ### Security and data
 - Vault sealed with XChaCha20-Poly1305; the key is wrapped with DPAPI and/or an Argon2id master password.
