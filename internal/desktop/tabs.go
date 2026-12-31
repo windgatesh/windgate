@@ -516,7 +516,8 @@ func (chrome *chrome) activeTab(app *App, gtx Context, x, width, height int) {
 		kit.RRect(gtx, image.Rect(pad, height-bar-gtx.Dp(2), width-pad, height-gtx.Dp(2)), bar/2, th.Accent)
 	default:
 		if th.Chrome.Docked {
-			radius := gtx.Dp(th.Radius)
+			radius, line := gtx.Dp(th.Radius), gtx.Dp(dockLine)
+			chrome.openTab = image.Rect(chrome.stripX+x+line, -line, chrome.stripX+x+width-line, line)
 			tab := clip.RRect{Rect: image.Rect(0, 0, width, height+gtx.Dp(dockLine)), NW: radius, NE: radius}
 			fill := th.Sheet
 
