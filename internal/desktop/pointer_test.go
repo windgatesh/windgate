@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"fmt"
 	"image"
 	"path/filepath"
 	"slices"
@@ -241,6 +242,41 @@ func TestDraggingAFolderMovesItIntoTheOther(t *testing.T) {
 
 	if got := screen.app.vault.Snapshot().AllFolders(); !slices.Contains(got, "Clients/Work/Acme") {
 		t.Fatalf("got %v, want Work and its folder inside Clients", got)
+	}
+}
+
+func TestDraggingToTheEdgeScrollsTheList(t *testing.T) {
+	screen := newScreen(t)
+
+	for index := range 60 {
+		if _, err := screen.app.vault.SaveHost(vault.Host{Label: fmt.Sprintf("host-%02d", index), Address: "10.20.30.40", Username: "root"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	screen.settle()
+	bottom := f32.Pt(firstRow.X, 690)
+	move := func(kind pointer.Kind, buttons pointer.Buttons, at f32.Point) {
+		screen.router.Queue(pointer.Event{Kind: kind, Buttons: buttons, Position: at, Source: pointer.Mouse, Time: time.Duration(screen.now.UnixNano())})
+		screen.frame()
+	}
+
+	move(pointer.Move, 0, firstRow)
+	move(pointer.Press, pointer.ButtonPrimary, firstRow)
+	move(pointer.Move, pointer.ButtonPrimary, firstRow.Add(f32.Pt(0, 10)))
+	move(pointer.Move, pointer.ButtonPrimary, bottom)
+
+	for range 5 {
+		screen.settle()
+	}
+
+	move(pointer.Release, 0, bottom)
+	screen.settle()
+	hosts := screen.app.vault.Snapshot().Hosts
+	vault.SortHosts(hosts)
+
+	if got := slices.IndexFunc(hosts, func(host vault.Host) bool { return host.Label == "host-00" }); got < 55 {
+		t.Fatalf("got the first host in place %d, want it near the end", got)
 	}
 }
 

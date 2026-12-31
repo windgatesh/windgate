@@ -75,23 +75,6 @@ func (panel *Panel) stepGaps(gtx Context) {
 	panel.slotShown = panel.app.Kit().Animated(gtx, kit.Key(&panel.target, keySlot), kit.B2F(panel.target.row != ""), kit.Normal)
 }
 
-func (panel *Panel) gapAbove(key string) int {
-	above := 0
-
-	for _, item := range panel.cached {
-		row := item.key()
-		above += panel.opened[gapAt{row: row}].height
-
-		if row == key {
-			return above
-		}
-
-		above += panel.opened[gapAt{row: row, after: true}].height
-	}
-
-	return 0
-}
-
 func (panel *Panel) spaced(gtx Context, item hostItem, row func(gtx Context) Dimensions) Dimensions {
 	if len(panel.opened) == 0 {
 		return row(gtx)
@@ -124,7 +107,7 @@ func (panel *Panel) aim(gtx Context, held string, at f32.Point) {
 	space, target := slot{}, slot{}
 
 	if at.X >= 0 && at.X <= float32(gtx.Constraints.Max.X) {
-		space, target = panel.aimedAt(gtx, held, int(at.Y))
+		space, target = panel.aimedAt(gtx, held, int(at.Y)+panel.scrolled)
 	}
 
 	if space != panel.space || target != panel.target {
@@ -135,7 +118,7 @@ func (panel *Panel) aim(gtx Context, held string, at f32.Point) {
 }
 
 func (panel *Panel) aimedAt(gtx Context, held string, below int) (slot, slot) {
-	key, inside := panel.live.Under(gtx.Now, held, below)
+	key, inside := panel.live.At(gtx.Now, below)
 	index := slices.IndexFunc(panel.cached, func(item hostItem) bool { return item.key() == key })
 
 	if index < 0 || panel.cached[index].newDir {

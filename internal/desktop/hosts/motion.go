@@ -58,10 +58,14 @@ type ghost struct {
 type grab struct {
 	at     f32.Point
 	lifted bool
+	drawn  bool
 	offset image.Point
 	pos    f32.Point
-	above  int
-	gap    int
+	point  f32.Point
+	top    int
+	size   image.Point
+	lift   float32
+	ghost  ghost
 }
 
 type landing struct {
@@ -193,15 +197,21 @@ func (panel *Panel) draggable(gtx Context, draggable *widget.Draggable, row func
 		panel.heldFolder = folder
 	}
 
-	held.lifted = moved
-	above := panel.gapAbove(lifted.key)
-
-	if position != held.pos {
-		held.pos, held.gap = position, held.above
+	if moved && panel.carried != held {
+		held.top, _ = panel.live.Top(gtx.Now, lifted.key)
+		held.top -= panel.scrolled
+		held.pos = f32.Point{}
 	}
 
-	held.above = above
-	drift := held.gap - above
+	if moved && position != held.pos {
+		held.pos, held.point = position, held.at.Add(position).Add(f32.Pt(0, float32(held.top)))
+	}
+
+	if moved {
+		panel.carried, held.drawn = held, true
+	}
+
+	held.lifted = moved
 
 	for {
 		received, ok := gtx.Event(pointer.Filter{Target: held, Kinds: pointer.Press})
@@ -213,10 +223,6 @@ func (panel *Panel) draggable(gtx Context, draggable *widget.Draggable, row func
 		if press, ok := received.(pointer.Event); ok {
 			held.at = press.Position
 		}
-	}
-
-	if moved {
-		panel.aim(gtx, lifted.key, held.at.Add(position).Add(f32.Pt(0, float32(drift))))
 	}
 
 	lift := ui.Animated(gtx, kit.Key(draggable, keyLift), kit.B2F(moved), kit.Slow)
@@ -233,17 +239,8 @@ func (panel *Panel) draggable(gtx Context, draggable *widget.Draggable, row func
 		return Dimensions{Size: image.Pt(size.X, int(float32(size.Y)*(1-lift)))}
 	}
 
-	dims := draggable.Layout(gtx, taken, func(gtx Context) Dimensions {
-		if !moved {
-			return Dimensions{}
-		}
-
-		area := panel.ghostArea(gtx, lifted, held.at, size, lift).Add(image.Pt(0, drift))
-		panel.drawGhost(gtx, lifted, area)
-		start := image.Pt(gtx.Dp(rowInset+lifted.indent-chipPad), size.Y/2)
-		held.offset = position.Round().Add(image.Pt(area.Min.X, (area.Min.Y+area.Max.Y)/2)).Sub(start)
-		return Dimensions{Size: area.Size()}
-	})
+	dims := draggable.Layout(gtx, taken, nil)
+	held.size, held.lift, held.ghost = size, lift, lifted
 	area := clip.Rect{Max: dims.Size}.Push(gtx.Ops)
 	event.Op(gtx.Ops, held)
 	area.Pop()

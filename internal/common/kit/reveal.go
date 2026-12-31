@@ -3,7 +3,6 @@ package kit
 import (
 	"image"
 	"math"
-	"slices"
 	"time"
 
 	"gioui.org/layout"
@@ -134,17 +133,31 @@ func (rows *Rows) Rename(rename func(key string) string) {
 	}
 }
 
-func (rows *Rows) Under(now time.Time, from string, below int) (string, int) {
-	start := slices.IndexFunc(rows.rows, func(row *rowMotion) bool { return row.key == from && !row.gone })
+func (rows *Rows) Top(now time.Time, key string) (int, bool) {
+	top := 0
 
-	if start < 0 {
-		return "", 0
+	for _, row := range rows.rows {
+		if row.key == key && !row.gone {
+			return top, true
+		}
+
+		top += row.extent(now)
 	}
 
-	for _, row := range rows.rows[:start] {
-		below += row.extent(now)
+	return 0, false
+}
+
+func (rows *Rows) Scrolled(now time.Time, list *ScrollList) int {
+	top := list.Position.Offset
+
+	for _, row := range rows.rows[:min(list.Position.First, len(rows.rows))] {
+		top += row.extent(now)
 	}
 
+	return top
+}
+
+func (rows *Rows) At(now time.Time, below int) (string, int) {
 	if below < 0 {
 		return "", 0
 	}

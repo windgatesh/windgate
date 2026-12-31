@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/f32"
 	"gioui.org/io/clipboard"
@@ -65,6 +66,7 @@ const (
 const (
 	moreNewHost = iota
 	moreNewFolder
+	moreSort
 	moreImport
 	moreImportBitvise
 	moreQuick
@@ -83,8 +85,13 @@ type Panel struct {
 	list       kit.ScrollList
 	moving     kit.Rows
 
-	hosts   []vault.Host
-	folders []string
+	hosts    []vault.Host
+	folders  []string
+	arranged bool
+	carried  *grab
+	scrolled int
+	scrollAt time.Time
+	scrollBy float32
 
 	rows      map[string]*kit.Row
 	drags     map[string]*widget.Draggable
@@ -185,6 +192,7 @@ func (panel *Panel) Refresh() {
 	}
 
 	panel.gen++
+	panel.arranged = data.IsArranged()
 	vault.SortHosts(panel.hosts)
 }
 
@@ -223,6 +231,7 @@ func (panel *Panel) Actions(gtx Context) Dimensions {
 		panel.moreMenu.Open([]kit.MenuItem{
 			moreNewHost:       {Label: "New host", Icon: icons.PlusOutline, Shortcut: "Ctrl+Shift+N"},
 			moreNewFolder:     {Label: "New folder…", Icon: icons.FolderOutline},
+			moreSort:          {Label: "Sort by name", Icon: icons.ArrowsOutline, Disabled: !panel.arranged},
 			moreImport:        {Label: "Import ~/.ssh/config", Icon: icons.DownloadOutline},
 			moreImportBitvise: {Label: "Import Bitvise profiles…", Icon: icons.DownloadOutline},
 			moreQuick:         {Label: "Quick connect…", Icon: icons.ArrowRight},
@@ -235,6 +244,8 @@ func (panel *Panel) Actions(gtx Context) Dimensions {
 			app.OpenDocked(base.Right, NewEditor(app, Defaults()))
 		case moreNewFolder:
 			panel.newFolder(app, "")
+		case moreSort:
+			app.Vault().SortByName()
 		case moreImport:
 			app.ImportSSHConfig()
 		case moreImportBitvise:
@@ -337,7 +348,7 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 
 	panel.showFolder(&panel.list, items, 0)
 	panel.moving.Instant = panel.foldedKeys(items)
-	dims := app.Kit().RowList(gtx, &panel.list, &panel.moving, keys, func(gtx Context, index int) Dimensions {
+	dims := panel.rowList(gtx, &panel.list, keys, func(gtx Context, index int) Dimensions {
 		return panel.item(app, gtx, items[index])
 	})
 	panel.invalidateIfStale(gtx)
@@ -802,7 +813,6 @@ type sideItem struct {
 
 func (panel *Panel) Sidebar(gtx Context) Dimensions {
 	app := panel.app
-	ui := app.Kit()
 	panel.ensure()
 	panel.beginFrame()
 	panel.live = &panel.sideMoving
@@ -839,7 +849,7 @@ func (panel *Panel) Sidebar(gtx Context) Dimensions {
 	panel.showFolder(&panel.sideList, hosts, 1)
 	panel.sideMoving.Instant = panel.foldedKeys(hosts)
 	dims := layout.Inset{Left: 8, Right: 8}.Layout(gtx, func(gtx Context) Dimensions {
-		return ui.RowList(gtx, &panel.sideList, &panel.sideMoving, keys, func(gtx Context, index int) Dimensions {
+		return panel.rowList(gtx, &panel.sideList, keys, func(gtx Context, index int) Dimensions {
 			it := items[index]
 
 			switch {
