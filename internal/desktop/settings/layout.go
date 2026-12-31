@@ -84,7 +84,7 @@ func (page page) card(gtx Context, rows []layout.Widget) Dimensions {
 	area := image.Rectangle{Max: dims.Size}
 	radius := gtx.Dp(th.Radius)
 	if th.Chrome.OutlinedCards {
-		kit.RRect(gtx, area, radius, kit.Fade(th.Text, cardLift))
+		kit.RRect(gtx, area, radius, th.Raised(cardLift))
 		call.Add(gtx.Ops)
 		kit.Border(gtx, area, radius, 1, th.Border)
 		return dims

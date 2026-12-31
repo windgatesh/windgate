@@ -108,7 +108,7 @@ func specFrom(name string, look apptheme.Theme) spec {
 	}
 
 	return spec{
-		name: name, dark: look.Dark,
+		name: name, dark: look.Dark, apart: true,
 		canvas: canvas, surface: surface, raised: look.Window, popup: look.Window,
 		text: look.Text, muted: look.Muted, faint: look.Faint,
 		danger: look.Danger, accent: look.Accent, success: look.Success, warning: look.Warning,

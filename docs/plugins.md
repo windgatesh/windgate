@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin adds themes, commands or behaviour to Windgate. Install them from **Settings › Plugins › Marketplace**, or from a file.
+A plugin adds themes, commands or behaviour to Windgate. Install them from the **Marketplace** in the sidebar (`Alt+7`), or from a file.
 
 - [What works today](#what-works-today)
 - [A theme](#a-theme)
@@ -192,6 +192,10 @@ A session has `id`, `kind` (`"ssh"` or `"local"`), `state` and `active`. With th
 ## Publish
 
 The [marketplace guide](https://github.com/windgatesh/marketplace/blob/main/CONTRIBUTING.md) explains it, with a theme and a plugin ready to copy.
+
+Put a `README.md` next to `plugin.json`: the marketplace asks for it, and Windgate shows it on the plugin's page. Headings, lists, tables, code, bold, italics and web links work. Images and HTML are left out.
+
+To give that page your own background, add `banner.png` or `banner.jpg`, of up to 2 MB. It is cropped to fill the width and fades into the page, so keep what matters near the top: 1600 x 400 works well. Without one, Windgate draws its own.
 
 To check or pack a plugin on your computer, from the source of Windgate:
 

@@ -66,7 +66,8 @@ type App struct {
 	win         *gioapp.Window
 	view        uintptr
 	termImage   termImage
-	settingsTab settingsTab
+	settingsTab pageTab
+	pluginTab   pageTab
 	explorer    *explorer.Explorer
 	kit         *kit.Kit
 	shaper      *text.Shaper
@@ -98,6 +99,7 @@ type App struct {
 	passes      passphrases
 	lock        lockScreen
 	dissolve    dissolve
+	recolor     recolor
 	autoLock    autoLock
 	taskbar     taskbar
 	started     time.Time
@@ -172,7 +174,7 @@ func Run(args []string) error {
 		app.tools.sftp.RestoreEdits(filepath.Join(dir, editsDir))
 	}
 
-	app.ws.onShow = app.hideSettings
+	app.ws.onShow = app.hidePage
 	app.started = time.Now()
 	app.welcome = welcome.New(app)
 	app.palette = palette.New(app.kit, app.paletteEntries, app.paletteQuick, app.ws.focusActive)
@@ -298,6 +300,7 @@ func (app *App) frame(gtx Context) bool {
 	Frames.Add(1)
 	app.frames.begin(time.Now())
 	app.syncTaskbar()
+	app.stepRecolor(gtx)
 
 	if app.vault.Locked() {
 		app.lockedFrame(gtx)
@@ -344,7 +347,7 @@ func (app *App) frame(gtx Context) bool {
 
 	gtx.Constraints.Min = gtx.Constraints.Max
 	app.kit.ReadPointer(gtx)
-	app.kit.Redact = app.redactor()
+	app.kit.HideIPs = app.hideAddrs.Load()
 	app.bannerLift = 0
 
 	app.underModal(gtx)
@@ -469,6 +472,7 @@ func shortcutFilters() []event.Filter {
 		key.Filter{Name: "4", Required: key.ModAlt},
 		key.Filter{Name: "5", Required: key.ModAlt},
 		key.Filter{Name: "6", Required: key.ModAlt},
+		key.Filter{Name: "7", Required: key.ModAlt},
 		key.Filter{Name: key.NameLeftArrow, Required: key.ModAlt},
 		key.Filter{Name: key.NameRightArrow, Required: key.ModAlt},
 		key.Filter{Name: key.NameUpArrow, Required: key.ModAlt},
@@ -544,7 +548,7 @@ func (app *App) shortcut(keyEvent key.Event) {
 		app.ws.cycle(1)
 	case key.NamePageUp:
 		app.ws.cycle(-1)
-	case "1", "2", "3", "4", "5", "6":
+	case "1", "2", "3", "4", "5", "6", "7":
 		app.tools.toggleIndex(app, int(keyEvent.Name[0]-'1'))
 	case key.NameLeftArrow:
 		app.ws.moveFocus(-1, 0)
@@ -560,14 +564,22 @@ func (app *App) shortcut(keyEvent key.Event) {
 }
 
 func (app *App) SetTheme(name string) {
-	if _, welcome := app.modal.(*onboarding.Intro); !welcome && name != app.th().Name {
-		app.dissolve.kick(app.kit.Pointer())
+	app.settings.Theme = name
+	app.showTheme()
+	config.Save(app.settings)
+}
+
+func (app *App) showTheme() {
+	built := app.buildTheme()
+
+	if _, welcome := app.modal.(*onboarding.Intro); !welcome {
+		app.recolorTo(built)
+		return
 	}
 
-	app.settings.Theme = name
-	app.kit.SetTheme(app.buildTheme())
+	app.recolor.to = nil
+	app.kit.SetTheme(built)
 	app.ws.applyTheme(app)
-	config.Save(app.settings)
 }
 
 func (app *App) buildTheme() *theme.Theme {

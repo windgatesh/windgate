@@ -7,7 +7,7 @@ All notable changes to Windgate (formerly Boreal) are listed here. Versions foll
 Plugins add themes and functions to Windgate, any pane can fill the whole screen, and Windgate opens and connects with motion of its own.
 
 ### Plugins
-- Settings › Plugins installs plugins and themes from the [marketplace](https://github.com/windgatesh/marketplace), or from a file. Every download is checked before it is installed.
+- The [marketplace](https://github.com/windgatesh/marketplace) has its own icon in the sidebar (`Alt+7`), where you search and install plugins and themes. Settings › Plugins keeps the ones you have, and installs from a file. Every download is checked before it is installed. Click one to open its page in a tab, with its README, its permissions and the button to install it. Each page has its own background, which the author can replace with an image.
 - VS Code color themes work, from a `.vsix` or a `.json`.
 - Plugins can add commands to Search Everywhere and to the terminal's menu, with their own shortcuts, color text in the terminal, write in the status bar, change the theme, and act when a session connects, disconnects or prints a line.
 - Before installing a plugin you see what it asks for. Plugins never receive passwords or keys, and they stop while Windgate is locked. An update that asks for more waits for you.
@@ -37,7 +37,16 @@ Plugins add themes and functions to Windgate, any pane can fill the whole screen
 - Locking sends the app back and brings the password in, and unlocking does the opposite. A wrong password shakes the field and is selected, so you can type over it.
 - In Search Everywhere the highlight glides between results and the list resizes as you type. The markers in the side rail and in Settings glide too.
 - Settings shows keyboard shortcuts as separate keys.
-- A new theme spreads from the pointer.
+- Dragging a server or a folder takes it out of the list and lifts it into a card under the pointer. When you let go it glides to its new place, or shrinks into the folder if that is closed.
+- Folders open and close like a blind, and new, renamed and moved folders glide to their place.
+- Hide IP addresses blurs them instead of writing dots. What is blurred is made-up digits, so the real one can't be recovered from a screenshot.
+- Drag servers and folders up and down to put them in the order you want, also inside another folder. A gap opens where they will land. Drop on the middle of a folder to put them in it. What you have not arranged stays sorted by name, and Sort by name in the menu of Hosts brings everything back to it. The list scrolls when you drag near its edges.
+- Tabs keep the name of the server after connecting, instead of changing to `root@host`.
+- Moving the only folder out of another one no longer makes the outer folder disappear.
+- When something is missing or wrong in a server, a forwarding rule or a snippet, a note over the field says what, and the cursor goes to the first one in servers and rules. A port out of range is no longer changed to 22 without a word.
+- Duplicating a server without a name keeps its address in the title.
+- Colors, density and corners fade to their new value when you change them, and changes in Settings apply at once.
+- Each built-in theme has a single background. Settings, the start screen, the terminal and the sidebar no longer mix two tones.
 - Rows in Hosts, Keychain, Snippets, Port forwarding and Known hosts open and close when you add or remove them.
 - More options in the host form, the settings pages, folders in SFTP, empty panels and the reconnect notice come and go smoothly.
 - Panels, tabs and menus keep their speed when you interrupt them, instead of starting over.

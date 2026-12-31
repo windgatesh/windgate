@@ -73,9 +73,8 @@ type chrome struct {
 	tabPos     map[*Tab][2]int
 	stripX     int
 	stripSpan  int
-	settingsX  int
-	settingsW  int
 	sheetSize  image.Point
+	openTab    image.Rectangle
 	strip      tabStrip
 	splitR     widget.Clickable
 	splitD     widget.Clickable
@@ -126,6 +125,7 @@ func (tools *tools) activity() []activityItem {
 		{tools.indexOf(tools.keys), icons.LucideKey},
 		{tools.indexOf(tools.forwards), icons.LucideCable},
 		{tools.indexOf(tools.known), icons.LucideFingerprint},
+		{tools.indexOf(tools.market), icons.Store},
 	}
 }
 
@@ -565,7 +565,9 @@ func (chrome *chrome) card(app *App, gtx Context) Dimensions {
 		gtx.Constraints = layout.Exact(size)
 		body(gtx)
 		content.Pop()
+		around := clip.Outline{Path: kit.Around(gtx, size, []image.Rectangle{chrome.openTab})}.Op().Push(gtx.Ops)
 		paint.FillShape(gtx.Ops, th.Divider, clip.Stroke{Path: sheet.Path(gtx.Ops), Width: float32(gtx.Dp(dockLine))}.Op())
+		around.Pop()
 		return Dimensions{Size: size}
 	}
 
@@ -601,8 +603,15 @@ func (chrome *chrome) header(app *App, gtx Context) Dimensions {
 		})
 	}
 
+	left := unit.Dp(12)
+
+	if app.tools.open[base.Left] < 0 {
+		left = 0
+	}
+
 	children := []layout.FlexChild{}
-	chrome.stripX = 0
+	chrome.stripX = gtx.Dp(left)
+	chrome.openTab = image.Rectangle{}
 	leading := func(child layout.Widget) layout.FlexChild {
 		return layout.Rigid(func(gtx Context) Dimensions {
 			dims := child(gtx)
@@ -654,12 +663,6 @@ func (chrome *chrome) header(app *App, gtx Context) Dimensions {
 		}),
 		layout.Rigid(func(gtx Context) Dimensions { return chrome.windowControls(app, gtx) }),
 	)
-
-	left := unit.Dp(12)
-
-	if app.tools.open[base.Left] < 0 {
-		left = 0
-	}
 
 	layout.Inset{Left: left, Right: 8, Top: headerHeight - tabHeight}.Layout(gtx, func(gtx Context) Dimensions {
 		gtx.Constraints.Min.Y = gtx.Dp(tabHeight)
@@ -869,7 +872,7 @@ func upgradeLabel(info base.UpdateInfo) string {
 }
 
 const (
-	toolShortcutCount = 6
+	toolShortcutCount = 7
 	settingsShortcut  = "Ctrl+Alt+S"
 )
 

@@ -17,7 +17,7 @@ func writePlugin(t *testing.T, root, id, version, code, extra string) {
 
 	manifest := `{"id":"` + id + `","name":"` + id + `","version":"` + version + `","api":1,"description":"Test","author":"Ana <b>","main":"main.lua"` + extra + `}`
 
-	for name, text := range map[string]string{"plugin.json": manifest, "main.lua": code} {
+	for name, text := range map[string]string{"plugin.json": manifest, "main.lua": code, "README.md": "# " + id} {
 		if err := os.WriteFile(filepath.Join(folder, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -54,6 +54,42 @@ func TestReviewAsksForANewVersion(t *testing.T) {
 
 	if strings.Contains(text, "### same") {
 		t.Errorf("a plugin without changes is listed in %s", text)
+	}
+}
+
+func TestReviewAsksForAReadme(t *testing.T) {
+	before, after := t.TempDir(), t.TempDir()
+
+	for root, version := range map[string]string{before: "1.0.0", after: "1.1.0"} {
+		for _, id := range []string{"old-one", "changed"} {
+			if id == "old-one" {
+				version = "1.0.0"
+			}
+
+			writePlugin(t, root, id, version, "", "")
+
+			if err := os.Remove(filepath.Join(root, "plugins", id, "README.md")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	writePlugin(t, after, "raised", "1.0.0", "", "")
+	os.WriteFile(filepath.Join(after, "plugins", "changed", "main.lua"), []byte("print(2)"), 0o600)
+	result, err := compare(filepath.Join(before, "plugins"), filepath.Join(after, "plugins"))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(result.findings) != 2 {
+		t.Errorf("got %+v, want the version and the README of changed", result.findings)
+	}
+
+	for _, found := range result.findings {
+		if found.id != "changed" {
+			t.Errorf("got a problem in %s", found.id)
+		}
 	}
 }
 

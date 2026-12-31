@@ -51,6 +51,12 @@ func (vault *Vault) Merge(in Data) (MergeStats, error) {
 			}
 		}
 
+		for _, folder := range in.Arranged {
+			if !slices.Contains(data.Arranged, folder) {
+				data.Arranged = append(data.Arranged, folder)
+			}
+		}
+
 		for _, knownHost := range in.KnownHosts {
 			index := slices.IndexFunc(data.KnownHosts, func(known KnownHost) bool { return known.Host == knownHost.Host })
 

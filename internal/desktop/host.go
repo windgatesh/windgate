@@ -35,6 +35,11 @@ func (app *App) Profiles() []shell.Profile    { return app.profiles }
 func (app *App) CloseDocked(side base.Side)   { app.undock(side) }
 func (app *App) ShowTool(tool base.Tool)      { app.tools.show(app, tool) }
 func (app *App) ShowPalette()                 { app.palette.Show() }
+func (app *App) ShowMarket()                  { app.tools.show(app, app.tools.market) }
+
+func (app *App) ManagePlugins() {
+	app.openSettings().ShowPlugins()
+}
 
 func (app *App) ActiveSession() *session.Session {
 	pane := app.ws.activePane()
@@ -62,7 +67,7 @@ func (app *App) UpdateSettings(settings config.Settings) {
 	}
 
 	if themeChanged {
-		app.SetTheme(settings.Theme)
+		app.showTheme()
 	}
 
 	app.applySettings()

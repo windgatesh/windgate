@@ -158,7 +158,7 @@ func (chrome *chrome) tabEvents(app *App, gtx Context, tab *Tab, width int) {
 				continue
 			}
 
-			app.hideSettings()
+			app.hidePage()
 			tr.press(pointerEvent)
 		case pointer.Drag:
 			if !tr.down {
@@ -189,7 +189,7 @@ func (chrome *chrome) reorder(app *App, tab *Tab, at float32) {
 		return
 	}
 
-	if chrome.crossSettings(app, from, at) {
+	if chrome.crossPages(app, from, at) {
 		return
 	}
 

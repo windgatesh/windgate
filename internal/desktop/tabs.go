@@ -61,8 +61,7 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 	avail := gtx.Constraints.Max.X - plus
 	minW, maxW := gtx.Dp(tabMinWidth), gtx.Dp(tabMaxWidth)
 
-	chipW := app.settingsChipWidth(gtx, maxW)
-	avail -= chipW
+	avail -= app.pageWidths(gtx, avail, maxW)
 
 	count := len(tabs)
 	fit := count
@@ -108,22 +107,20 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 		chrome.tabEvents(app, gtx, current, width)
 	}
 
-	chrome.settingsEvents(app, gtx, chipW)
-	slot := app.settingsSlot()
-	chipX := -1
-	x := 0
+	for _, page := range app.pageTabs() {
+		chrome.pageEvents(app, gtx, page)
+	}
+
+	x, passed := 0, 0
 	pos := map[int][2]int{}
 
 	for _, index := range visible {
-		if chipW > 0 && chipX < 0 && index >= slot {
-			chipX, x = x, x+chipW
-		}
-
+		x, passed = app.placePages(x, passed, index+1), index+1
 		tab := tabs[index]
 		value := tab.appear.Animate(gtx, 1, kit.Slow)
 
 		if tab.closing {
-			if value = tab.vanish.Leave(gtx, 0, kit.Slow); value <= 0.001 {
+			if value = tab.vanish.Leave(gtx, 0, kit.Fast); value <= 0.001 {
 				tab.vanished = true
 				continue
 			}
@@ -133,12 +130,8 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 		x += pos[index][1]
 	}
 
-	if chipW > 0 && chipX < 0 {
-		chipX, x = x, x+chipW
-	}
-
+	x = app.placePages(x, passed, count+1)
 	chrome.stripSpan = x
-	chrome.settingsX, chrome.settingsW = chipX, chipW
 	chrome.tabPos = map[*Tab][2]int{}
 
 	for index, place := range pos {
@@ -147,26 +140,30 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 
 	place, ok := pos[app.activeTerminalTab()]
 
-	if app.showingSettings() {
-		place, ok = [2]int{chrome.slideX(app, gtx, &app.settingsTab.track, chipX, chipW), chipW}, true
+	front := app.shownPage()
+
+	if front != nil {
+		place, ok = [2]int{chrome.slideX(app, gtx, &front.track, front.x, front.width), front.width}, true
 	}
 
 	follow := kit.Normal
 
-	if !ok && chipW > 0 && app.settingsTab.closing && app.settingsTab.lit {
-		place, ok = [2]int{chipX, chipW}, true
-		follow = 0
+	for _, page := range app.pageTabs() {
+		if !ok && page.width > 0 && page.closing && page.lit {
+			place, ok = [2]int{page.x, page.width}, true
+			follow = 0
+		}
 	}
 
 	if ok {
 		ax := int(ui.Animated(gtx, kit.Key(&chrome.tabPos, 0), float32(place[0]), follow))
 
-		if current := app.ws.current(); !app.showingSettings() && current != nil && current.track.dragging {
+		if current := app.ws.current(); front == nil && current != nil && current.track.dragging {
 			ax = chrome.tabX(app, gtx, current, place[0], place[1])
 			ui.Animated(gtx, kit.Key(&chrome.tabPos, 0), float32(ax), 0)
 		}
 
-		if app.showingSettings() && app.settingsTab.track.dragging {
+		if front != nil && front.track.dragging {
 			ax = place[0]
 			ui.Animated(gtx, kit.Key(&chrome.tabPos, 0), float32(ax), 0)
 		}
@@ -203,7 +200,9 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 		chrome.tab(app, gtx, app.ws.active, place[0], place[1], true)
 	}
 
-	chrome.settingsTabChip(app, gtx, chrome.slideX(app, gtx, &app.settingsTab.track, chipX, chipW), chipW)
+	for _, page := range app.pageTabs() {
+		chrome.pageChip(app, gtx, page)
+	}
 
 	top := height - gtx.Dp(tabHeight) + (gtx.Dp(tabHeight)-gtx.Dp(28))/2
 
@@ -382,7 +381,7 @@ func (chrome *chrome) tab(app *App, gtx Context, index, x, width int, active boo
 	value := tab.appear.Animate(gtx, 1, kit.Slow)
 
 	if tab.closing {
-		value = min(value, tab.vanish.Leave(gtx, 0, kit.Slow))
+		value = min(value, tab.vanish.Leave(gtx, 0, kit.Fast))
 	}
 
 	if value <= 0.01 {
@@ -516,7 +515,8 @@ func (chrome *chrome) activeTab(app *App, gtx Context, x, width, height int) {
 		kit.RRect(gtx, image.Rect(pad, height-bar-gtx.Dp(2), width-pad, height-gtx.Dp(2)), bar/2, th.Accent)
 	default:
 		if th.Chrome.Docked {
-			radius := gtx.Dp(th.Radius)
+			radius, line := gtx.Dp(th.Radius), gtx.Dp(dockLine)
+			chrome.openTab = image.Rect(chrome.stripX+x+line, -line, chrome.stripX+x+width-line, line)
 			tab := clip.RRect{Rect: image.Rect(0, 0, width, height+gtx.Dp(dockLine)), NW: radius, NE: radius}
 			fill := th.Sheet
 

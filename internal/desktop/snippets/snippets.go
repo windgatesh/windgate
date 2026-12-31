@@ -223,6 +223,7 @@ func NewEditor(app base.Host, snippet vault.Snippet) *dialogs.Form {
 		snippet.Trigger = strings.TrimSpace(values[3])
 
 		if snippet.Command == "" {
+			cmd.Problem = "Write the command to run"
 			return false
 		}
 
@@ -230,7 +231,7 @@ func NewEditor(app base.Host, snippet vault.Snippet) *dialogs.Form {
 			binding, err := ParseShortcut(raw)
 
 			if err != nil {
-				app.Toasts().Error("Shortcut not saved", err.Error())
+				shortcut.Problem = err.Error()
 				return false
 			}
 
@@ -238,7 +239,7 @@ func NewEditor(app base.Host, snippet vault.Snippet) *dialogs.Form {
 		}
 
 		if snippet.Trigger != "" && !ValidTrigger(snippet.Trigger) {
-			app.Toasts().Error("Trigger not saved", errBadTrigger.Error())
+			trigger.Problem = errBadTrigger.Error()
 			return false
 		}
 

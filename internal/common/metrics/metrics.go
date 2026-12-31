@@ -221,7 +221,7 @@ func (bar *Bar) item(gtx Context, ui *kit.Kit, hover *widget.Clickable, metric m
 					layout.Rigid(kit.Gap(4)),
 					layout.Rigid(func(gtx Context) Dimensions {
 						size := image.Pt(gtx.Dp(260), gtx.Dp(64))
-						kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(th.RadiusSmall), kit.Fade(th.Text, 0.04))
+						kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(th.RadiusSmall), th.Raised(0.05))
 						return chart(gtx, size, metric.top, metric.chart...)
 					}),
 					layout.Rigid(kit.Gap(8)),
@@ -251,7 +251,7 @@ func miniBar(gtx Context, ui *kit.Kit, frac float64) Dimensions {
 	th := ui.Th
 	width, height := gtx.Dp(38), gtx.Dp(5)
 	area := image.Rect(0, 0, width, height)
-	kit.RRect(gtx, area, height/2, kit.Fade(th.Text, 0.12))
+	kit.RRect(gtx, area, height/2, th.Raised(0.12))
 	fill := level(th, frac)
 
 	if fw := int(float64(width) * min(max(frac, 0), 1)); fw > 0 {

@@ -51,11 +51,12 @@ func (app *App) paletteEntries() []palette.Entry {
 		{"Broadcast input to this tab", "Ctrl+Shift+B", icons.ArrowsOutline, app.toggleActiveBroadcast},
 		{"Find in terminal", "Ctrl+Shift+F", icons.Search, func() {
 			if pn := app.ws.activePane(); pn != nil {
-				app.hideSettings()
+				app.hidePage()
 				pn.view.OpenSearch()
 			}
 		}},
 		{"Open SFTP", "Alt+6", icons.Folder, func() { app.tools.show(app, app.tools.sftp) }},
+		{"Marketplace", "Alt+7", icons.Store, app.ShowMarket},
 		{"Settings", "Ctrl+Alt+S", icons.Settings, func() { app.OpenSettings() }},
 		{"Lock Windgate", "Ctrl+Shift+L", icons.Lock, app.LockVault},
 		{"Show the introduction", "", icons.Info, func() { app.Open(onboarding.New(app)) }},

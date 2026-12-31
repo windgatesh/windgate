@@ -2,6 +2,7 @@ package dialogs
 
 import (
 	"image"
+	"strconv"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -72,6 +73,7 @@ type Field struct {
 	Mono     bool
 	Multi    bool
 	Secret   bool
+	Problem  string
 	Generate func() string
 	Editor   widget.Editor
 	reveal   widget.Clickable
@@ -157,8 +159,11 @@ func (form *Form) Layout(gtx Context) bool {
 				break
 			}
 
-			if _, ok := ev.(widget.SubmitEvent); ok {
+			switch ev.(type) {
+			case widget.SubmitEvent:
 				submit = true
+			case widget.ChangeEvent:
+				field.Problem = ""
 			}
 		}
 	}
@@ -190,7 +195,7 @@ func (form *Form) Layout(gtx Context) bool {
 							return form.multiField(gtx, field)
 						}
 
-						fieldOpts := kit.FieldOpts{Hint: field.Hint, Mono: field.Mono}
+						fieldOpts := kit.FieldOpts{Hint: field.Hint, Mono: field.Mono, Problem: field.Problem}
 
 						if field.Secret {
 							ic := icons.Visibility
@@ -254,6 +259,10 @@ func (form *Form) multiField(gtx Context, field *Field) Dimensions {
 				line = th.TextFaint
 			}
 
+			if field.Problem != "" {
+				line = th.Danger
+			}
+
 			kit.Border(gtx, area, gtx.Dp(th.Radius), 1, line)
 			ui.FieldArea(gtx, &field.Editor, size)
 
@@ -264,7 +273,15 @@ func (form *Form) multiField(gtx Context, field *Field) Dimensions {
 					return ui.Editor(gtx, &field.Editor, field.Hint, true)
 				})
 			})
+			ui.ProblemTip(gtx, &field.Editor, size, field.Problem)
 			return Dimensions{Size: size}
 		}),
 	)
+}
+
+const lastPort = 65535
+
+func ValidPort(text string) bool {
+	port, err := strconv.Atoi(text)
+	return err == nil && port > 0 && port <= lastPort
 }

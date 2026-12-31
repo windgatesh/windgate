@@ -2,6 +2,7 @@ package kit
 
 import (
 	"image"
+	"math"
 	"time"
 
 	"gioui.org/layout"
@@ -21,6 +22,7 @@ const (
 const (
 	keyReveal uint8 = iota + 240
 	keyAppear
+	keyProblem
 )
 
 func (ui *Kit) Reveal(gtx Context, owner any, open bool, content layout.Widget) Dimensions {
@@ -84,17 +86,117 @@ type rowMotion struct {
 	shown  Anim
 	height int
 	gone   bool
+	laid   bool
+	top    int
+	slide  Anim
+	from   image.Point
+}
+
+func (row *rowMotion) extent(now time.Time) int {
+	if row.gone {
+		return int(float32(row.height) * row.shown.Value(now))
+	}
+
+	return row.height
+}
+
+func (row *rowMotion) offset(now time.Time) image.Point {
+	left := row.slide.Value(now)
+	return image.Pt(int(float32(row.from.X)*left), int(float32(row.from.Y)*left))
+}
+
+func (row *rowMotion) slideFrom(from image.Point) {
+	row.from = from
+	row.slide.Set(1)
 }
 
 type Rows struct {
+	Instant map[string]struct{}
+
 	rows    []*rowMotion
 	started bool
+}
+
+func (rows *Rows) Carry(key string, from image.Point) {
+	for _, row := range rows.rows {
+		if row.key == key && !row.gone {
+			row.slideFrom(from)
+		}
+	}
+}
+
+func (rows *Rows) Rename(rename func(key string) string) {
+	for _, row := range rows.rows {
+		if !row.gone {
+			row.key = rename(row.key)
+		}
+	}
+}
+
+func (rows *Rows) Top(now time.Time, key string) (int, bool) {
+	top := 0
+
+	for _, row := range rows.rows {
+		if row.key == key && !row.gone {
+			return top, true
+		}
+
+		top += row.extent(now)
+	}
+
+	return 0, false
+}
+
+func (rows *Rows) Scrolled(now time.Time, list *ScrollList) int {
+	top := list.Position.Offset
+
+	for _, row := range rows.rows[:min(list.Position.First, len(rows.rows))] {
+		top += row.extent(now)
+	}
+
+	return top
+}
+
+func (rows *Rows) At(now time.Time, below int) (string, int) {
+	if below < 0 {
+		return "", 0
+	}
+
+	last := ""
+
+	for _, row := range rows.rows {
+		height := row.extent(now)
+
+		if !row.gone {
+			last = row.key
+		}
+
+		if below < height {
+			return last, below
+		}
+
+		below -= height
+	}
+
+	return last, math.MaxInt32
+}
+
+func (rows *Rows) slideMoved(now time.Time, merged []*rowMotion) {
+	top := 0
+
+	for _, row := range merged {
+		if moved := row.top - top; moved != 0 && !row.gone && row.laid {
+			row.slideFrom(row.offset(now).Add(image.Pt(0, moved)))
+		}
+
+		top += row.extent(now)
+	}
 }
 
 func (rows *Rows) sync(gtx Context, keys []string) {
 	known := make(map[string]*rowMotion, len(rows.rows))
 	wanted := make(map[string]struct{}, len(keys))
-	changes := 0
+	changes, top := 0, 0
 
 	for _, key := range keys {
 		wanted[key] = struct{}{}
@@ -102,6 +204,8 @@ func (rows *Rows) sync(gtx Context, keys []string) {
 
 	for _, row := range rows.rows {
 		known[row.key] = row
+		row.top = top
+		top += row.extent(gtx.Now)
 
 		if _, kept := wanted[row.key]; !kept && !row.gone {
 			changes++
@@ -147,7 +251,8 @@ func (rows *Rows) sync(gtx Context, keys []string) {
 
 		if row == nil {
 			row = &rowMotion{key: key}
-			row.shown.Set(B2F(!animate))
+			_, instant := rows.Instant[key]
+			row.shown.Set(B2F(!animate || instant))
 		}
 
 		row.gone = false
@@ -155,6 +260,11 @@ func (rows *Rows) sync(gtx Context, keys []string) {
 	}
 
 	leave(nil)
+
+	if animate {
+		rows.slideMoved(gtx.Now, merged)
+	}
+
 	rows.rows = merged
 }
 
@@ -179,8 +289,13 @@ func (ui *Kit) RowList(gtx Context, list *ScrollList, rows *Rows, keys []string,
 			return Dimensions{Size: image.Pt(gtx.Constraints.Max.X, int(float32(row.height)*shown))}
 		}
 
+		macro := op.Record(gtx.Ops)
 		dims := Unfold(gtx, row.shown.Animate(gtx, 1, Slow), func(gtx Context) Dimensions { return content(gtx, places[index]) })
-		row.height = dims.Size.Y
+		call := macro.Stop()
+		row.height, row.laid = dims.Size.Y, true
+		row.slide.Animate(gtx, 0, Slow)
+		defer op.Offset(row.offset(gtx.Now)).Push(gtx.Ops).Pop()
+		call.Add(gtx.Ops)
 		return dims
 	})
 }

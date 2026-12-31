@@ -19,6 +19,7 @@ import (
 	"github.com/windgatesh/windgate/internal/desktop/hosts"
 	"github.com/windgatesh/windgate/internal/desktop/keychain"
 	"github.com/windgatesh/windgate/internal/desktop/knownhosts"
+	"github.com/windgatesh/windgate/internal/desktop/settings"
 	"github.com/windgatesh/windgate/internal/desktop/sftp"
 	"github.com/windgatesh/windgate/internal/desktop/snippets"
 )
@@ -33,7 +34,7 @@ const (
 	sidebarHidden     = "none"
 )
 
-var sidebarNames = []string{"hosts", "keychain", "forwards", "snippets", "knownhosts", "sftp"}
+var sidebarNames = []string{"hosts", "keychain", "forwards", "snippets", "knownhosts", "sftp", "marketplace"}
 
 type tools struct {
 	list     []base.Tool
@@ -54,6 +55,7 @@ type tools struct {
 	snippets *snippets.Panel
 	known    *knownhosts.Panel
 	sftp     *sftp.Panel
+	market   *settings.Market
 }
 
 func (tools *tools) init(app *App) {
@@ -63,8 +65,9 @@ func (tools *tools) init(app *App) {
 	tools.snippets = snippets.New(app)
 	tools.known = knownhosts.New(app)
 	tools.sftp = sftp.New(app)
+	tools.market = settings.NewMarket(app)
 
-	tools.list = []base.Tool{tools.hosts, tools.keys, tools.forwards, tools.snippets, tools.known, tools.sftp}
+	tools.list = []base.Tool{tools.hosts, tools.keys, tools.forwards, tools.snippets, tools.known, tools.sftp, tools.market}
 	tools.rows = make([]kit.Row, len(tools.list))
 	tools.open = [2]int{-1, -1}
 	tools.shown = [2]int{-1, -1}

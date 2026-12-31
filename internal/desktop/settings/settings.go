@@ -15,6 +15,7 @@ import (
 
 	"github.com/windgatesh/windgate/internal/common/effect"
 	"github.com/windgatesh/windgate/internal/common/fonts"
+	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/common/themegrid"
@@ -41,7 +42,7 @@ var keymap = [][2]string{
 	{"Broadcast input to the tab", "Ctrl+Shift+B"},
 	{"Move focus between panes", "Alt+Arrows"},
 	{"Next / previous tab", "Ctrl+Tab / Ctrl+Shift+Tab"},
-	{"Tool windows", "Alt+1–6"},
+	{"Tool windows", "Alt+1–7"},
 	{"Copy / paste", "Ctrl+Shift+C / Ctrl+Shift+V"},
 	{"Copy (with selection)", "Ctrl+C"},
 	{"Find in terminal", "Ctrl+Shift+F"},
@@ -309,6 +310,9 @@ func (dialog *Dialog) followTheme() {
 	dialog.schemes.themeColors = nil
 }
 
+func (dialog *Dialog) Title() string     { return "Settings" }
+func (dialog *Dialog) Icon() *icons.Icon { return icons.Settings }
+
 func (dialog *Dialog) Flush() {
 	dialog.pending = false
 	dialog.followTheme()
@@ -462,15 +466,25 @@ func (dialog *Dialog) applyWhenSettled(gtx Context) {
 		dialog.pending, dialog.pendingSettings, dialog.pendingSince = true, collected, gtx.Now
 	}
 
-	wait := dialog.pendingSince.Add(applyDelay)
+	wait := dialog.pendingSince.Add(typingDelay)
 
-	if gtx.Now.Before(wait) {
+	if dialog.onlyTyped(collected) && gtx.Now.Before(wait) {
 		gtx.Execute(op.InvalidateCmd{At: wait})
 		return
 	}
 
 	dialog.pending = false
 	dialog.commit(dialog.app)
+}
+
+func (dialog *Dialog) onlyTyped(collected config.Settings) bool {
+	saved := dialog.saved
+	collected.FontSize, collected.LineHeight = saved.FontSize, saved.LineHeight
+	collected.Scrollback, collected.KeepAlive = saved.Scrollback, saved.KeepAlive
+	collected.FrameOpacity, collected.TermOpacity = saved.FrameOpacity, saved.TermOpacity
+	collected.TermImageDim, collected.TermImageOpacity = saved.TermImageDim, saved.TermImageOpacity
+	collected.BroadcastSkip = saved.BroadcastSkip
+	return collected == saved
 }
 
 func vaultSummary(app base.Host) string {

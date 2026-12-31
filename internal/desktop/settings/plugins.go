@@ -18,7 +18,6 @@ import (
 	"github.com/windgatesh/windgate/internal/core/apptheme"
 	"github.com/windgatesh/windgate/internal/core/plugin"
 	"github.com/windgatesh/windgate/internal/desktop/base"
-	"github.com/windgatesh/windgate/internal/desktop/dialogs"
 )
 
 const (
@@ -31,30 +30,22 @@ const (
 	errorPrefix     = "plugin: "
 )
 
-const (
-	tabInstalled = iota
-	tabMarket
-)
-
 type pluginRow struct {
 	enabled widget.Bool
 	remove  widget.Clickable
 	update  widget.Clickable
 	install widget.Clickable
-	page    widget.Clickable
 	art     *theme.Theme
 	look    apptheme.Theme
 }
 
 type pluginsPage struct {
-	tab     kit.Segmented
-	search  widget.Editor
 	rows    map[string]*pluginRow
 	file    widget.Clickable
 	folder  widget.Clickable
 	reload  widget.Clickable
 	retry   widget.Clickable
-	publish widget.Clickable
+	browse  widget.Clickable
 	market  *plugin.Market
 	results chan func()
 
@@ -100,7 +91,6 @@ func (section *pluginsPage) update(app base.Host, gtx Context) {
 		section.results = make(chan func(), pluginResults)
 		section.busy = map[string]struct{}{}
 		section.market = plugin.NewMarket(plugin.MarketURL)
-		dialogs.SingleLine(&section.search)
 	}
 
 	for pending := true; pending; {
@@ -115,8 +105,6 @@ func (section *pluginsPage) update(app base.Host, gtx Context) {
 	if !section.asked || section.retry.Clicked(gtx) && !section.loading {
 		section.load(app)
 	}
-
-	section.tab.Update(gtx)
 
 	if section.file.Clicked(gtx) {
 		section.chooseFile(app)
@@ -133,8 +121,8 @@ func (section *pluginsPage) update(app base.Host, gtx Context) {
 		})
 	}
 
-	if section.publish.Clicked(gtx) {
-		app.OpenURL(plugin.MarketRepo)
+	if section.browse.Clicked(gtx) {
+		app.ShowMarket()
 	}
 
 	section.updateInstalled(app, gtx)
@@ -175,24 +163,12 @@ func plainError(text string) string {
 	return strings.TrimPrefix(text, errorPrefix)
 }
 
+func (dialog *Dialog) ShowPlugins() {
+	dialog.SetPage(pagePlugins)
+}
+
 func (dialog *Dialog) pluginsPage(app base.Host, page page) []layout.FlexChild {
-	section := &dialog.plugins
-	ui := page.ui
-
-	children := []layout.FlexChild{
-		page.header(settingsPages[pagePlugins].title),
-		layout.Rigid(func(gtx Context) Dimensions {
-			return layout.Inset{Bottom: groupGap}.Layout(gtx, func(gtx Context) Dimensions {
-				return ui.Segmented(gtx, &section.tab, []string{"Installed", "Marketplace"})
-			})
-		}),
-	}
-
-	if section.tab.Value == tabMarket {
-		return append(children, section.marketView(app, page)...)
-	}
-
-	return append(children, section.installedView(app, page)...)
+	return append([]layout.FlexChild{page.header(settingsPages[pagePlugins].title)}, dialog.plugins.installedView(app, page)...)
 }
 
 type entryView struct {
@@ -211,7 +187,9 @@ func (section *pluginsPage) entry(page page, view entryView) layout.Widget {
 
 	return page.block(func(gtx Context) Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx Context) Dimensions { return pluginArt(ui, gtx, view) }),
+			layout.Rigid(func(gtx Context) Dimensions {
+				return pluginArt(ui, gtx, view.row, view.look, image.Pt(gtx.Dp(pluginArtWidth), gtx.Dp(pluginArtHeight)))
+			}),
 			layout.Rigid(kit.Gap(pluginArtGap)),
 			layout.Flexed(1, func(gtx Context) Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -236,18 +214,17 @@ func (section *pluginsPage) entry(page page, view entryView) layout.Widget {
 	})
 }
 
-func pluginArt(ui *kit.Kit, gtx Context, view entryView) Dimensions {
+func pluginArt(ui *kit.Kit, gtx Context, row *pluginRow, look *apptheme.Theme, size image.Point) Dimensions {
 	th := ui.Th
-	size := image.Pt(gtx.Dp(pluginArtWidth), gtx.Dp(pluginArtHeight))
 	box, radius := image.Rectangle{Max: size}, gtx.Dp(th.Radius)
 
-	if view.look != nil {
-		themegrid.Thumbnail(gtx, view.row.preview(*view.look), size, radius)
+	if look != nil {
+		themegrid.Thumbnail(gtx, row.preview(*look), size, radius)
 		kit.Border(gtx, box, radius, 1, th.Border)
 		return Dimensions{Size: size}
 	}
 
-	kit.RRect(gtx, box, radius, kit.Fade(th.Text, pluginTileLift))
+	kit.RRect(gtx, box, radius, th.Raised(pluginTileLift))
 	icon := gtx.Dp(pluginIconSize)
 	defer op.Offset(size.Sub(image.Pt(icon, icon)).Div(2)).Push(gtx.Ops).Pop()
 	icons.Plugin.Layout(gtx, pluginIconSize, th.TextMuted)

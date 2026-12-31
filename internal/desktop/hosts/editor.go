@@ -175,7 +175,7 @@ func (editor *Editor) collect() (vault.Host, bool) {
 		}
 	}
 
-	if host.Address == "" || host.Username == "" || !sshx.LocalAgentPath(host.Agent) {
+	if editor.missing() != nil || !sshx.LocalAgentPath(host.Agent) {
 		return host, false
 	}
 
@@ -184,18 +184,69 @@ func (editor *Editor) collect() (vault.Host, bool) {
 		return host, false
 	}
 
-	if host.Port <= 0 || host.Port > 65535 {
+	if host.Port == 0 {
 		host.Port = 22
 	}
 
 	return host, true
 }
 
-func (editor *Editor) submit(app base.Host, connect bool) bool {
+func (editor *Editor) problem(ed *widget.Editor) string {
+	text := strings.TrimSpace(ed.Text())
+
+	switch {
+	case ed == &editor.address && text == "":
+		return "Enter the server's address"
+	case ed == &editor.user && text == "":
+		return "Enter the username"
+	case ed == &editor.port && text != "" && !dialogs.ValidPort(text):
+		return "Use a port from 1 to 65535"
+	}
+
+	return ""
+}
+
+func (editor *Editor) wrong(ed *widget.Editor) bool {
+	return editor.invalid && editor.problem(ed) != ""
+}
+
+func (editor *Editor) shownProblem(ed *widget.Editor) string {
+	if !editor.invalid || editor.missing() != ed {
+		return ""
+	}
+
+	return editor.problem(ed)
+}
+
+func (editor *Editor) missing() *widget.Editor {
+	for _, ed := range []*widget.Editor{&editor.address, &editor.port, &editor.user} {
+		if editor.problem(ed) != "" {
+			return ed
+		}
+	}
+
+	return nil
+}
+
+func (editor *Editor) pointOut(gtx Context) {
+	if ed := editor.missing(); ed != nil {
+		editor.list.Position = layout.Position{}
+		gtx.Execute(key.FocusCmd{Tag: ed})
+		return
+	}
+
+	if !sshx.LocalAgentPath(strings.TrimSpace(editor.agent.path.Text())) {
+		editor.auth.Value = slices.Index(authMethods, vault.AuthAgent)
+		gtx.Execute(key.FocusCmd{Tag: &editor.agent.path})
+	}
+}
+
+func (editor *Editor) submit(app base.Host, gtx Context, connect bool) bool {
 	host, ok := editor.collect()
 
 	if !ok {
 		editor.invalid = true
+		editor.pointOut(gtx)
 		return false
 	}
 
@@ -222,11 +273,11 @@ func (editor *Editor) Layout(gtx Context) bool {
 	ui := app.Kit()
 	th := app.Kit().Th
 
-	if editor.save.Clicked(gtx) && editor.submit(app, false) {
+	if editor.save.Clicked(gtx) && editor.submit(app, gtx, false) {
 		return true
 	}
 
-	if editor.saveConnect.Clicked(gtx) && editor.submit(app, true) {
+	if editor.saveConnect.Clicked(gtx) && editor.submit(app, gtx, true) {
 		return true
 	}
 
@@ -251,7 +302,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 				editor.agent.load(editor.agent.chosen())
 			}
 
-			if _, ok := ev.(widget.SubmitEvent); ok && editor.submit(app, false) {
+			if _, ok := ev.(widget.SubmitEvent); ok && editor.submit(app, gtx, false) {
 				return true
 			}
 		}
@@ -337,20 +388,20 @@ func (editor *Editor) Layout(gtx Context) bool {
 			return layout.Flex{}.Layout(gtx,
 				layout.Flexed(1, func(gtx Context) Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, field("Address", func(gtx Context) Dimensions {
-						return ui.Field(gtx, &editor.address, kit.FieldOpts{Hint: "example.com or 10.0.0.5", Invalid: editor.invalid && strings.TrimSpace(editor.address.Text()) == ""})
+						return ui.Field(gtx, &editor.address, kit.FieldOpts{Hint: "example.com or 10.0.0.5", Invalid: editor.wrong(&editor.address), Problem: editor.shownProblem(&editor.address)})
 					}))
 				}),
 				layout.Rigid(kit.Gap(8)),
 				layout.Rigid(func(gtx Context) Dimensions {
 					gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(72), gtx.Dp(72)
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, field("Port", func(gtx Context) Dimensions {
-						return ui.Field(gtx, &editor.port, kit.FieldOpts{Hint: "22"})
+						return ui.Field(gtx, &editor.port, kit.FieldOpts{Hint: "22", Invalid: editor.wrong(&editor.port), Problem: editor.shownProblem(&editor.port)})
 					}))
 				}),
 			)
 		}),
 		field("Username", func(gtx Context) Dimensions {
-			return ui.Field(gtx, &editor.user, kit.FieldOpts{Hint: "e.g. root", Invalid: editor.invalid && strings.TrimSpace(editor.user.Text()) == ""})
+			return ui.Field(gtx, &editor.user, kit.FieldOpts{Hint: "e.g. root", Invalid: editor.wrong(&editor.user), Problem: editor.shownProblem(&editor.user)})
 		}),
 		field("Label", func(gtx Context) Dimensions {
 			return ui.Field(gtx, &editor.label, kit.FieldOpts{Hint: "Display name (optional)"})

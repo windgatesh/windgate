@@ -19,6 +19,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/fonts"
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/theme"
+	"github.com/windgatesh/windgate/internal/core/privacy"
 )
 
 type FieldOpts struct {
@@ -26,6 +27,7 @@ type FieldOpts struct {
 	Icon     *icons.Icon
 	Mono     bool
 	Invalid  bool
+	Problem  string
 	Trailing Widget
 }
 
@@ -48,7 +50,7 @@ func (ui *Kit) Field(gtx Context, ed *widget.Editor, fieldOpts FieldOpts) Dimens
 
 	accent := th.TextFaint
 
-	if fieldOpts.Invalid {
+	if fieldOpts.Invalid || fieldOpts.Problem != "" {
 		accent = th.Danger
 		focus = max(focus, 0.8)
 	}
@@ -73,17 +75,12 @@ func (ui *Kit) Field(gtx Context, ed *widget.Editor, fieldOpts FieldOpts) Dimens
 				return layout.W.Layout(gtx, func(gtx Context) Dimensions {
 					gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
 
-					if !gtx.Focused(ed) && ui.Redact != nil {
-						text := ed.Text()
-						shown := ui.Redact(text)
-
-						if shown != text {
-							hidden := paint.PushOpacity(gtx.Ops, 0)
-							dims := ui.Editor(gtx, ed, fieldOpts.Hint, fieldOpts.Mono)
-							hidden.Pop()
-							ui.Label(gtx, TextStyle{Mono: fieldOpts.Mono, MaxLines: 1}, shown)
-							return dims
-						}
+					if !gtx.Focused(ed) && ui.HideIPs && privacy.HasIP(ed.Text()) {
+						hidden := paint.PushOpacity(gtx.Ops, 0)
+						dims := ui.Editor(gtx, ed, fieldOpts.Hint, fieldOpts.Mono)
+						hidden.Pop()
+						ui.Label(gtx, TextStyle{Mono: fieldOpts.Mono, MaxLines: 1}, ed.Text())
+						return dims
 					}
 
 					return ui.Editor(gtx, ed, fieldOpts.Hint, fieldOpts.Mono)
@@ -100,6 +97,7 @@ func (ui *Kit) Field(gtx Context, ed *widget.Editor, fieldOpts FieldOpts) Dimens
 	})
 
 	Border(gtx, area, radius, 1, Lerp(th.FieldLine, accent, focus))
+	ui.ProblemTip(gtx, ed, size, fieldOpts.Problem)
 	return Dimensions{Size: size}
 }
 

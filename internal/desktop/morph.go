@@ -38,7 +38,7 @@ func (app *App) landing(gtx Context) block.Shape {
 
 	area := app.palette.Area
 
-	if !app.showingSettings() {
+	if app.shownPage() == nil {
 		if shape, ok := app.workspaceSpot(gtx); ok {
 			return shape.Move(area.Min)
 		}
@@ -121,7 +121,7 @@ func afterWelcome() entrance {
 }
 
 func (app *App) vanished(progress float32) float32 {
-	if app.vault.Locked() || (app.ws.current() == nil && !app.showingSettings()) {
+	if app.vault.Locked() || (app.ws.current() == nil && app.shownPage() == nil) {
 		return 0
 	}
 
