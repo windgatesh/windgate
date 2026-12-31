@@ -23,6 +23,8 @@ const (
 	maxUnpacked  = 8 << 20
 	maxFiles     = 300
 	maxScript    = 512 << 10
+	maxReadme    = 128 << 10
+	readmeFile   = "readme.md"
 	zipExtension = ".zip"
 	vsix         = ".vsix"
 	jsonFile     = ".json"
@@ -504,6 +506,16 @@ func (pack Package) Names() []string {
 
 	slices.Sort(names)
 	return names
+}
+
+func (pack Package) Readme() string {
+	for _, name := range pack.Names() {
+		if data := pack.Files[name]; strings.ToLower(name) == readmeFile {
+			return strings.ToValidUTF8(string(data[:min(len(data), maxReadme)]), "")
+		}
+	}
+
+	return ""
 }
 
 func (pack Package) Zip() ([]byte, error) {

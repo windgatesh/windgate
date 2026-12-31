@@ -88,6 +88,10 @@ func compare(before, after string) (report, error) {
 			result.findings = append(result.findings, finding{id: id, problem: "it changed, so its version must be higher than " + previous.Manifest.Version})
 		}
 
+		if strings.TrimSpace(pack.Readme()) == "" {
+			result.findings = append(result.findings, finding{id: id, problem: "it needs a README.md that says what it does and how to use it"})
+		}
+
 		result.changes = append(result.changes, describe(pack.Manifest, previous.Manifest, known))
 	}
 
