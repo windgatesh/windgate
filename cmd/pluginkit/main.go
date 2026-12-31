@@ -191,6 +191,10 @@ func readFolder(folder string) (plugin.Package, error) {
 		return plugin.Package{}, fmt.Errorf("the folder must be called %s", read.Manifest.ID)
 	}
 
+	if _, err := read.Banner(); err != nil {
+		return plugin.Package{}, err
+	}
+
 	data, err := read.Zip()
 
 	if err != nil {
