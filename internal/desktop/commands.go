@@ -56,6 +56,7 @@ func (app *App) paletteEntries() []palette.Entry {
 			}
 		}},
 		{"Open SFTP", "Alt+6", icons.Folder, func() { app.tools.show(app, app.tools.sftp) }},
+		{"Marketplace", "Alt+7", icons.Store, app.ShowMarket},
 		{"Settings", "Ctrl+Alt+S", icons.Settings, func() { app.OpenSettings() }},
 		{"Lock Windgate", "Ctrl+Shift+L", icons.Lock, app.LockVault},
 		{"Show the introduction", "", icons.Info, func() { app.Open(onboarding.New(app)) }},

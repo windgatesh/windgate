@@ -299,6 +299,7 @@ func (app *App) frame(gtx Context) bool {
 	Frames.Add(1)
 	app.frames.begin(time.Now())
 	app.syncTaskbar()
+	app.stepRecolor(gtx)
 
 	if app.vault.Locked() {
 		app.lockedFrame(gtx)
@@ -470,6 +471,7 @@ func shortcutFilters() []event.Filter {
 		key.Filter{Name: "4", Required: key.ModAlt},
 		key.Filter{Name: "5", Required: key.ModAlt},
 		key.Filter{Name: "6", Required: key.ModAlt},
+		key.Filter{Name: "7", Required: key.ModAlt},
 		key.Filter{Name: key.NameLeftArrow, Required: key.ModAlt},
 		key.Filter{Name: key.NameRightArrow, Required: key.ModAlt},
 		key.Filter{Name: key.NameUpArrow, Required: key.ModAlt},
@@ -545,7 +547,7 @@ func (app *App) shortcut(keyEvent key.Event) {
 		app.ws.cycle(1)
 	case key.NamePageUp:
 		app.ws.cycle(-1)
-	case "1", "2", "3", "4", "5", "6":
+	case "1", "2", "3", "4", "5", "6", "7":
 		app.tools.toggleIndex(app, int(keyEvent.Name[0]-'1'))
 	case key.NameLeftArrow:
 		app.ws.moveFocus(-1, 0)
@@ -577,7 +579,6 @@ func (app *App) showTheme() {
 	app.recolor.to = nil
 	app.kit.SetTheme(built)
 	app.ws.applyTheme(app)
-	config.Save(app.settings)
 }
 
 func (app *App) buildTheme() *theme.Theme {

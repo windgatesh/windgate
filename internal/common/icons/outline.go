@@ -14,6 +14,7 @@ var (
 	LucideKey         = mingcute("key_2_line")
 	LucideCable       = mingcute("plugin_line")
 	LucideFingerprint = mingcute("fingerprint_line")
+	Store             = mingcute("store_line")
 	LucideGear        = mingcute("settings_3_line")
 	LucideBell        = mingcute("notification_line")
 	Nested            = mingcute("corner_down_right_line")

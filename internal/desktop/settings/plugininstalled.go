@@ -121,7 +121,8 @@ func (section *pluginsPage) installedView(app base.Host, page page) []layout.Fle
 
 	return []layout.FlexChild{
 		page.group("", rows...),
-		page.group("Add your own",
+		page.group("Add more",
+			page.item("Marketplace", "", button(&section.browse, kit.Secondary, icons.Store, "Browse")),
 			page.item("From a file", "A plugin in .zip, or a VS Code theme in .vsix or .json.", button(&section.file, kit.Secondary, icons.Download, "Choose…")),
 			page.item("Plugins folder", "Reload after you change a plugin by hand.", func(gtx Context) Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,

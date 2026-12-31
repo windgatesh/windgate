@@ -41,7 +41,7 @@ var keymap = [][2]string{
 	{"Broadcast input to the tab", "Ctrl+Shift+B"},
 	{"Move focus between panes", "Alt+Arrows"},
 	{"Next / previous tab", "Ctrl+Tab / Ctrl+Shift+Tab"},
-	{"Tool windows", "Alt+1–6"},
+	{"Tool windows", "Alt+1–7"},
 	{"Copy / paste", "Ctrl+Shift+C / Ctrl+Shift+V"},
 	{"Copy (with selection)", "Ctrl+C"},
 	{"Find in terminal", "Ctrl+Shift+F"},

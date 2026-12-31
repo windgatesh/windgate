@@ -120,6 +120,8 @@ type Host interface {
 	Plugins() *plugin.Manager
 	BrowseMarket(ctx context.Context) (plugin.Catalog, error)
 	UseTheme(name string)
+	ShowMarket()
+	ManagePlugins()
 }
 
 type UpdateState uint8

@@ -127,6 +127,7 @@ func (tools *tools) activity() []activityItem {
 		{tools.indexOf(tools.keys), icons.LucideKey},
 		{tools.indexOf(tools.forwards), icons.LucideCable},
 		{tools.indexOf(tools.known), icons.LucideFingerprint},
+		{tools.indexOf(tools.market), icons.Store},
 	}
 }
 
@@ -873,7 +874,7 @@ func upgradeLabel(info base.UpdateInfo) string {
 }
 
 const (
-	toolShortcutCount = 6
+	toolShortcutCount = 7
 	settingsShortcut  = "Ctrl+Alt+S"
 )
 

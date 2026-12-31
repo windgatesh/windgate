@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin adds themes, commands or behaviour to Windgate. Install them from **Settings › Plugins › Marketplace**, or from a file.
+A plugin adds themes, commands or behaviour to Windgate. Install them from the **Marketplace** in the sidebar (`Alt+7`), or from a file.
 
 - [What works today](#what-works-today)
 - [A theme](#a-theme)
