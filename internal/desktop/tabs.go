@@ -120,7 +120,7 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 		value := tab.appear.Animate(gtx, 1, kit.Slow)
 
 		if tab.closing {
-			if value = tab.vanish.Leave(gtx, 0, kit.Slow); value <= 0.001 {
+			if value = tab.vanish.Leave(gtx, 0, kit.Fast); value <= 0.001 {
 				tab.vanished = true
 				continue
 			}
@@ -381,7 +381,7 @@ func (chrome *chrome) tab(app *App, gtx Context, index, x, width int, active boo
 	value := tab.appear.Animate(gtx, 1, kit.Slow)
 
 	if tab.closing {
-		value = min(value, tab.vanish.Leave(gtx, 0, kit.Slow))
+		value = min(value, tab.vanish.Leave(gtx, 0, kit.Fast))
 	}
 
 	if value <= 0.01 {

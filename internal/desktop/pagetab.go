@@ -115,7 +115,7 @@ func (app *App) leavingPage(gtx Context) (*pageTab, float32) {
 			continue
 		}
 
-		if left := tab.appear.Leave(gtx, 0, kit.Slow); left > 0 {
+		if left := tab.appear.Leave(gtx, 0, kit.Normal); left > 0 {
 			return tab, left
 		}
 	}
@@ -157,7 +157,7 @@ func (tab *pageTab) measure(gtx Context, full int) {
 		return
 	}
 
-	tab.width = int(float32(full) * tab.grow.Leave(gtx, 0, kit.Slow))
+	tab.width = int(float32(full) * tab.grow.Leave(gtx, 0, kit.Fast))
 
 	if tab.width <= 0 {
 		*tab = pageTab{}
