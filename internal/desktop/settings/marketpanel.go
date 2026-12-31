@@ -40,12 +40,13 @@ type Market struct {
 	list    kit.ScrollList
 	moving  kit.Rows
 	rows    map[string]*kit.Row
+	views   map[string]*pluginView
 	more    widget.Clickable
 	menu    kit.Menu
 }
 
 func NewMarket(app base.Host) *Market {
-	market := &Market{app: app, rows: map[string]*kit.Row{}}
+	market := &Market{app: app, rows: map[string]*kit.Row{}, views: map[string]*pluginView{}}
 	dialogs.SingleLine(&market.search)
 	return market
 }
@@ -162,8 +163,8 @@ func (market *Market) listing(gtx Context, listing plugin.Listing, item plugin.I
 		market.rows[listing.ID] = line
 	}
 
-	if ev := line.Update(gtx); ev.Click && listing.Homepage != "" {
-		market.app.OpenURL(listing.Homepage)
+	if ev := line.Update(gtx); ev.Click {
+		market.show(listing)
 	}
 
 	var look *apptheme.Theme
@@ -193,6 +194,17 @@ func (market *Market) listing(gtx Context, listing plugin.Listing, item plugin.I
 			layout.Rigid(func(gtx Context) Dimensions { return market.action(gtx, listing, item, installed) }),
 		)
 	})
+}
+
+func (market *Market) show(listing plugin.Listing) {
+	view := market.views[listing.ID]
+
+	if view == nil {
+		view = &pluginView{app: market.app, section: &market.section, listing: listing}
+		market.views[listing.ID] = view
+	}
+
+	market.app.OpenPlugin(view)
 }
 
 func (market *Market) action(gtx Context, listing plugin.Listing, item plugin.Item, installed bool) Dimensions {
