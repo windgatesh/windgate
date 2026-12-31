@@ -61,6 +61,8 @@ type window struct {
 	restore    windows.WindowPlacement
 	// placed is set once the window has been fitted to its monitor.
 	placed bool
+	// mouseHeld is set while a mouse button is down.
+	mouseHeld bool
 }
 
 const _WM_WAKEUP = windows.WM_USER + iota
@@ -689,12 +691,20 @@ func (w *window) pointerUpdate(pi windows.PointerInfo, pid pointer.ID, kind poin
 	np := windows.Point{X: int32(x), Y: int32(y)}
 	windows.ScreenToClient(w.hwnd, &np)
 	p := f32.Point{X: float32(np.X), Y: float32(np.Y)}
+	btns := getPointerButtons(pi)
+	if src == pointer.Mouse {
+		// Another window, such as a screenshot tool, took the release.
+		if kind == pointer.Move && btns == 0 && w.mouseHeld {
+			w.ProcessEvent(pointer.Event{Kind: pointer.Cancel})
+		}
+		w.mouseHeld = btns != 0
+	}
 	w.ProcessEvent(pointer.Event{
 		Kind:      kind,
 		Source:    src,
 		Position:  p,
 		PointerID: pid,
-		Buttons:   getPointerButtons(pi),
+		Buttons:   btns,
 		Time:      windows.GetMessageTime(),
 		Modifiers: getModifiers(),
 	})
