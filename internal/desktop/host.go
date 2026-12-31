@@ -62,7 +62,7 @@ func (app *App) UpdateSettings(settings config.Settings) {
 	}
 
 	if themeChanged {
-		app.SetTheme(settings.Theme)
+		app.showTheme()
 	}
 
 	app.applySettings()

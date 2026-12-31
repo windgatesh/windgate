@@ -98,6 +98,7 @@ type App struct {
 	passes      passphrases
 	lock        lockScreen
 	dissolve    dissolve
+	recolor     recolor
 	autoLock    autoLock
 	taskbar     taskbar
 	started     time.Time
@@ -560,12 +561,21 @@ func (app *App) shortcut(keyEvent key.Event) {
 }
 
 func (app *App) SetTheme(name string) {
-	if _, welcome := app.modal.(*onboarding.Intro); !welcome && name != app.th().Name {
-		app.dissolve.kick(app.kit.Pointer())
+	app.settings.Theme = name
+	app.showTheme()
+	config.Save(app.settings)
+}
+
+func (app *App) showTheme() {
+	built := app.buildTheme()
+
+	if _, welcome := app.modal.(*onboarding.Intro); !welcome {
+		app.recolorTo(built)
+		return
 	}
 
-	app.settings.Theme = name
-	app.kit.SetTheme(app.buildTheme())
+	app.recolor.to = nil
+	app.kit.SetTheme(built)
 	app.ws.applyTheme(app)
 	config.Save(app.settings)
 }

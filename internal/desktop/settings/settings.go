@@ -462,15 +462,25 @@ func (dialog *Dialog) applyWhenSettled(gtx Context) {
 		dialog.pending, dialog.pendingSettings, dialog.pendingSince = true, collected, gtx.Now
 	}
 
-	wait := dialog.pendingSince.Add(applyDelay)
+	wait := dialog.pendingSince.Add(typingDelay)
 
-	if gtx.Now.Before(wait) {
+	if dialog.onlyTyped(collected) && gtx.Now.Before(wait) {
 		gtx.Execute(op.InvalidateCmd{At: wait})
 		return
 	}
 
 	dialog.pending = false
 	dialog.commit(dialog.app)
+}
+
+func (dialog *Dialog) onlyTyped(collected config.Settings) bool {
+	saved := dialog.saved
+	collected.FontSize, collected.LineHeight = saved.FontSize, saved.LineHeight
+	collected.Scrollback, collected.KeepAlive = saved.Scrollback, saved.KeepAlive
+	collected.FrameOpacity, collected.TermOpacity = saved.FrameOpacity, saved.TermOpacity
+	collected.TermImageDim, collected.TermImageOpacity = saved.TermImageDim, saved.TermImageOpacity
+	collected.BroadcastSkip = saved.BroadcastSkip
+	return collected == saved
 }
 
 func vaultSummary(app base.Host) string {
