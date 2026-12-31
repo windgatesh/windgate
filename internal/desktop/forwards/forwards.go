@@ -446,6 +446,7 @@ func (editor *Editor) fieldOpts(ed *widget.Editor, hint string) kit.FieldOpts {
 
 func (editor *Editor) submit(app base.Host, gtx Context) bool {
 	if len(editor.hostIDs) == 0 {
+		editor.invalid = true
 		return false
 	}
 
@@ -532,7 +533,13 @@ func (editor *Editor) Layout(gtx Context) bool {
 		}),
 		row("Host", func(gtx Context) Dimensions {
 			if len(editor.names) == 0 {
-				return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, "No saved hosts yet. Save one first, then add the rule here.")
+				tint := th.TextMuted
+
+				if editor.invalid {
+					tint = th.Danger
+				}
+
+				return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: tint, MaxLines: 2}, "No saved hosts yet. Save one first, then add the rule here.")
 			}
 
 			return ui.Select(gtx, &editor.host, editor.names)
