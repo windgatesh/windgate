@@ -116,4 +116,10 @@ func TestPlacedFoldersKeepTheirOrder(t *testing.T) {
 	}
 
 	check("Alpha", "Aaa")
+	store.SortByName()
+	check("Aaa", "Alpha")
+
+	if store.Snapshot().IsArranged() {
+		t.Fatal("still arranged after sorting by name")
+	}
 }

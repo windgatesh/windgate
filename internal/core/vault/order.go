@@ -25,6 +25,20 @@ func SortHosts(hosts []Host) {
 	})
 }
 
+func (data Data) IsArranged() bool {
+	return len(data.Arranged) > 0 || slices.ContainsFunc(data.Hosts, func(host Host) bool { return host.Position > 0 })
+}
+
+func (vault *Vault) SortByName() error {
+	return vault.update(func(data *Data) {
+		data.Arranged = nil
+
+		for index := range data.Hosts {
+			data.Hosts[index].Position = 0
+		}
+	})
+}
+
 func (data Data) sortFolders(folders []string) {
 	ranks := make(map[string]int, len(data.Arranged))
 
