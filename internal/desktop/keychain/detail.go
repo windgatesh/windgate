@@ -214,7 +214,7 @@ func detailCard(ui *kit.Kit, gtx Context, title string, rows ...layout.Widget) D
 		call := macro.Stop()
 		box := image.Rectangle{Max: dims.Size}
 		radius := gtx.Dp(th.Radius)
-		kit.RRect(gtx, box, radius, kit.Fade(th.Text, cardLift))
+		kit.RRect(gtx, box, radius, th.Raised(cardLift))
 		kit.Border(gtx, box, radius, 1, th.Border)
 		call.Add(gtx.Ops)
 		return dims

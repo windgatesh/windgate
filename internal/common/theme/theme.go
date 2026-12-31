@@ -130,6 +130,7 @@ var metrics = Metrics{
 type spec struct {
 	name               string
 	dark               bool
+	apart              bool
 	canvas, surface    uint32
 	raised, popup      uint32
 	text, muted, faint uint32
