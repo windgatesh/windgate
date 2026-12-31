@@ -12,6 +12,7 @@ import (
 	"gioui.org/f32"
 
 	"github.com/windgatesh/windgate/internal/common/kit"
+	"github.com/windgatesh/windgate/internal/core/privacy"
 	"github.com/windgatesh/windgate/internal/core/sshconfig"
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/core/vault"
@@ -29,6 +30,7 @@ const (
 	addressText = 22
 	addressGap  = 28
 	addressInk  = 0.6
+	addressBlur = 0.23
 	addedTime   = 620 * time.Millisecond
 	lineWait    = 260 * time.Millisecond
 	serverShape = "user@server"
@@ -185,8 +187,7 @@ func (intro *Intro) drawServer(gtx Context, listed *server, center float32, ink 
 	page, half := intro.page, serverRow*intro.page.giant/2
 	hovered := live && intro.stage.hovers(listed)
 	hover, off := intro.lit(gtx, listed, hoverKey, hovered), intro.lit(gtx, listed, chosenKey, listed.off)
-	name := intro.redacted(listed.name)
-	hand := intro.giant(serverText).fitted(name, page.room())
+	hand := intro.giant(serverText).fitted(listed.name, page.room())
 	left := page.left
 
 	if listed.typed {
@@ -195,7 +196,7 @@ func (intro *Intro) drawServer(gtx Context, listed *server, center float32, ink 
 		hand.size *= mix(float32(fieldText)/serverText, 1, grown)
 	}
 
-	width := hand.write(gtx, name, f32.Pt(left, center), kit.Fade(ink, mix(1, mix(serverOff, serverHover, hover), off)))
+	width := intro.write(gtx, hand, listed.name, f32.Pt(left, center), kit.Fade(ink, mix(1, mix(serverOff, serverHover, hover), off)))
 	area := image.Rect(int(left), int(center-half), int(left+width), int(center+half))
 	intro.stage.offer(live, target{area: area, owner: listed, act: func(Context, float32) { listed.off = !listed.off }})
 
@@ -206,15 +207,21 @@ func (intro *Intro) drawServer(gtx Context, listed *server, center float32, ink 
 	small := intro.giant(addressText)
 	small.size, small.tracking = addressText*page.small, 0
 	across := left + width + (addressGap-10*(1-hover))*page.small
-	small.write(gtx, intro.redacted(listed.address), f32.Pt(across, center), kit.Fade(ink, addressInk*hover))
+	tint := kit.Fade(ink, addressInk*hover)
+
+	intro.write(gtx, small, listed.address, f32.Pt(across, center), tint)
 }
 
-func (intro *Intro) redacted(value string) string {
-	if redact := intro.app.Kit().Redact; redact != nil {
-		return redact(value)
+func (intro *Intro) write(gtx Context, hand hand, value string, place f32.Point, tint color.NRGBA) (width float32) {
+	if !intro.app.Kit().HideIPs || !privacy.HasIP(value) {
+		return hand.write(gtx, value, place, tint)
 	}
 
-	return value
+	shown, _ := privacy.Disguise(value)
+	kit.Blur(gtx, hand.size*addressBlur, func(gtx Context, share float32) {
+		width = hand.write(gtx, shown, place, kit.Fade(tint, share))
+	})
+	return width
 }
 
 func (intro *Intro) drawEntry(gtx Context, center float32, ink color.NRGBA, live bool) {

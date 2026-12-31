@@ -344,7 +344,7 @@ func (app *App) frame(gtx Context) bool {
 
 	gtx.Constraints.Min = gtx.Constraints.Max
 	app.kit.ReadPointer(gtx)
-	app.kit.Redact = app.redactor()
+	app.kit.HideIPs = app.hideAddrs.Load()
 	app.bannerLift = 0
 
 	app.underModal(gtx)

@@ -19,6 +19,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/fonts"
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/theme"
+	"github.com/windgatesh/windgate/internal/core/privacy"
 )
 
 type FieldOpts struct {
@@ -73,17 +74,12 @@ func (ui *Kit) Field(gtx Context, ed *widget.Editor, fieldOpts FieldOpts) Dimens
 				return layout.W.Layout(gtx, func(gtx Context) Dimensions {
 					gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
 
-					if !gtx.Focused(ed) && ui.Redact != nil {
-						text := ed.Text()
-						shown := ui.Redact(text)
-
-						if shown != text {
-							hidden := paint.PushOpacity(gtx.Ops, 0)
-							dims := ui.Editor(gtx, ed, fieldOpts.Hint, fieldOpts.Mono)
-							hidden.Pop()
-							ui.Label(gtx, TextStyle{Mono: fieldOpts.Mono, MaxLines: 1}, shown)
-							return dims
-						}
+					if !gtx.Focused(ed) && ui.HideIPs && privacy.HasIP(ed.Text()) {
+						hidden := paint.PushOpacity(gtx.Ops, 0)
+						dims := ui.Editor(gtx, ed, fieldOpts.Hint, fieldOpts.Mono)
+						hidden.Pop()
+						ui.Label(gtx, TextStyle{Mono: fieldOpts.Mono, MaxLines: 1}, ed.Text())
+						return dims
 					}
 
 					return ui.Editor(gtx, ed, fieldOpts.Hint, fieldOpts.Mono)
