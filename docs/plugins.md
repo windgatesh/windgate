@@ -193,6 +193,8 @@ A session has `id`, `kind` (`"ssh"` or `"local"`), `state` and `active`. With th
 
 The [marketplace guide](https://github.com/windgatesh/marketplace/blob/main/CONTRIBUTING.md) explains it, with a theme and a plugin ready to copy.
 
+Put a `README.md` next to `plugin.json`: the marketplace asks for it, and Windgate shows it on the plugin's page. Headings, lists, tables, code, bold, italics and web links work. Images and HTML are left out.
+
 To check or pack a plugin on your computer, from the source of Windgate:
 
 ```sh
