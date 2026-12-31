@@ -32,6 +32,7 @@ func settingsOverTabs(t *testing.T) *App {
 	app.shaper, app.face = fonts.Load()
 	app.kit = kit.New(app.buildTheme(), app.shaper)
 	app.ws.onShow = app.hidePage
+	app.ws.onDrop = app.tabDropped
 	app.ws.addTab(blankPane())
 	app.ws.addTab(blankPane())
 	app.settingsTab.page = settings.New(app)

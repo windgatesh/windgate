@@ -229,13 +229,13 @@ func taskbarMenu(content taskbarContent, hidden map[string]time.Time, files task
 		icon, tint := base.HostIcon(content.settings, host.OS)
 
 		if icon == icons.Terminal {
-			return files.glyph("host", icons.Server)
+			return files.glyph("terminal", icons.Terminal)
 		}
 
 		return files.brand(host.OS, icon, tint)
 	}
 
-	folderIcon := func(vault.Host) string { return files.glyph("folder", icons.Folder) }
+	folderIcon := func(vault.Host) string { return files.glyph("folder-round", icons.Folder) }
 
 	menu := jumplist.Menu{
 		Categories: []jumplist.Category{

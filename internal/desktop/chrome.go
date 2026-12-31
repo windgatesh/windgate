@@ -70,9 +70,9 @@ type chrome struct {
 	ctxTab     *Tab
 	renaming   *Tab
 	rename     kit.InlineEdit
-	tabPos     map[*Tab][2]int
 	stripX     int
 	stripSpan  int
+	floor      image.Point
 	sheetSize  image.Point
 	openTab    image.Rectangle
 	strip      tabStrip
@@ -119,7 +119,7 @@ type activityItem struct {
 
 func (tools *tools) activity() []activityItem {
 	return []activityItem{
-		{tools.indexOf(tools.hosts), icons.LucideServer},
+		{tools.indexOf(tools.hosts), icons.Hosts},
 		{tools.indexOf(tools.sftp), icons.LucideFolder},
 		{tools.indexOf(tools.snippets), icons.LucideCode},
 		{tools.indexOf(tools.keys), icons.LucideKey},
@@ -535,7 +535,11 @@ func (chrome *chrome) card(app *App, gtx Context) Dimensions {
 	body := func(gtx Context) Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Flexed(1, func(gtx Context) Dimensions { return app.ws.layout(app, gtx) }),
-			layout.Rigid(func(gtx Context) Dimensions { return chrome.statusBar(app, gtx) }),
+			layout.Rigid(func(gtx Context) Dimensions {
+				dims := chrome.statusBar(app, gtx)
+				chrome.floor = image.Pt(size.X, dims.Size.Y)
+				return dims
+			}),
 		)
 	}
 

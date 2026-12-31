@@ -91,8 +91,7 @@ func folderIcon(gtx Context, full bool, openness float32, tint color.NRGBA) Dime
 		return icons.FolderOutline.Layout(gtx, 18, tint)
 	}
 
-	icons.FolderFilled.Layout(gtx, 18, kit.Fade(tint, 1-openness))
-	return icons.FolderOpen.Layout(gtx, 18, kit.Fade(tint, openness))
+	return icons.FolderAt(gtx, 18, tint, openness)
 }
 
 func (panel *Panel) renameRows(rename func(key string) string) {

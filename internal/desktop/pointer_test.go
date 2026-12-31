@@ -72,6 +72,15 @@ func (screen *screen) frame() {
 	screen.router.Frame(gtx.Ops)
 }
 
+func (screen *screen) modalFrame() {
+	screen.ops.Reset()
+	screen.now = screen.now.Add(16 * time.Millisecond)
+	gtx := layout.Context{Ops: &screen.ops, Now: screen.now, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Source: screen.router.Source(), Constraints: layout.Exact(image.Pt(1100, 700))}
+	screen.app.underModal(gtx.Disabled())
+	screen.app.layoutModal(gtx)
+	screen.router.Frame(gtx.Ops)
+}
+
 func (screen *screen) settle() {
 	for range settledFrames {
 		screen.frame()

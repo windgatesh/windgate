@@ -42,7 +42,12 @@ Plugins add themes and functions to Windgate, any pane can fill the whole screen
 - Hide IP addresses covers them with a short blur instead of writing dots. The blur is always the same, so it says nothing about the address.
 - Drag servers and folders up and down to put them in the order you want, also inside another folder. A gap opens where they will land. Drop on the middle of a folder to put them in it. What you have not arranged stays sorted by name, and Sort by name in the menu of Hosts brings everything back to it. The list scrolls when you drag near its edges.
 - Taking a screenshot while you drag a server or a folder no longer leaves it stuck to the pointer. It goes back to its place.
-- Tabs show the icon of the server's system, like the list of hosts.
+- Notices rise from the bottom of the window, with the newest closest to the edge, and they stay while the pointer is on them. Questions such as quitting or deleting rise from there too. Quitting says which servers will disconnect, and Enter accepts it.
+- Folders have new, rounder icons in two tones, and their front tilts when they open. Hosts has a list as its icon.
+- The header of a plugin melts into the page, and settings fade at their edges, also over a translucent window. In settings, the scrollbar no longer covers the cards and the chosen color scheme is no longer cut.
+- Server metrics have line charts in color for CPU, memory and swap, disk reads and writes, network and load, over the last 5 minutes. Move the pointer over a chart to read any moment. The disk card lists every disk. Network no longer counts Docker traffic twice.
+- Every tab can be dragged past any other, also Settings and plugins. A tab moves over when you cover half of it, and the one you hold comes to the front without covering the names around it.
+- Tabs show the icon of the server's system, like the list of hosts. When a server cannot be reached, the icon in its tab carries a red mark.
 - Recent on the start screen shows only the name of each server, without its user and address.
 - Tabs keep the name of the server after connecting, instead of changing to `root@host`.
 - Moving the only folder out of another one no longer makes the outer folder disappear.

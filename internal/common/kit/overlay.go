@@ -548,53 +548,16 @@ func (ui *Kit) dialogTitle(gtx Context, dialogOpts DialogOpts, size unit.Sp) Dim
 
 func (ui *Kit) Dialog(gtx Context, dialog *Dialog, dialogOpts DialogOpts) bool {
 	th := ui.Th
-	closed := dialog.close.Clicked(gtx)
-
-	for {
-		ev, ok := gtx.Event(key.Filter{Name: key.NameEscape})
-
-		if !ok {
-			break
-		}
-
-		if keyEvent, ok := ev.(key.Event); ok && keyEvent.State == key.Press {
-			closed = true
-		}
-	}
+	closed := dialog.close.Clicked(gtx) || Pressed(gtx, key.NameEscape)
 
 	if dialog.Docked {
 		ui.dockedDialog(gtx, dialog, dialogOpts)
 		return closed
 	}
 
-	for {
-		ev, ok := gtx.Event(pointer.Filter{Target: dialog, Kinds: pointer.Press})
-
-		if !ok {
-			break
-		}
-
-		if pointerEvent, ok := ev.(pointer.Event); ok && pointerEvent.Buttons.Contain(pointer.ButtonPrimary) {
-			closed = true
-		}
-	}
-
+	closed = dialog.leftOutside(gtx) || closed
 	size := gtx.Constraints.Max
-
-	if !dialog.appear.init {
-		dialog.appear.Set(0)
-	}
-
-	progress := dialog.appear.Animate(gtx, 1, dialogIn)
-
-	if ui.Exit > 0 {
-		progress = 1 - EaseIn(1-ui.Exit)
-	}
-	Rect(gtx, image.Rectangle{Max: size}, Fade(th.Scrim, progress))
-
-	area := clip.Rect{Max: size}.Push(gtx.Ops)
-	event.Op(gtx.Ops, dialog)
-	area.Pop()
+	progress := ui.dialogBehind(gtx, dialog, image.Rectangle{})
 
 	width := dialogOpts.Width
 

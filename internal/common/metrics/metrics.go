@@ -1,14 +1,14 @@
 package metrics
 
 import (
+	"cmp"
 	"fmt"
 	"image"
 	"image/color"
+	"slices"
 	"time"
 
-	"gioui.org/font"
 	"gioui.org/layout"
-	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
 
@@ -24,16 +24,35 @@ type (
 	Dimensions = layout.Dimensions
 )
 
-const Height = unit.Dp(30)
+const (
+	Height      = unit.Dp(30)
+	barLeft     = unit.Dp(10)
+	sparkRoom   = unit.Dp(44)
+	sparkHeight = unit.Dp(14)
+	meterRoom   = unit.Dp(38)
+)
 
 type Bar struct {
 	Lead  layout.Widget
 	Tail  layout.Widget
-	hover []widget.Clickable
+	items []item
+	room  int
+}
+
+type item struct {
+	row      widget.Clickable
+	over     bool
+	pointing bool
+	at       float32
+	width    int
 }
 
 func (bar *Bar) Items() int {
-	return len(bar.hover)
+	return len(bar.items)
+}
+
+func (bar *Bar) Reset() {
+	bar.items = nil
 }
 
 func (bar *Bar) Layout(gtx Context, ui *kit.Kit, stats sshx.Stats, hist History, have bool, err error) Dimensions {
@@ -43,22 +62,34 @@ func (bar *Bar) Layout(gtx Context, ui *kit.Kit, stats sshx.Stats, hist History,
 	kit.Rect(gtx, image.Rectangle{Max: size}, kit.Lerp(th.Editor, th.Window, 0.45))
 	muted := kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted}
 
+	bar.room = size.X
+	across := gtx.Dp(barLeft)
+	placed := func(widget layout.Widget) layout.Widget {
+		return func(gtx Context) Dimensions {
+			dims := widget(gtx)
+			across += dims.Size.X
+			return dims
+		}
+	}
+
 	var children []layout.FlexChild
 
 	if bar.Lead != nil {
-		children = append(children, layout.Rigid(bar.Lead), layout.Rigid(kit.Gap(12)))
+		children = append(children, layout.Rigid(placed(bar.Lead)), layout.Rigid(placed(kit.Gap(12))))
 	}
 
 	switch {
 	case have:
 		ms := serverMetrics(th, stats, hist)
 
-		if len(bar.hover) < len(ms) {
-			bar.hover = make([]widget.Clickable, len(ms))
+		if len(bar.items) != len(ms) {
+			bar.items = make([]item, len(ms))
 		}
 
 		for index, metric := range ms {
-			children = append(children, layout.Rigid(func(gtx Context) Dimensions { return bar.item(gtx, ui, &bar.hover[index], metric) }))
+			children = append(children, layout.Rigid(placed(func(gtx Context) Dimensions {
+				return bar.item(gtx, ui, &bar.items[index], metric, hist, across)
+			})))
 		}
 	case err == sshx.ErrNoStats:
 		children = append(children, layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, muted, "No metrics (not a Linux server)") }))
@@ -71,7 +102,7 @@ func (bar *Bar) Layout(gtx Context, ui *kit.Kit, stats sshx.Stats, hist History,
 	}
 
 	gtx.Constraints = layout.Exact(size)
-	layout.Inset{Left: 10, Right: 14}.Layout(gtx, func(gtx Context) Dimensions {
+	layout.Inset{Left: barLeft, Right: 14}.Layout(gtx, func(gtx Context) Dimensions {
 		gtx.Constraints.Min.Y = height
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
 	})
@@ -81,81 +112,115 @@ func (bar *Bar) Layout(gtx Context, ui *kit.Kit, stats sshx.Stats, hist History,
 
 type metric struct {
 	icon   *icons.Icon
-	frac   float64
 	value  string
 	title  string
 	detail []string
-	chart  []series
-	top    float64
+	chart  chart
+	spark  bool
+	disks  []sshx.Disk
 }
 
-func serverMetrics(th *theme.Theme, stats sshx.Stats, hist History) []metric {
-	pct := func(fraction float64) string { return fmt.Sprintf("%.0f%%", fraction*100) }
-	size := func(count uint64) string { return format.Size(int64(count)) }
+func serverMetrics(th *theme.Theme, stats sshx.Stats, history History) []metric {
+	first, second, third := seriesColor(th, 0), seriesColor(th, 1), seriesColor(th, 2)
+	out := []metric{cpuMetric(first, stats), memoryMetric(first, second, stats)}
 
-	cpu := metric{icon: icons.CPU, frac: max(stats.CPU, 0), value: "…", title: "CPU"}
-
-	if stats.CPU >= 0 {
-		cpu.value = pct(stats.CPU)
+	if len(stats.Disks) > 0 {
+		out = append(out, diskMetric(first, second, stats, history))
 	}
-
-	cpu.chart, cpu.top = []series{{values: hist.CPU, color: level(th, cpu.frac), fill: true}}, 1
-
-	cpu.detail = []string{
-		fmt.Sprintf("%s in use · %d cores", cpu.value, stats.Cores),
-		fmt.Sprintf("Load %.2f / %.2f / %.2f (1, 5, 15 min)", stats.Load1, stats.Load5, stats.Load15),
-	}
-
-	memFrac := ratio(stats.MemUsed, stats.MemTotal)
-	mem := metric{icon: icons.Memory, frac: memFrac, value: size(stats.MemUsed) + " / " + size(stats.MemTotal), title: "Memory",
-		detail: []string{
-			fmt.Sprintf("%s used of %s (%s)", size(stats.MemUsed), size(stats.MemTotal), pct(memFrac)),
-			size(stats.MemTotal-stats.MemUsed) + " available",
-		}}
-
-	mem.chart, mem.top = []series{{values: hist.Mem, color: level(th, memFrac), fill: true}}, 1
-
-	if stats.SwapTotal > 0 {
-		mem.detail = append(mem.detail, fmt.Sprintf("Swap %s / %s", size(stats.SwapUsed), size(stats.SwapTotal)))
-	}
-
-	diskFrac := ratio(stats.DiskUsed, stats.DiskTotal)
-	disk := metric{icon: icons.Disk, frac: diskFrac, value: pct(diskFrac), title: "Disk (/)",
-		detail: []string{
-			fmt.Sprintf("%s used of %s", size(stats.DiskUsed), size(stats.DiskTotal)),
-			size(stats.DiskAvail) + " free",
-		}}
-
-	disk.chart, disk.top = []series{{values: hist.Disk, color: level(th, diskFrac), fill: true}}, 1
-
-	out := []metric{cpu, mem, disk}
 
 	if stats.RxRate >= 0 {
-		out = append(out, metric{icon: icons.TransferOutline, frac: -1, title: "Network",
-			value: "↓ " + format.Size(int64(stats.RxRate)) + "/s  ↑ " + format.Size(int64(stats.TxRate)) + "/s",
-			detail: []string{
-				"Received " + size(stats.RxTotal) + " since boot",
-				"Sent " + size(stats.TxTotal) + " since boot",
-			},
-			chart: []series{
-				{values: hist.Rx, color: netColor(th), fill: true},
-				{values: hist.Tx, color: kit.Fade(th.TextMuted, 0.9)},
-			},
-			top: max(peak(hist.Rx, hist.Tx)*1.15, 1024),
+		out = append(out, networkMetric(first, second, stats, history))
+	}
+
+	return append(out, loadMetric([...]color.NRGBA{first, second, third}, stats, history),
+		metric{icon: icons.Clock, value: format.Uptime(stats.Uptime), title: "Uptime", detail: osLines(stats)})
+}
+
+func cpuMetric(tint color.NRGBA, stats sshx.Stats) metric {
+	cpu := metric{icon: icons.CPU, value: "…", title: "CPU", spark: true}
+
+	if stats.CPU >= 0 {
+		cpu.value = percent(stats.CPU)
+	}
+
+	cpu.chart = chart{top: 1, format: percent, lines: []line{{"In use", tint, func(sample sample) float64 { return sample.cpu }}}}
+	cpu.detail = []string{fmt.Sprintf("%d cores", stats.Cores)}
+
+	if stats.Cores == 1 {
+		cpu.detail = []string{"1 core"}
+	}
+
+	return cpu
+}
+
+func memoryMetric(used, swap color.NRGBA, stats sshx.Stats) metric {
+	memory := metric{icon: icons.Memory, value: size(stats.MemUsed) + " / " + size(stats.MemTotal), title: "Memory", spark: true}
+	memory.chart = chart{top: 1, format: percent, lines: []line{{"Memory", used, func(sample sample) float64 { return sample.mem }}}}
+	memory.detail = []string{size(stats.MemTotal-stats.MemUsed) + " available of " + size(stats.MemTotal)}
+
+	if stats.SwapTotal > 0 {
+		memory.chart.lines = append(memory.chart.lines, line{"Swap", swap, func(sample sample) float64 { return sample.swap }})
+		memory.detail = append(memory.detail, fmt.Sprintf("Swap %s of %s", size(stats.SwapUsed), size(stats.SwapTotal)))
+	}
+
+	return memory
+}
+
+func diskMetric(read, write color.NRGBA, stats sshx.Stats, history History) metric {
+	fullest := slices.MaxFunc(stats.Disks, func(first, second sshx.Disk) int { return cmp.Compare(first.Share(), second.Share()) })
+	disk := metric{icon: icons.Disk, value: percent(fullest.Share()), title: "Disks", disks: stats.Disks}
+
+	if len(stats.Disks) == 1 {
+		disk.title = "Disk"
+	}
+
+	if fullest.Mount != "/" {
+		disk.value += " " + fullest.Mount
+	}
+
+	if stats.ReadRate >= 0 {
+		disk.chart = rateChart(history, []line{
+			{"Read", read, func(sample sample) float64 { return sample.read }},
+			{"Write", write, func(sample sample) float64 { return sample.write }},
 		})
 	}
 
-	out = append(out,
-		metric{icon: icons.Gauge, frac: -1, value: fmt.Sprintf("%.2f", stats.Load1), title: "Load average",
-			detail: []string{
-				fmt.Sprintf("%.2f · %.2f · %.2f", stats.Load1, stats.Load5, stats.Load15),
-				"Last 1, 5 and 15 minutes",
-			}},
-		metric{icon: icons.Clock, frac: -1, value: format.Uptime(stats.Uptime), title: "Uptime",
-			detail: osLines(stats)},
-	)
-	return out
+	return disk
 }
+
+func networkMetric(received, sent color.NRGBA, stats sshx.Stats, history History) metric {
+	return metric{icon: icons.TransferOutline, title: "Network",
+		value: "↓ " + rate(stats.RxRate) + "  ↑ " + rate(stats.TxRate),
+		chart: rateChart(history, []line{
+			{"Received", received, func(sample sample) float64 { return sample.rx }},
+			{"Sent", sent, func(sample sample) float64 { return sample.tx }},
+		}),
+		detail: []string{size(stats.RxTotal) + " received and " + size(stats.TxTotal) + " sent since boot"},
+	}
+}
+
+func loadMetric(tints [3]color.NRGBA, stats sshx.Stats, history History) metric {
+	lines := []line{
+		{"1 min", tints[0], func(sample sample) float64 { return sample.load1 }},
+		{"5 min", tints[1], func(sample sample) float64 { return sample.load5 }},
+		{"15 min", tints[2], func(sample sample) float64 { return sample.load15 }},
+	}
+
+	return metric{icon: icons.Gauge, value: load(stats.Load1), title: "Load average",
+		chart: chart{lines: lines, top: niceTop(history.peak(lines), 1), format: load}}
+}
+
+func rateChart(history History, lines []line) chart {
+	return chart{lines: lines, top: niceBytes(history.peak(lines)), format: rate}
+}
+
+func percent(share float64) string { return fmt.Sprintf("%.0f%%", share*100) }
+
+func load(value float64) string { return fmt.Sprintf("%.2f", value) }
+
+func size(count uint64) string { return format.Size(int64(count)) }
+
+func rate(count float64) string { return format.Size(int64(count)) + "/s" }
 
 func osLines(stats sshx.Stats) []string {
 	var labels []string
@@ -177,94 +242,53 @@ func osLines(stats sshx.Stats) []string {
 	return labels
 }
 
-func (bar *Bar) item(gtx Context, ui *kit.Kit, hover *widget.Clickable, metric metric) Dimensions {
+func (bar *Bar) item(gtx Context, ui *kit.Kit, item *item, metric metric, history History, x int) Dimensions {
 	th := ui.Th
-	value := kit.TextStyle{Size: th.TextSizeSmall, Color: th.Text}
-
-	dims := hover.Layout(gtx, func(gtx Context) Dimensions {
-		hv := ui.Hover(gtx, kit.Key(hover, 0), hover.Hovered())
+	item.read(gtx)
+	dims := item.row.Layout(gtx, func(gtx Context) Dimensions {
+		hv := ui.Hover(gtx, kit.Key(item, 0), item.row.Hovered() || item.over)
 		return layout.Inset{Left: 6, Right: 10}.Layout(gtx, func(gtx Context) Dimensions {
 			gtx.Constraints.Min.Y = gtx.Dp(Height)
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions {
-					return metric.icon.Layout(gtx, 14, kit.Lerp(iconColor(th, metric), th.Text, hv))
-				}),
+				layout.Rigid(func(gtx Context) Dimensions { return metric.icon.Layout(gtx, 14, kit.Lerp(th.TextMuted, th.Text, hv)) }),
 				layout.Rigid(kit.Gap(6)),
+				layout.Rigid(func(gtx Context) Dimensions { return metric.glance(gtx, ui, history) }),
 				layout.Rigid(func(gtx Context) Dimensions {
-					if metric.frac < 0 {
-						return Dimensions{}
-					}
-
-					return layout.Inset{Right: 6}.Layout(gtx, func(gtx Context) Dimensions { return miniBar(gtx, ui, metric.frac) })
+					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.Text}, metric.value)
 				}),
-				layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, value, metric.value) }),
 			)
 		})
 	})
 
-	if hover.Hovered() {
-		rec := op.Record(gtx.Ops)
-		card := op.Record(gtx.Ops)
-		cg := gtx
-		cg.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(320), gtx.Dp(400))}
-		cd := layout.UniformInset(10).Layout(cg, func(gtx Context) Dimensions {
-			gtx.Constraints.Min = image.Point{}
-			rows := []layout.FlexChild{
-				layout.Rigid(func(gtx Context) Dimensions {
-					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Weight: font.SemiBold}, metric.title)
-				}),
-				layout.Rigid(kit.Gap(4)),
-			}
-
-			if len(metric.chart) > 0 && len(metric.chart[0].values) >= 2 {
-				rows = append(rows,
-					layout.Rigid(kit.Gap(4)),
-					layout.Rigid(func(gtx Context) Dimensions {
-						size := image.Pt(gtx.Dp(260), gtx.Dp(64))
-						kit.RRect(gtx, image.Rectangle{Max: size}, gtx.Dp(th.RadiusSmall), th.Raised(0.05))
-						return chart(gtx, size, metric.top, metric.chart...)
-					}),
-					layout.Rigid(kit.Gap(8)),
-				)
-			}
-
-			for _, line := range metric.detail {
-				rows = append(rows, layout.Rigid(func(gtx Context) Dimensions {
-					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted}, line)
-				}))
-			}
-
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
-		})
-		body := card.Stop()
-		off := op.Offset(image.Pt(0, -cd.Size.Y-gtx.Dp(6))).Push(gtx.Ops)
-		ui.SurfaceRect(gtx, image.Rectangle{Max: cd.Size}, gtx.Dp(th.RadiusSmall), th.Popup, true)
-		body.Add(gtx.Ops)
-		off.Pop()
-		op.Defer(gtx.Ops, rec.Stop())
+	if item.row.Hovered() || item.over {
+		bar.card(gtx, ui, item, metric, history, x)
 	}
 
 	return dims
 }
 
-func miniBar(gtx Context, ui *kit.Kit, frac float64) Dimensions {
-	th := ui.Th
-	width, height := gtx.Dp(38), gtx.Dp(5)
-	area := image.Rect(0, 0, width, height)
-	kit.RRect(gtx, area, height/2, th.Raised(0.12))
-	fill := level(th, frac)
+func (metric metric) glance(gtx Context, ui *kit.Kit, history History) Dimensions {
+	switch {
+	case metric.spark:
+		return layout.Inset{Right: 6}.Layout(gtx, func(gtx Context) Dimensions {
+			size := image.Pt(gtx.Dp(sparkRoom), gtx.Dp(sparkHeight))
+			kit.Rect(gtx, image.Rect(0, size.Y-1, size.X, size.Y), ui.Th.Raised(gridInk))
+			glance := metric.chart
+			glance.lines = glance.lines[:1]
+			glance.draw(gtx, history, size, sparkWidth*gtx.Metric.PxPerDp)
+			return Dimensions{Size: size}
+		})
+	case len(metric.disks) > 0:
+		return layout.Inset{Right: 6}.Layout(gtx, func(gtx Context) Dimensions {
+			share := 0.0
 
-	if fw := int(float64(width) * min(max(frac, 0), 1)); fw > 0 {
-		kit.RRect(gtx, image.Rect(0, 0, max(fw, height), height), height/2, color.NRGBA(fill))
+			for _, disk := range metric.disks {
+				share = max(share, disk.Share())
+			}
+
+			return meter(gtx, ui, image.Pt(gtx.Dp(meterRoom), gtx.Dp(meterHeight)), share)
+		})
 	}
 
-	return Dimensions{Size: image.Pt(width, height)}
-}
-
-func ratio(first, second uint64) float64 {
-	if second == 0 {
-		return 0
-	}
-
-	return float64(first) / float64(second)
+	return Dimensions{}
 }

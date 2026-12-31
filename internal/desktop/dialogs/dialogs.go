@@ -31,6 +31,8 @@ const confirmLines = 6
 
 type Confirm struct {
 	Lines                  int
+	Enter                  bool
+	Kind                   kit.ButtonKind
 	ui                     *kit.Kit
 	title, message, action string
 	onOK                   func()
@@ -39,13 +41,18 @@ type Confirm struct {
 }
 
 func NewConfirm(ui *kit.Kit, title, message, action string, onOK func()) *Confirm {
-	return &Confirm{Lines: confirmLines, ui: ui, title: title, message: message, action: action, onOK: onOK}
+	return &Confirm{Lines: confirmLines, Kind: kit.Danger, ui: ui, title: title, message: message, action: action, onOK: onOK}
 }
 
 func (confirm *Confirm) Layout(gtx Context) bool {
 	ui := confirm.ui
+	accepted := confirm.ok.Clicked(gtx)
 
-	if confirm.ok.Clicked(gtx) {
+	if confirm.Enter && kit.Pressed(gtx, key.NameReturn) {
+		accepted = true
+	}
+
+	if accepted {
 		confirm.onOK()
 		return true
 	}
@@ -54,16 +61,14 @@ func (confirm *Confirm) Layout(gtx Context) bool {
 		return true
 	}
 
-	return ui.Dialog(gtx, &confirm.dlg, kit.DialogOpts{
-		Title: confirm.title,
-		Width: 420,
-		Body: func(gtx Context) Dimensions {
-			return ui.Label(gtx, kit.TextStyle{Color: ui.Th.TextMuted, MaxLines: confirm.Lines}, confirm.message)
-		},
-		Footer: kit.Buttons(
+	return ui.Sheet(gtx, &confirm.dlg, kit.SheetOpts{
+		Title:   confirm.title,
+		Message: confirm.message,
+		Lines:   confirm.Lines,
+		Buttons: []layout.Widget{
 			func(gtx Context) Dimensions { return ui.Button(gtx, &confirm.cancel, kit.Ghost, nil, "Cancel") },
-			func(gtx Context) Dimensions { return ui.Button(gtx, &confirm.ok, kit.Danger, nil, confirm.action) },
-		),
+			func(gtx Context) Dimensions { return ui.Button(gtx, &confirm.ok, confirm.Kind, nil, confirm.action) },
+		},
 	})
 }
 
