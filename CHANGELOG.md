@@ -40,7 +40,7 @@ Plugins add themes and functions to Windgate, any pane can fill the whole screen
 - Dragging a server or a folder takes it out of the list and lifts it into a card under the pointer. When you let go it glides to its new place, or shrinks into the folder if that is closed.
 - Folders open and close like a blind, and new, renamed and moved folders glide to their place.
 - Hide IP addresses blurs them instead of writing dots. What is blurred is made-up digits, so the real one can't be recovered from a screenshot.
-- Drag servers and folders up and down to put them in the order you want, also inside another folder. A gap opens where they will land. Drop on the middle of a folder to put them in it. What you have not arranged stays sorted by name.
+- Drag servers and folders up and down to put them in the order you want, also inside another folder. A gap opens where they will land. Drop on the middle of a folder to put them in it. What you have not arranged stays sorted by name, and Sort by name in the menu of Hosts brings everything back to it. The list scrolls when you drag near its edges.
 - Tabs keep the name of the server after connecting, instead of changing to `root@host`.
 - Moving the only folder out of another one no longer makes the outer folder disappear.
 - When something is missing or wrong in a server, a forwarding rule or a snippet, a note over the field says what, and the cursor goes to the first one in servers and rules. A port out of range is no longer changed to 22 without a word.
