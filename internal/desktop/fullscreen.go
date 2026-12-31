@@ -177,7 +177,10 @@ func (app *App) fullscreenBarBody(gtx Context, pane *Pane) (Dimensions, op.CallO
 	}
 
 	children := []layout.FlexChild{
-		layout.Rigid(func(gtx Context) Dimensions { return pane.icon.Layout(gtx, 16, th.TextMuted) }),
+		layout.Rigid(func(gtx Context) Dimensions {
+			icon, tint := app.paneIcon(pane)
+			return icon.Layout(gtx, 16, ui.IconTint(tint, th.TextMuted))
+		}),
 		layout.Rigid(kit.Gap(8)),
 		layout.Rigid(func(gtx Context) Dimensions {
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(barTitleWidth))

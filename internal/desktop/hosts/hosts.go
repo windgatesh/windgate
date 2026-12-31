@@ -40,6 +40,8 @@ const (
 	actionButton  = 26
 	actionButtons = 3
 	moreMenuWidth = 240
+	headerGap     = 18
+	headerPad     = 4
 )
 
 const (
@@ -526,7 +528,7 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 	}
 
 	dims := panel.draggable(gtx, &group.drag, row, ghost{key: it.key(), label: vault.FolderName(it.folder), icon: icons.FolderOutline, tint: th.TextMuted, indent: indent + folderIconAt})
-	panel.dropArea(app, gtx, &group.drop, dims.Size)
+	panel.dropArea(app, gtx, &group.drop, image.Rectangle{Max: dims.Size}, panel.receiving(&group.drop))
 	panel.land(gtx, group, image.Pt(gtx.Dp(rowInset+indent+folderIconAt), dims.Size.Y/2))
 
 	if panel.menuFolder == it.folder {
@@ -635,15 +637,30 @@ func (panel *Panel) receiving(tag *bool) bool {
 	return panel.dragging && panel.over[tag] && panel.target.row == ""
 }
 
-func (panel *Panel) dropArea(app base.Host, gtx Context, tag *bool, size image.Point) {
-	if panel.receiving(tag) {
+func (panel *Panel) isHeldNested() bool {
+	if panel.carried == nil {
+		return false
+	}
+
+	key := panel.carried.ghost.key
+
+	if folder, ok := strings.CutPrefix(key, folderKeyPrefix); ok {
+		return vault.FolderParent(folder) != ""
+	}
+
+	host, ok := panel.app.Vault().Host(key)
+	return ok && vault.CleanFolder(host.Group) != ""
+}
+
+func (panel *Panel) dropArea(app base.Host, gtx Context, tag *bool, row image.Rectangle, lit bool) {
+	if lit {
 		th := app.Kit().Th
-		area := image.Rect(gtx.Dp(6), 1, size.X-gtx.Dp(6), size.Y-1)
+		area := image.Rect(gtx.Dp(6), row.Min.Y+1, row.Max.X-gtx.Dp(6), row.Max.Y-1)
 		kit.Border(gtx, area, gtx.Dp(th.RadiusSmall), 1, th.FieldLine)
 	}
 
 	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
-	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	defer clip.Rect(row).Push(gtx.Ops).Pop()
 	event.Op(gtx.Ops, tag)
 }
 
@@ -652,7 +669,7 @@ func (panel *Panel) acceptDrop(app base.Host, gtx Context, tag *bool, folder str
 		ev, ok := gtx.Event(
 			transfer.TargetFilter{Target: tag, Type: hostMime},
 			transfer.TargetFilter{Target: tag, Type: folderMime},
-			pointer.Filter{Target: tag, Kinds: pointer.Enter | pointer.Leave},
+			pointer.Filter{Target: tag, Kinds: pointer.Enter | pointer.Leave | pointer.Cancel},
 		)
 
 		if !ok {
@@ -873,7 +890,7 @@ func (panel *Panel) sectionHeader(app base.Host, gtx Context, title string, host
 		panel.acceptDrop(app, gtx, &panel.rootDrop, "", nil)
 	}
 
-	dims := layout.Inset{Left: 12, Right: 4, Top: 18, Bottom: 4}.Layout(gtx, func(gtx Context) Dimensions {
+	dims := layout.Inset{Left: 12, Right: 4, Top: headerGap, Bottom: headerPad}.Layout(gtx, func(gtx Context) Dimensions {
 		gtx.Constraints.Min.Y = gtx.Dp(26)
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, func(gtx Context) Dimensions {
@@ -890,7 +907,8 @@ func (panel *Panel) sectionHeader(app base.Host, gtx Context, title string, host
 	})
 
 	if hosts {
-		panel.dropArea(app, gtx, &panel.rootDrop, dims.Size)
+		row := image.Rectangle{Min: image.Pt(0, gtx.Dp(headerGap-headerPad)), Max: dims.Size}
+		panel.dropArea(app, gtx, &panel.rootDrop, row, panel.receiving(&panel.rootDrop) && panel.isHeldNested())
 	}
 
 	return dims

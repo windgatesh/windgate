@@ -55,6 +55,7 @@ type Kit struct {
 	active  time.Time
 
 	HideIPs bool
+	covers  map[color.NRGBA]paint.ImageOp
 }
 
 func New(th *theme.Theme, shaper *text.Shaper) *Kit {
@@ -132,7 +133,7 @@ func (ui *Kit) label(gtx Context, style TextStyle, face font.Font, value string)
 	}
 
 	shown, spans := privacy.Disguise(value)
-	return ui.blurredLabel(gtx, style, face, shown, spans)
+	return ui.coveredLabel(gtx, style, face, shown, spans)
 }
 
 func (ui *Kit) Text(gtx Context, value string) Dimensions {

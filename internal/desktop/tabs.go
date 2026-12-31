@@ -19,6 +19,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/core/session"
+	"github.com/windgatesh/windgate/internal/desktop/base"
 )
 
 const (
@@ -211,7 +212,8 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 			items := make([]kit.MenuItem, len(chrome.hiddenTabs))
 
 			for next, hiddenTab := range chrome.hiddenTabs {
-				items[next] = kit.MenuItem{Label: tabs[hiddenTab].title(), Icon: tabs[hiddenTab].active.icon}
+				icon, _ := app.paneIcon(tabs[hiddenTab].active)
+				items[next] = kit.MenuItem{Label: tabs[hiddenTab].title(), Icon: icon}
 			}
 
 			chrome.tabMenu.Width = 240
@@ -480,7 +482,20 @@ func (chrome *chrome) tabIcon(app *App, gtx Context, tab *Tab, fg color.NRGBA) D
 		return Dimensions{}
 	}
 
-	return tab.active.icon.Layout(gtx, 16, fg)
+	icon, tint := app.paneIcon(tab.active)
+	shown := app.kit.IconTint(tint, fg)
+	shown.A = fg.A
+	return icon.Layout(gtx, 16, shown)
+}
+
+func (app *App) paneIcon(pane *Pane) (*icons.Icon, color.NRGBA) {
+	host, ok := app.vault.Host(pane.origin.HostID)
+
+	if !ok {
+		return pane.icon, color.NRGBA{}
+	}
+
+	return base.HostIcon(app.settings, host.OS)
 }
 
 func (app *App) waiting(tab *Tab) bool {

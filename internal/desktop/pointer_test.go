@@ -236,6 +236,51 @@ func TestDraggingAHostReordersTheList(t *testing.T) {
 	check("beta", "alpha", "gamma")
 }
 
+func TestLosingThePointerPutsTheHostBack(t *testing.T) {
+	const mouse = pointer.ID(1)
+	screen := newScreen(t)
+
+	for _, name := range []string{"alpha", "beta"} {
+		if _, err := screen.app.vault.SaveHost(vault.Host{Label: name, Address: "10.20.30.40", Username: "root"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	screen.settle()
+	second := firstRow.Add(f32.Pt(0, float32(screen.app.kit.Th.RowHeight)))
+	above := firstRow.Sub(f32.Pt(0, 8))
+	send := func(kind pointer.Kind, buttons pointer.Buttons, at f32.Point) {
+		screen.router.Queue(pointer.Event{Kind: kind, Buttons: buttons, Position: at, PointerID: mouse, Source: pointer.Mouse, Time: time.Duration(screen.now.UnixNano())})
+		screen.settle()
+	}
+
+	lift := func() {
+		send(pointer.Move, 0, second)
+		send(pointer.Press, pointer.ButtonPrimary, second)
+		send(pointer.Move, pointer.ButtonPrimary, second.Sub(f32.Pt(0, 10)))
+		send(pointer.Move, pointer.ButtonPrimary, above)
+	}
+
+	lift()
+	screen.router.Queue(pointer.Event{Kind: pointer.Cancel})
+	screen.settle()
+
+	if screen.app.tools.hosts.Carrying() {
+		t.Fatal("the host is still in the air")
+	}
+
+	if data := screen.app.vault.Snapshot(); data.IsArranged() {
+		t.Fatal("the host was placed without letting go")
+	}
+
+	lift()
+	send(pointer.Release, 0, above)
+
+	if data := screen.app.vault.Snapshot(); !data.IsArranged() {
+		t.Fatal("the next drag did nothing")
+	}
+}
+
 func TestDraggingAFolderMovesItIntoTheOther(t *testing.T) {
 	screen := newScreen(t, "Clients", "Work", "Work/Acme")
 	screen.drag(firstRow.Add(f32.Pt(0, float32(screen.app.kit.Th.RowHeight))), firstRow)
