@@ -471,6 +471,12 @@ func (chrome *chrome) tabIcon(app *App, gtx Context, tab *Tab, fg color.NRGBA) D
 		gtx.Execute(op.InvalidateCmd{})
 		return Dimensions{Size: sz}
 	case remote && st == session.Failed:
+		if icon, tint, ok := app.osIcon(tab.active); ok && app.settings.TabIcons {
+			shown := app.kit.IconTint(tint, fg)
+			shown.A = fg.A
+			return app.osAlert(gtx, icon, 16, shown)
+		}
+
 		gtx.Constraints = layout.Exact(sz)
 		layout.Center.Layout(gtx, func(gtx Context) Dimensions { return kit.Dot(gtx, th.Danger, 8) })
 		return Dimensions{Size: sz}
