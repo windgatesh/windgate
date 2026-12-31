@@ -21,6 +21,7 @@ const (
 const (
 	keyReveal uint8 = iota + 240
 	keyAppear
+	keyProblem
 )
 
 func (ui *Kit) Reveal(gtx Context, owner any, open bool, content layout.Widget) Dimensions {

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"gioui.org/font"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget"
 
@@ -399,7 +400,51 @@ func NewEditor(app base.Host, forward vault.Forward) *Editor {
 	return editor
 }
 
-func (editor *Editor) submit(app base.Host) bool {
+func (editor *Editor) problem(ed *widget.Editor) string {
+	text := strings.TrimSpace(ed.Text())
+
+	switch {
+	case ed == &editor.destHost && text == "":
+		return "Enter the destination"
+	case ed != &editor.destHost && !dialogs.ValidPort(text):
+		return "Use a port from 1 to 65535"
+	}
+
+	return ""
+}
+
+func (editor *Editor) missing() *widget.Editor {
+	needed := []*widget.Editor{&editor.bindPort}
+
+	if forwardKinds[editor.kind.Value] != vault.ForwardDynamic {
+		needed = append(needed, &editor.destHost, &editor.destPort)
+	}
+
+	for _, ed := range needed {
+		if editor.problem(ed) != "" {
+			return ed
+		}
+	}
+
+	return nil
+}
+
+func (editor *Editor) fieldOpts(ed *widget.Editor, hint string) kit.FieldOpts {
+	if !editor.invalid {
+		return kit.FieldOpts{Hint: hint}
+	}
+
+	problem := editor.problem(ed)
+	opts := kit.FieldOpts{Hint: hint, Invalid: problem != ""}
+
+	if editor.missing() == ed {
+		opts.Problem = problem
+	}
+
+	return opts
+}
+
+func (editor *Editor) submit(app base.Host, gtx Context) bool {
 	if len(editor.hostIDs) == 0 {
 		return false
 	}
@@ -415,8 +460,9 @@ func (editor *Editor) submit(app base.Host) bool {
 	forward.Profile = strings.TrimSpace(editor.profile.Text())
 	forward.OnStart = editor.onStart.Value
 
-	if forward.BindPort <= 0 || (forward.Kind != vault.ForwardDynamic && (forward.DestHost == "" || forward.DestPort <= 0)) {
+	if ed := editor.missing(); ed != nil {
 		editor.invalid = true
+		gtx.Execute(key.FocusCmd{Tag: ed})
 		return false
 	}
 
@@ -433,7 +479,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 	ui := app.Kit()
 	th := app.Kit().Th
 
-	if editor.save.Clicked(gtx) && editor.submit(app) {
+	if editor.save.Clicked(gtx) && editor.submit(app, gtx) {
 		return true
 	}
 
@@ -465,7 +511,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 		return func(gtx Context) Dimensions {
 			gtx.Constraints.Min.X = gtx.Dp(90)
 			gtx.Constraints.Max.X = gtx.Dp(90)
-			return ui.Field(gtx, ed, kit.FieldOpts{Hint: hint, Invalid: editor.invalid && ed.Text() == ""})
+			return ui.Field(gtx, ed, editor.fieldOpts(ed, hint))
 		}
 	}
 
@@ -516,7 +562,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 		children = append(children, row("Destination", func(gtx Context) Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx Context) Dimensions {
-					return ui.Field(gtx, &editor.destHost, kit.FieldOpts{Hint: "localhost", Invalid: editor.invalid && editor.destHost.Text() == ""})
+					return ui.Field(gtx, &editor.destHost, editor.fieldOpts(&editor.destHost, "localhost"))
 				}),
 				layout.Rigid(kit.Gap(8)),
 				layout.Rigid(func(gtx Context) Dimensions { return ui.Muted(gtx, ":") }),

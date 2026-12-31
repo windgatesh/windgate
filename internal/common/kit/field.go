@@ -27,6 +27,7 @@ type FieldOpts struct {
 	Icon     *icons.Icon
 	Mono     bool
 	Invalid  bool
+	Problem  string
 	Trailing Widget
 }
 
@@ -49,7 +50,7 @@ func (ui *Kit) Field(gtx Context, ed *widget.Editor, fieldOpts FieldOpts) Dimens
 
 	accent := th.TextFaint
 
-	if fieldOpts.Invalid {
+	if fieldOpts.Invalid || fieldOpts.Problem != "" {
 		accent = th.Danger
 		focus = max(focus, 0.8)
 	}
@@ -96,6 +97,7 @@ func (ui *Kit) Field(gtx Context, ed *widget.Editor, fieldOpts FieldOpts) Dimens
 	})
 
 	Border(gtx, area, radius, 1, Lerp(th.FieldLine, accent, focus))
+	ui.ProblemTip(gtx, ed, size, fieldOpts.Problem)
 	return Dimensions{Size: size}
 }
 
