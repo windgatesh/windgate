@@ -1,9 +1,17 @@
 package main
 
-import "github.com/windgatesh/windgate/internal/mobile"
+import (
+	"net/url"
+
+	"github.com/windgatesh/windgate/internal/mobile"
+)
 
 func subcommand(args []string) (int, bool) {
 	return 0, false
+}
+
+func receive(link *url.URL) {
+	mobile.Receive(link)
 }
 
 func prepare() bool {

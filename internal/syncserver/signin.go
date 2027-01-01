@@ -10,11 +10,12 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/windgatesh/windgate/internal/core/signin"
 )
 
 const (
 	ClientID    = "windgate"
-	AppRedirect = "com.windgatesh.windgate:/signin"
 
 	ownName      = "Windgate account"
 	responseCode = "code"
@@ -102,7 +103,7 @@ func (server *Server) checkAuthorize(writer http.ResponseWriter, request *http.R
 }
 
 func allowedRedirect(raw string) bool {
-	if raw == AppRedirect {
+	if raw == signin.AppRedirect {
 		return true
 	}
 
