@@ -188,10 +188,6 @@ func (bridge *Bridge) sessionChanged(ready <-chan struct{}, current *entry) {
 	<-ready
 	state, _ := current.sess.State()
 
-	if state == session.Connected {
-		current.revive.Store(false)
-	}
-
 	if state == session.Closed && bridge.recovering() && current.revive.CompareAndSwap(true, false) {
 		current.sess.Reconnect()
 		return
