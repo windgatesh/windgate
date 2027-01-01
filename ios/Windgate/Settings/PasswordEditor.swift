@@ -12,42 +12,33 @@ struct PasswordEditor: View {
     @State private var removing = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                if store.hasPassword {
-                    SecureField("Current Password", text: $current)
-                        .textContentType(.password)
-                }
+        EditorSheet("Master Password", blocked: working || next.isEmpty, save: { change(to: next, repeated) }) {
+            if store.hasPassword {
+                SecureField("Current Password", text: $current)
+                    .textContentType(.password)
+                    .entryBox()
+            }
 
-                SecureField("New Password", text: $next)
-                    .textContentType(.newPassword)
-                SecureField("Repeat It", text: $repeated)
-                    .textContentType(.newPassword)
-                ListNote(text: problem ?? "Use at least 10 characters. Windgate can't recover it if you forget it.", failed: problem != nil)
+            SecureField("At least 10 characters", text: $next)
+                .textContentType(.newPassword)
+                .accessibilityLabel("New Password")
+                .entryBox()
+            SecureField("Repeat It", text: $repeated)
+                .textContentType(.newPassword)
+                .entryBox()
+            ListNote(text: problem ?? "Windgate can't recover it if you forget it.", failed: problem != nil)
+                .padding(.horizontal, 4)
 
-                if store.hasPassword {
-                    Button("Remove the Password", role: .destructive) { removing = true }
-                        .disabled(working)
-                }
+            if store.hasPassword {
+                Button("Remove the Password", role: .destructive) { removing = true }
+                    .disabled(working)
+                    .padding(4)
             }
-            .listStyle(.plain)
-            .navigationTitle("Master Password")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm) { change(to: next, repeated) }
-                        .mainAction()
-                        .disabled(working || next.isEmpty)
-                }
-            }
-            .confirmationDialog("Remove the master password?", isPresented: $removing, titleVisibility: .visible) {
-                Button("Remove Password", role: .destructive) { change(to: "", "") }
-            } message: {
-                Text("Windgate will open without asking for it.")
-            }
+        }
+        .confirmationDialog("Remove the master password?", isPresented: $removing, titleVisibility: .visible) {
+            Button("Remove Password", role: .destructive) { change(to: "", "") }
+        } message: {
+            Text("Windgate will open without asking for it.")
         }
     }
 
@@ -86,25 +77,12 @@ struct BiometricSetup: View {
     @State private var working = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                SecureField("Master Password", text: $password)
-                    .textContentType(.password)
-                ListNote(text: problem ?? "Windgate keeps it in this iPhone's keychain, where only \(BiometricStore.name) can open it.", failed: problem != nil)
-            }
-            .listStyle(.plain)
-            .navigationTitle(BiometricStore.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm, action: enable)
-                        .mainAction()
-                        .disabled(working || password.isEmpty)
-                }
-            }
+        EditorSheet(BiometricStore.name, blocked: working || password.isEmpty, save: enable) {
+            SecureField("Master Password", text: $password)
+                .textContentType(.password)
+                .entryBox()
+            ListNote(text: problem ?? "Windgate keeps it in this iPhone's keychain, where only \(BiometricStore.name) can open it.", failed: problem != nil)
+                .padding(.horizontal, 4)
         }
     }
 

@@ -23,6 +23,7 @@ struct HostsView: View {
                 ForEach(hosts) { host in
                     HostRow(host: host, edit: { editing = HostDraft(host) })
                 }
+                .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
             .scrollEdgeEffectStyle(.soft, for: .top)
@@ -197,6 +198,7 @@ struct HostSearchView: View {
         NavigationStack {
             List(results) { host in
                 HostRow(host: host, edit: { editing = HostDraft(host) })
+                    .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
             .overlay {

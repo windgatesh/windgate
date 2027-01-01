@@ -19,21 +19,23 @@ struct ConflictsView: View {
 
     var body: some View {
         List {
-            Text(heading)
-                .font(.headline)
-                .listRowSeparator(.hidden)
+            Group {
+                Text(heading)
+                    .font(.headline)
 
-            side("This iPhone", deleted: current.localDeleted, value: \.local)
-            Button("Keep This Version") { choose(remote: false) }
-                .disabled(working)
+                side("This iPhone", deleted: current.localDeleted, value: \.local)
+                Button("Keep This Version") { choose(remote: false) }
+                    .disabled(working)
 
-            side(current.device, deleted: current.remoteDeleted, value: \.remote)
-            Button("Use This Version") { choose(remote: true) }
-                .disabled(working)
+                side(current.device, deleted: current.remoteDeleted, value: \.remote)
+                Button("Use This Version") { choose(remote: true) }
+                    .disabled(working)
 
-            if let problem {
-                ListNote(text: problem, failed: true)
+                if let problem {
+                    ListNote(text: problem, failed: true)
+                }
             }
+            .listRowSeparator(.hidden)
         }
         .listStyle(.plain)
         .navigationTitle("Choose a Version")

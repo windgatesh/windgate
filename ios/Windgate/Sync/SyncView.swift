@@ -14,16 +14,19 @@ struct SyncView: View {
 
     var body: some View {
         List {
-            switch store.sync.status {
-            case .off: signedOut
-            case .needsKey: SyncKeyForm()
-            case .on: synced
-            }
+            Group {
+                switch store.sync.status {
+                case .off: signedOut
+                case .needsKey: SyncKeyForm()
+                case .on: synced
+                }
 
-            if store.sync.status != .off {
-                Button("Sign Out", role: .destructive) { signingOut = true }
-                    .disabled(working)
+                if store.sync.status != .off {
+                    Button("Sign Out", role: .destructive) { signingOut = true }
+                        .disabled(working)
+                }
             }
+            .listRowSeparator(.hidden)
         }
         .listStyle(.plain)
         .navigationTitle("Sync")
@@ -41,21 +44,21 @@ struct SyncView: View {
         TextField("sync.example.com", text: $address)
             .keyboardType(.URL)
             .textContentType(.URL)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
+            .plainTyping()
             .submitLabel(.continue)
             .onSubmit(find)
             .onChange(of: address) { server = nil }
+            .entryBox()
 
         if let server {
             ForEach(server.providers) { provider in
-                Button("Sign In with \(provider.name)") {
+                WideButton("Sign In with \(provider.name)") {
                     enter { try await store.beginSignIn(server.server, provider) }
                 }
                 .disabled(working)
             }
         } else {
-            Button("Continue", action: find)
+            WideButton("Continue", action: find)
                 .disabled(working || address.isEmpty)
         }
 
@@ -186,13 +189,16 @@ private struct SyncKeyForm: View {
             case .found:
                 ListTitle("Encryption Key")
                 SecureField("From your other device", text: $key)
-                Button("Unlock and Sync", action: turnOn)
+                    .entryBox()
+                WideButton("Unlock and Sync", action: turnOn)
                     .disabled(working || key.isEmpty)
             case .missing:
                 ListTitle("Encryption Key")
                 SecureField("At least 10 characters", text: $key)
+                    .entryBox()
                 SecureField("Repeat It", text: $repeated)
-                Button("Turn On Sync", action: turnOn)
+                    .entryBox()
+                WideButton("Turn On Sync", action: turnOn)
                     .disabled(working || key.isEmpty)
             }
 

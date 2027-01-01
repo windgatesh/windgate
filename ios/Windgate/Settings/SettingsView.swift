@@ -16,10 +16,13 @@ struct SettingsView: View {
 
         NavigationStack {
             List {
-                sync
-                terminal
-                privacy
-                about
+                Group {
+                    sync
+                    terminal
+                    privacy
+                    about
+                }
+                .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
             .navigationTitle("Settings")
@@ -212,6 +215,7 @@ struct SnippetsView: View {
             .onDelete { offsets in
                 offsets.map { store.snippets[$0] }.forEach(store.delete)
             }
+            .listRowSeparator(.hidden)
         }
         .listStyle(.plain)
         .overlay {
@@ -238,28 +242,19 @@ private struct SnippetEditor: View {
     @State private var problem: String?
 
     var body: some View {
-        NavigationStack {
-            List {
-                TextField("Name (optional)", text: $snippet.label)
-                    .font(.title2.bold())
-                TextField("sudo systemctl status nginx", text: $snippet.command, axis: .vertical)
-                    .font(.body.monospaced())
-                    .lineLimit(4...12)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                ListNote(text: problem ?? "Each line runs when you choose the snippet.", failed: problem != nil)
-            }
-            .listStyle(.plain)
-            .navigationTitle(snippet.id.isEmpty ? "New Snippet" : "Edit Snippet")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm, action: save)
-                        .mainAction()
-                }
+        EditorSheet(snippet.id.isEmpty ? "New Snippet" : "Edit Snippet", blocked: snippet.command.isEmpty, save: save) {
+            TextField("Name (optional)", text: $snippet.label)
+                .fontWeight(.semibold)
+                .entryBox()
+            TextField("sudo systemctl status nginx", text: $snippet.command, axis: .vertical)
+                .font(.body.monospaced())
+                .lineLimit(4...12)
+                .plainTyping()
+                .entryBox()
+
+            if let problem {
+                ListNote(text: problem, failed: true)
+                    .padding(.horizontal, 4)
             }
         }
     }

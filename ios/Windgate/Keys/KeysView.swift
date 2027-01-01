@@ -24,6 +24,7 @@ struct KeysView: View {
                             .truncationMode(.middle)
                     }
                 }
+                .listRowSeparator(.hidden)
             }
             .listStyle(.plain)
             .overlay {
@@ -69,27 +70,30 @@ struct KeyDetail: View {
 
     var body: some View {
         List {
-            LabeledContent("Type", value: key.kind)
-            LabeledContent("Passphrase", value: key.hasPassphrase ? "Yes" : "No")
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Fingerprint")
-                Text(key.fingerprint)
-                    .font(.footnote.monospaced())
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-            }
+            Group {
+                LabeledContent("Type", value: key.kind)
+                LabeledContent("Passphrase", value: key.hasPassphrase ? "Yes" : "No")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Fingerprint")
+                    Text(key.fingerprint)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
 
-            ListTitle("Public Key")
-            ListNote(text: "Add it to ~/.ssh/authorized_keys on your servers.")
-            Text(key.public)
-                .font(.footnote.monospaced())
-                .textSelection(.enabled)
-            Button("Copy Public Key", systemImage: "doc.on.doc") {
-                UIPasteboard.general.string = key.public
-                copies += 1
+                ListTitle("Public Key")
+                ListNote(text: "Add it to ~/.ssh/authorized_keys on your servers.")
+                Text(key.public)
+                    .font(.footnote.monospaced())
+                    .textSelection(.enabled)
+                Button("Copy Public Key", systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = key.public
+                    copies += 1
+                }
+                ShareLink("Share Public Key", item: key.public)
+                Button("Delete Key", systemImage: "trash", role: .destructive) { deleting = true }
             }
-            ShareLink("Share Public Key", item: key.public)
-            Button("Delete Key", systemImage: "trash", role: .destructive) { deleting = true }
+            .listRowSeparator(.hidden)
         }
         .listStyle(.plain)
         .navigationTitle(key.label)
@@ -118,38 +122,37 @@ struct KeyEditor: View {
     @State private var working = false
 
     var body: some View {
-        NavigationStack {
-            List {
-                TextField(imports ? "Work laptop key" : "iPhone key", text: $label)
-                    .font(.title2.bold())
+        EditorSheet(imports ? "Import Key" : "New Key", blocked: working || (imports && text.isEmpty), save: save) {
+            TextField(imports ? "Work laptop key" : "iPhone key", text: $label)
+                .fontWeight(.semibold)
+                .accessibilityLabel("Name")
+                .entryBox()
 
-                if imports {
-                    ListTitle("Private Key")
-                    TextEditor(text: $text)
-                        .font(.footnote.monospaced())
-                        .frame(minHeight: 160)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .privacySensitive()
-                    PasteButton(payloadType: String.self) { text = $0.first ?? "" }
-                }
+            if imports {
+                TextEditor(text: $text)
+                    .font(.footnote.monospaced())
+                    .scrollContentBackground(.hidden)
+                    .frame(height: 120)
+                    .overlay(alignment: .topLeading) {
+                        if text.isEmpty {
+                            Text("Private key")
+                                .foregroundStyle(.tertiary)
+                                .padding(.vertical, 8)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .accessibilityLabel("Private Key")
+                    .plainTyping()
+                    .privacySensitive()
+                    .entryBox()
+                PasteButton(payloadType: String.self) { text = $0.first ?? "" }
+            }
 
-                SecureField("Passphrase", text: $passphrase)
-                ListNote(text: problem ?? hint, failed: problem != nil)
-            }
-            .listStyle(.plain)
-            .navigationTitle(imports ? "Import Key" : "New Key")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm, action: save)
-                        .mainAction()
-                        .disabled(working || (imports && text.isEmpty))
-                }
-            }
+            SecureField("Passphrase", text: $passphrase)
+                .entryBox()
+            ListNote(text: problem ?? hint, failed: problem != nil)
+                .padding(.horizontal, 4)
         }
     }
 

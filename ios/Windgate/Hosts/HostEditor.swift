@@ -10,71 +10,56 @@ struct HostEditor: View {
     @State private var password = ""
     @State private var clearsPassword = false
     @State private var problem: String?
+    @State private var showsOptions: Bool
     private let hasPassword: Bool
 
     init(draft: HostDraft) {
         _draft = State(initialValue: draft)
         _port = State(initialValue: draft.port == Self.defaultPort ? "" : String(draft.port))
+        _showsOptions = State(initialValue: !(draft.folder + draft.startupCommand + draft.jumpId).isEmpty)
         hasPassword = draft.savedPassword
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                connection
-                signIn
-                options
-            }
-            .listStyle(.plain)
-            .navigationTitle(draft.id.isEmpty ? "New Host" : "Edit Host")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm, action: save)
-                        .mainAction()
-                        .disabled(draft.address.isEmpty)
-                }
-            }
-            .alert("Couldn't Save the Host", isPresented: failing) {
-                Button("OK") {}
-            } message: {
-                Text(problem ?? "")
-            }
+        EditorSheet(draft.id.isEmpty ? "New Host" : "Edit Host", blocked: draft.address.isEmpty, save: save) {
+            connection
+            signIn
+            options
+        }
+        .alert("Couldn't Save the Host", isPresented: failing) {
+            Button("OK") {}
+        } message: {
+            Text(problem ?? "")
         }
     }
 
     @ViewBuilder
     private var connection: some View {
+        TextField("Name (optional)", text: $draft.label)
+            .fontWeight(.semibold)
+            .autocorrectionDisabled()
+            .entryBox()
         TextField("server.example.com", text: $draft.address)
-            .font(.title2.bold())
             .keyboardType(.URL)
             .textContentType(.URL)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .padding(.vertical, 8)
+            .plainTyping()
             .accessibilityLabel("Address")
-        LabeledContent("Username") {
-            TextField("root", text: $draft.username)
+            .entryBox()
+        HStack(spacing: 10) {
+            TextField("Username", text: $draft.username)
                 .textContentType(.username)
-                .modifier(PlainEntry())
-        }
-        LabeledContent("Port") {
+                .plainTyping()
+                .entryBox()
             TextField(String(Self.defaultPort), text: $port)
                 .keyboardType(.numberPad)
-                .modifier(PlainEntry())
-        }
-        LabeledContent("Name") {
-            TextField("Optional", text: $draft.label)
-                .modifier(PlainEntry())
+                .accessibilityLabel("Port")
+                .entryBox()
+                .frame(width: 96)
         }
     }
 
     @ViewBuilder
     private var signIn: some View {
-        ListTitle("Sign In")
         Picker("Method", selection: $draft.auth) {
             Text("Password").tag(SignIn.password)
             Text("SSH Key").tag(SignIn.key)
@@ -84,46 +69,62 @@ struct HostEditor: View {
             }
         }
         .pickerStyle(.segmented)
-        .listRowSeparator(.hidden)
+        .controlSize(.large)
+        .padding(.top, 6)
 
         if draft.auth == .password {
-            SecureField(hasPassword && !clearsPassword ? "Saved — type to replace it" : "Ask each time", text: $password)
+            SecureField(hasPassword && !clearsPassword ? "Saved, type to replace it" : "Password, or ask each time", text: $password)
                 .textContentType(.password)
+                .entryBox()
 
             if hasPassword {
                 Toggle("Forget the Saved Password", isOn: $clearsPassword)
                     .tint(.green)
+                    .padding(.horizontal, 16)
             }
         }
 
         if draft.auth == .key {
-            Picker("Key", selection: $draft.keyId) {
-                Text("Choose").tag("")
-                ForEach(store.keys) { key in
-                    Text(key.label).tag(key.id)
+            LabeledContent("Key") {
+                Picker("Key", selection: $draft.keyId) {
+                    Text("Choose").tag("")
+                    ForEach(store.keys) { key in
+                        Text(key.label).tag(key.id)
+                    }
                 }
+                .labelsHidden()
             }
+            .choiceBox()
         }
     }
 
-    @ViewBuilder
     private var options: some View {
-        ListTitle("More")
-        LabeledContent("Folder") {
-            TextField("None", text: $draft.folder)
-                .modifier(PlainEntry())
-        }
-        LabeledContent("On Connect") {
-            TextField("cd /srv/app", text: $draft.startupCommand)
-                .font(.body.monospaced())
-                .modifier(PlainEntry())
-        }
-        Picker("Jump Host", selection: $draft.jumpId) {
-            Text("None").tag("")
-            ForEach(store.hosts.filter { $0.id != draft.id }) { host in
-                Text(host.title).tag(host.id)
+        DisclosureGroup("More Options", isExpanded: $showsOptions) {
+            VStack(spacing: 10) {
+                TextField("Folder", text: $draft.folder)
+                    .autocorrectionDisabled()
+                    .entryBox()
+                TextField("Command on connect", text: $draft.startupCommand)
+                    .font(.body.monospaced())
+                    .plainTyping()
+                    .entryBox()
+                LabeledContent("Jump Host") {
+                    Picker("Jump Host", selection: $draft.jumpId) {
+                        Text("None").tag("")
+                        ForEach(store.hosts.filter { $0.id != draft.id }) { host in
+                            Text(host.title).tag(host.id)
+                        }
+                    }
+                    .labelsHidden()
+                }
+                .choiceBox()
             }
+            .padding(.top, 10)
         }
+        .foregroundStyle(.primary)
+        .tint(.secondary)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 6)
     }
 
     private var failing: Binding<Bool> {
@@ -150,14 +151,5 @@ struct HostEditor: View {
         } catch {
             problem = error.localizedDescription
         }
-    }
-}
-
-struct PlainEntry: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .multilineTextAlignment(.trailing)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
     }
 }
