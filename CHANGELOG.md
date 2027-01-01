@@ -19,6 +19,8 @@ Plugins add themes and functions to Windgate, any pane can fill the whole screen
 - The terminal has a key bar with Esc, Tab, Ctrl, Alt, arrows, Home, End, page keys, F1–F12, Ins and Del. You can scroll it with a flick, copy what's on screen and paste.
 - In landscape with the keyboard open, the terminal takes the whole screen to keep more lines visible.
 - TalkBack reads the lists, buttons, fields, key bar and the text on the terminal.
+- Sync with your own server from Settings › Sync, and pick a version there when two devices changed the same host.
+- Hosts and folders keep the order you gave them on the computer, and Hide IP addresses covers them with the same blur.
 - The vault locks again after Windgate has been in the background for the time you choose in Settings.
 - Fields for keys, commands and addresses turn off autocorrect and suggestions.
 
