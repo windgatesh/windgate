@@ -423,7 +423,7 @@ func (session *Session) dialSSH(cols, rows int) (*sshx.Client, Transport, error)
 	session.mu.Lock()
 	session.steps = nil
 	session.mu.Unlock()
-	session.step("Starting connection to "+sshx.User(session.opts.Target.Host)+"@"+session.opts.Target.Host.Address, false)
+	session.step("Starting connection to "+sshx.Login(session.opts.Target.Host), false)
 
 	hooks := session.opts.Hooks
 	hooks.Progress = func(msg string) {

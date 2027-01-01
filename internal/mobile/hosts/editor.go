@@ -8,6 +8,8 @@ import (
 	"unicode"
 
 	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/windgatesh/windgate/internal/common/icons"
@@ -21,6 +23,8 @@ const (
 	authPassword = iota
 	authKey
 )
+
+const portWidth = unit.Dp(96)
 
 var authLabels = []string{"Password", "SSH key"}
 
@@ -42,7 +46,8 @@ type Editor struct {
 	startAuth int
 	authSet   bool
 	keyID     string
-	keyRows   map[string]*widget.Clickable
+	pick      widget.Clickable
+	more      ui.Disclosure
 	reveal    widget.Clickable
 	shown     bool
 
@@ -53,7 +58,7 @@ type Editor struct {
 }
 
 func NewEditor(app ui.Host, host vault.Host) *Editor {
-	editor := &Editor{app: app, host: host, isNew: host.ID == "", keyID: host.KeyID, keyRows: map[string]*widget.Clickable{}}
+	editor := &Editor{app: app, host: host, isNew: host.ID == "", keyID: host.KeyID}
 	ui.SetupField(&editor.label, key.HintAny, false)
 	ui.SetupField(&editor.address, key.HintURL, false)
 	ui.SetupField(&editor.port, key.HintNumeric, false)
@@ -78,6 +83,7 @@ func NewEditor(app ui.Host, host vault.Host) *Editor {
 	}
 
 	editor.startAuth = editor.auth.Value
+	editor.more.Open = host.Group != "" || host.StartupCommand != ""
 	return editor
 }
 
@@ -104,13 +110,12 @@ func (editor *Editor) Title() string {
 	return "Edit host"
 }
 
-func (editor *Editor) Actions() []ui.Action {
-	return []ui.Action{{Name: "Save", Icon: icons.Check, Click: &editor.save, Do: editor.submit, Primary: true}}
+func (editor *Editor) Submit() ui.Submit {
+	return ui.Submit{Label: "Save", Click: &editor.save, Do: editor.submit}
 }
 
 func (editor *Editor) Layout(gtx Context) Dimensions {
 	toolkit := editor.app.Kit()
-	th := toolkit.Th
 
 	if editor.reveal.Clicked(gtx) {
 		editor.shown = !editor.shown
@@ -136,137 +141,115 @@ func (editor *Editor) Layout(gtx Context) Dimensions {
 	userErr := editor.userError()
 	keyErr := editor.tried && editor.keyError(saved)
 
-	for _, kk := range saved {
-		if button := editor.keyRows[kk.ID]; button != nil && button.Clicked(gtx) {
-			editor.keyID = kk.ID
-		}
+	if editor.pick.Clicked(gtx) {
+		editor.app.ShowSheet(editor.keySheet(saved))
 	}
 
-	connection := func(gtx Context) Dimensions {
-		return ui.Section(gtx, toolkit, "Connection",
-			func(gtx Context) Dimensions {
-				return ui.FormRow(gtx, toolkit, "Name", &editor.label, ui.FormOpts{Hint: "Production web"})
-			},
-			func(gtx Context) Dimensions {
-				return ui.FormRow(gtx, toolkit, "Address", &editor.address, ui.FormOpts{Hint: "server.example.com", Mono: true, Invalid: addrErr})
-			},
-			func(gtx Context) Dimensions {
-				return ui.FormRow(gtx, toolkit, "Port", &editor.port, ui.FormOpts{Hint: "22", Mono: true, Invalid: portErr})
-			},
-			func(gtx Context) Dimensions {
-				return ui.FormRow(gtx, toolkit, "Username", &editor.user, ui.FormOpts{Hint: "root", Mono: true, Invalid: userErr})
-			},
-		)
+	entry := func(field *widget.Editor, options ui.FormOpts) ui.Widget {
+		return func(gtx Context) Dimensions { return ui.Entry(gtx, toolkit, field, options) }
 	}
 
-	signIn := []ui.Widget{func(gtx Context) Dimensions { return editor.auth.Layout(gtx, toolkit, authLabels) }}
-
-	if editor.keepsAgent() {
-		signIn = append(signIn, func(gtx Context) Dimensions { return ui.Caption(gtx, toolkit, agentNote) })
+	caption := func(text string) ui.Widget {
+		return func(gtx Context) Dimensions { return ui.Caption(gtx, toolkit, text) }
 	}
 
-	if editor.auth.Value == authPassword {
-		signIn = append(signIn, func(gtx Context) Dimensions {
-			ic := icons.Visibility
+	problem := func(text string) ui.Widget {
+		return func(gtx Context) Dimensions { return ui.Problem(gtx, toolkit, text) }
+	}
 
-			if editor.shown {
-				ic = icons.VisibilityOff
-			}
-
-			return ui.Section(gtx, toolkit, "",
-				func(gtx Context) Dimensions {
-					return ui.FormRow(gtx, toolkit, "Password", &editor.password, ui.FormOpts{
-						Hint: "Ask each time",
-						Trailing: func(gtx Context) Dimensions {
-							return ui.IconButton(gtx, toolkit, &editor.reveal, ic, "Show or hide the password", th.TextMuted)
-						},
-					})
-				},
+	children := []ui.Widget{
+		entry(&editor.label, ui.FormOpts{Hint: "Name (optional)"}),
+		entry(&editor.address, ui.FormOpts{Hint: "server.example.com", Invalid: addrErr}),
+		func(gtx Context) Dimensions {
+			return layout.Flex{}.Layout(gtx,
+				layout.Flexed(1, entry(&editor.user, ui.FormOpts{Hint: "Username", Invalid: userErr})),
+				layout.Rigid(ui.Gap(10)),
+				layout.Rigid(func(gtx Context) Dimensions {
+					gtx.Constraints.Max.X = gtx.Dp(portWidth)
+					return ui.Entry(gtx, toolkit, &editor.port, ui.FormOpts{Hint: "22", Invalid: portErr})
+				}),
 			)
-		})
-	} else {
-		signIn = append(signIn, func(gtx Context) Dimensions { return editor.keyPicker(gtx, saved) })
+		},
 	}
-
-	children := []ui.Widget{connection}
 
 	switch {
 	case addrErr:
-		children = append(children, func(gtx Context) Dimensions { return ui.Caption(gtx, toolkit, "Enter the server's address or name.") })
+		children = append(children, problem("Enter the server's address or name."))
 	case portErr:
-		children = append(children, func(gtx Context) Dimensions { return ui.Caption(gtx, toolkit, "Use a port between 1 and 65535.") })
+		children = append(children, problem("Use a port between 1 and 65535."))
 	case userErr:
-		children = append(children, func(gtx Context) Dimensions { return ui.Caption(gtx, toolkit, "Usernames can't contain spaces.") })
+		children = append(children, problem("Usernames can't contain spaces."))
+	}
+
+	children = append(children, func(gtx Context) Dimensions { return editor.auth.Layout(gtx, toolkit, authLabels) })
+
+	if editor.keepsAgent() {
+		children = append(children, caption(agentNote))
+	}
+
+	switch {
+	case editor.auth.Value == authPassword:
+		children = append(children, entry(&editor.password, ui.FormOpts{Hint: "Password, or ask each time", Trailing: editor.eye}))
+	case len(saved) == 0:
+		children = append(children, caption("There are no SSH keys yet. Create or import one in the Keys tab, then pick it here."))
+	default:
+		children = append(children, func(gtx Context) Dimensions {
+			return ui.Pick(gtx, toolkit, &editor.pick, "Key", editor.keyName(saved), keyErr)
+		})
 	}
 
 	if keyErr {
-		signIn = append(signIn, func(gtx Context) Dimensions {
-			return ui.Caption(gtx, toolkit, "Choose the key this host signs in with.")
-		})
+		children = append(children, problem("Choose the key this host signs in with."))
 	}
 
-	children = append(children,
-		func(gtx Context) Dimensions { return ui.Group(gtx, toolkit, "Sign in", signIn...) },
-		func(gtx Context) Dimensions {
-			return ui.Section(gtx, toolkit, "Options",
-				func(gtx Context) Dimensions {
-					return ui.FormRow(gtx, toolkit, "Folder", &editor.folder, ui.FormOpts{Hint: "None"})
-				},
-				func(gtx Context) Dimensions {
-					return ui.FormRow(gtx, toolkit, "On connect", &editor.startup, ui.FormOpts{Hint: "cd /srv/app", Mono: true})
-				},
+	children = append(children, func(gtx Context) Dimensions {
+		return editor.more.Layout(gtx, toolkit, "More options", func(gtx Context) Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(entry(&editor.folder, ui.FormOpts{Hint: "Folder"})),
+				layout.Rigid(ui.Gap(10)),
+				layout.Rigid(entry(&editor.startup, ui.FormOpts{Hint: "Command on connect", Mono: true})),
 			)
-		},
-	)
+		})
+	})
 
 	if !editor.isNew {
 		children = append(children, func(gtx Context) Dimensions {
-			return ui.Section(gtx, toolkit, "",
-				func(gtx Context) Dimensions {
-					return ui.ActionRow(gtx, toolkit, &editor.remove, icons.Delete, "Delete host", ui.Destructive)
-				},
-			)
+			return ui.ActionRow(gtx, toolkit, &editor.remove, icons.Delete, "Delete host", ui.Destructive)
 		})
 	}
 
-	return ui.Page(gtx, &editor.list, children...)
+	return ui.Entries(gtx, &editor.list, children...)
 }
 
-func (editor *Editor) keyPicker(gtx Context, saved []vault.Key) Dimensions {
+func (editor *Editor) eye(gtx Context) Dimensions {
 	toolkit := editor.app.Kit()
-	th := toolkit.Th
+	icon := icons.Visibility
 
-	if len(saved) == 0 {
-		return ui.Caption(gtx, toolkit, "There are no SSH keys yet. Create or import one in the Keys tab, then pick it here.")
+	if editor.shown {
+		icon = icons.VisibilityOff
 	}
 
-	rows := make([]ui.Widget, len(saved))
+	return ui.IconButton(gtx, toolkit, &editor.reveal, icon, "Show or hide the password", toolkit.Th.TextMuted)
+}
 
-	for index, kk := range saved {
-		clk := editor.keyRows[kk.ID]
-
-		if clk == nil {
-			clk = new(widget.Clickable)
-			editor.keyRows[kk.ID] = clk
-		}
-
-		rows[index] = func(gtx Context) Dimensions {
-			return ui.Row(gtx, toolkit, clk, ui.RowOpts{
-				Lead:     ui.TileFor(toolkit, icons.LucideKey, color.NRGBA{}),
-				Title:    kk.Label,
-				Subtitle: keys.KeyType(kk),
-				Trailing: func(gtx Context) Dimensions {
-					if kk.ID != editor.keyID {
-						return Dimensions{}
-					}
-
-					return icons.Check.Layout(gtx, 22, th.Accent)
-				},
-			})
+func (editor *Editor) keyName(saved []vault.Key) string {
+	for _, stored := range saved {
+		if stored.ID == editor.keyID {
+			return stored.Label
 		}
 	}
 
-	return ui.Section(gtx, toolkit, "Key", rows...)
+	return "Choose"
+}
+
+func (editor *Editor) keySheet(saved []vault.Key) *ui.Sheet {
+	items := make([]ui.SheetItem, len(saved))
+
+	for index, stored := range saved {
+		items[index] = ui.SheetItem{Icon: icons.LucideKey, Label: stored.Label, Value: keys.KeyType(stored), Do: func() { editor.keyID = stored.ID }}
+	}
+
+	return &ui.Sheet{Title: "Key", Items: items}
 }
 
 func (editor *Editor) portError() bool {

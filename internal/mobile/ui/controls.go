@@ -126,6 +126,10 @@ func fieldBox(gtx Context, ui *kit.Kit, ed *widget.Editor, options FieldOpts) Di
 }
 
 func Editor(gtx Context, ui *kit.Kit, ed *widget.Editor, hint string, mono bool) Dimensions {
+	return editor(gtx, ui, ed, hint, mono, ui.Th.TextFaint)
+}
+
+func editor(gtx Context, ui *kit.Kit, ed *widget.Editor, hint string, mono bool, faint color.NRGBA) Dimensions {
 	st := material.Editor(ui.Mat, ed, hint)
 	st.Font = ui.Font(font.Normal)
 
@@ -135,7 +139,7 @@ func Editor(gtx Context, ui *kit.Kit, ed *widget.Editor, hint string, mono bool)
 
 	st.TextSize = TextBody
 	st.Color = ui.Th.Text
-	st.HintColor = ui.Th.TextFaint
+	st.HintColor = faint
 	st.SelectionColor = theme.WithAlpha(ui.Th.Text, 0x30)
 	return st.Layout(gtx)
 }
@@ -267,9 +271,8 @@ func (segmented *Segmented) Layout(gtx Context, ui *kit.Kit, labels []string) Di
 	segmented.Changed(gtx)
 	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(FieldHeight))
 	area := image.Rectangle{Max: size}
-	radius := gtx.Dp(th.Radius)
-	kit.RRect(gtx, area, radius, th.Field)
-	kit.Border(gtx, area, radius, 1, th.FieldLine)
+	radius := gtx.Dp(entryRadius)
+	kit.RRect(gtx, area, radius, entryTone(ui))
 	gtx.Constraints = layout.Exact(size)
 	children := make([]layout.FlexChild, len(labels))
 
@@ -282,8 +285,7 @@ func (segmented *Segmented) Layout(gtx Context, ui *kit.Kit, labels []string) Di
 
 				if on > 0 {
 					in := image.Rectangle{Max: gtx.Constraints.Max}.Inset(gtx.Dp(3))
-					kit.RRect(gtx, in, radius-gtx.Dp(3), kit.Fade(th.Selection, on))
-					kit.Border(gtx, in, radius-gtx.Dp(3), 1, kit.Fade(th.FieldLine, on))
+					kit.RRect(gtx, in, radius-gtx.Dp(3), kit.Fade(kit.Lerp(th.Popup, th.Text, chosenFill), on))
 				}
 
 				return layout.Center.Layout(gtx, func(gtx Context) Dimensions {

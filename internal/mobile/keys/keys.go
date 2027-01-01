@@ -157,8 +157,8 @@ func NewGenerate(app ui.Host) *Generate {
 
 func (generate *Generate) Title() string { return "New key" }
 
-func (generate *Generate) Actions() []ui.Action {
-	return []ui.Action{{Name: "Generate", Icon: icons.Check, Click: &generate.make, Do: generate.generate, Primary: true}}
+func (generate *Generate) Submit() ui.Submit {
+	return ui.Submit{Label: "Create", Click: &generate.make, Do: generate.generate}
 }
 
 func (generate *Generate) generate() {
@@ -186,19 +186,15 @@ func (generate *Generate) generate() {
 func (generate *Generate) Layout(gtx Context) Dimensions {
 	toolkit := generate.app.Kit()
 
-	return ui.Page(gtx, &generate.list,
+	return ui.Entries(gtx, &generate.list,
 		func(gtx Context) Dimensions {
-			return ui.Section(gtx, toolkit, "",
-				func(gtx Context) Dimensions {
-					return ui.FormRow(gtx, toolkit, "Name", &generate.name, ui.FormOpts{Hint: "Phone key"})
-				},
-				func(gtx Context) Dimensions {
-					return ui.FormRow(gtx, toolkit, "Passphrase", &generate.pass, ui.FormOpts{Hint: "Optional"})
-				},
-			)
+			return ui.Entry(gtx, toolkit, &generate.name, ui.FormOpts{Hint: "Name"})
 		},
 		func(gtx Context) Dimensions {
-			return ui.Caption(gtx, toolkit, "Windgate creates an Ed25519 key, the modern default for SSH. A passphrase encrypts the key itself, so it stays protected if you export it. Windgate keeps it in your vault and uses it for you. Add the public key to ~/.ssh/authorized_keys on your servers.")
+			return ui.Entry(gtx, toolkit, &generate.pass, ui.FormOpts{Hint: "Passphrase (optional)"})
+		},
+		func(gtx Context) Dimensions {
+			return ui.Caption(gtx, toolkit, "A passphrase keeps the key protected if you export it.")
 		},
 	)
 }
@@ -224,8 +220,8 @@ func NewImport(app ui.Host) *Import {
 
 func (im *Import) Title() string { return "Import key" }
 
-func (im *Import) Actions() []ui.Action {
-	return []ui.Action{{Name: "Import", Icon: icons.Check, Click: &im.save, Do: im.submit, Primary: true}}
+func (im *Import) Submit() ui.Submit {
+	return ui.Submit{Label: "Import", Click: &im.save, Do: im.submit}
 }
 
 func (im *Import) Layout(gtx Context) Dimensions {
@@ -252,45 +248,26 @@ func (im *Import) Layout(gtx Context) Dimensions {
 	}
 
 	event.Op(gtx.Ops, im)
-	return ui.Page(gtx, &im.list,
+	children := []ui.Widget{
 		func(gtx Context) Dimensions {
-			return ui.Section(gtx, toolkit, "",
-				func(gtx Context) Dimensions {
-					return ui.FormRow(gtx, toolkit, "Name", &im.name, ui.FormOpts{Hint: "Work laptop key"})
-				},
-			)
+			return ui.Entry(gtx, toolkit, &im.name, ui.FormOpts{Hint: "Name"})
 		},
 		func(gtx Context) Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions {
-					return ui.Section(gtx, toolkit, "Private key",
-						func(gtx Context) Dimensions {
-							return ui.FormArea(gtx, toolkit, &im.data, ui.FormOpts{Hint: "-----BEGIN OPENSSH PRIVATE KEY-----", Mono: true})
-						},
-						func(gtx Context) Dimensions {
-							return ui.ActionRow(gtx, toolkit, &im.paste, icons.Paste, "Paste from clipboard", ui.Primary)
-						},
-					)
-				}),
-				layout.Rigid(func(gtx Context) Dimensions {
-					if im.err == "" {
-						return Dimensions{}
-					}
+			return ui.Entry(gtx, toolkit, &im.data, ui.FormOpts{Hint: "Private key", Mono: true, Invalid: im.err != ""})
+		},
+		func(gtx Context) Dimensions {
+			return ui.Button(gtx, toolkit, &im.paste, ui.Secondary, icons.Paste, "Paste from clipboard", true)
+		},
+		func(gtx Context) Dimensions {
+			return ui.Entry(gtx, toolkit, &im.pass, ui.FormOpts{Hint: "Passphrase, if the key has one"})
+		},
+	}
 
-					return layout.Inset{Left: 4, Top: 8}.Layout(gtx, func(gtx Context) Dimensions {
-						return toolkit.Label(gtx, kit.TextStyle{Size: ui.TextCaption, Color: toolkit.Th.Danger, MaxLines: 3}, im.err)
-					})
-				}),
-			)
-		},
-		func(gtx Context) Dimensions {
-			return ui.Section(gtx, toolkit, "",
-				func(gtx Context) Dimensions {
-					return ui.FormRow(gtx, toolkit, "Passphrase", &im.pass, ui.FormOpts{Hint: "If the key has one"})
-				},
-			)
-		},
-	)
+	if im.err != "" {
+		children = append(children, func(gtx Context) Dimensions { return ui.Problem(gtx, toolkit, im.err) })
+	}
+
+	return ui.Entries(gtx, &im.list, children...)
 }
 
 func (im *Import) submit() {

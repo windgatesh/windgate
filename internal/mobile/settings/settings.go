@@ -424,81 +424,47 @@ func NewSecurity(app ui.Host) *Security {
 
 func (security *Security) Title() string { return "Master password" }
 
+func (security *Security) Submit() ui.Submit {
+	return ui.Submit{Label: "Save", Click: &security.save, Do: func() { security.apply(security.app.Vault().HasPassword(), false) }}
+}
+
 func (security *Security) Layout(gtx Context) Dimensions {
 	toolkit := security.app.Kit()
 	has := security.app.Vault().HasPassword()
-
-	if security.save.Clicked(gtx) {
-		security.apply(has, false)
-	}
 
 	if security.remove.Clicked(gtx) {
 		security.apply(has, true)
 	}
 
-	children := []ui.Widget{
-		func(gtx Context) Dimensions {
-			msg := "Set a master password to encrypt your hosts and keys with it. Windgate asks for it every time it opens."
-
-			if has {
-				msg = "Your vault is locked with a master password. Windgate asks for it every time it opens."
-			}
-
-			return ui.Caption(gtx, toolkit, msg)
-		},
+	entry := func(field *widget.Editor, hint string) ui.Widget {
+		return func(gtx Context) Dimensions {
+			return ui.Entry(gtx, toolkit, field, ui.FormOpts{Hint: hint, Invalid: security.bad == field})
+		}
 	}
 
-	rows := []ui.Widget{}
+	children := []ui.Widget{}
 
 	if has {
-		rows = append(rows, func(gtx Context) Dimensions {
-			return ui.FormRow(gtx, toolkit, "Current", &security.current, ui.FormOpts{Hint: "Password", Invalid: security.bad == &security.current})
-		})
+		children = append(children, entry(&security.current, "Current password"))
 	}
 
-	rows = append(rows,
-		func(gtx Context) Dimensions {
-			return ui.FormRow(gtx, toolkit, "New", &security.next, ui.FormOpts{Hint: "At least 10 characters", Invalid: security.bad == &security.next})
-		},
-		func(gtx Context) Dimensions {
-			return ui.FormRow(gtx, toolkit, "Repeat", &security.confirm, ui.FormOpts{Hint: "Same again", Invalid: security.bad == &security.confirm})
-		},
-	)
+	children = append(children, entry(&security.next, "At least 10 characters"), entry(&security.confirm, "Repeat it"))
+
+	if security.err != "" {
+		children = append(children, func(gtx Context) Dimensions { return ui.Problem(gtx, toolkit, security.err) })
+	}
 
 	children = append(children, func(gtx Context) Dimensions {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx Context) Dimensions { return ui.Section(gtx, toolkit, "", rows...) }),
-			layout.Rigid(func(gtx Context) Dimensions {
-				if security.err == "" {
-					return Dimensions{}
-				}
-
-				return layout.Inset{Left: 4, Top: 8}.Layout(gtx, func(gtx Context) Dimensions {
-					return toolkit.Label(gtx, kit.TextStyle{Size: ui.TextCaption, Color: toolkit.Th.Danger, MaxLines: 3}, security.err)
-				})
-			}),
-		)
+		return ui.Caption(gtx, toolkit, "Windgate can't recover it if you forget it.")
 	})
 
-	label := "Set password"
-
 	if has {
-		label = "Change password"
-	}
-
-	actions := []ui.Widget{func(gtx Context) Dimensions {
-		return ui.ActionRow(gtx, toolkit, &security.save, icons.Lock, label, ui.Primary)
-	}}
-
-	if has {
-		actions = append(actions, func(gtx Context) Dimensions {
+		children = append(children, func(gtx Context) Dimensions {
 			return ui.ActionRow(gtx, toolkit, &security.remove, icons.Delete, "Remove password", ui.Destructive)
 		})
 	}
 
-	children = append(children, func(gtx Context) Dimensions { return ui.Section(gtx, toolkit, "", actions...) })
-
-	return ui.Page(gtx, &security.list, children...)
+	return ui.Entries(gtx, &security.list, children...)
 }
 
 func (security *Security) apply(has, remove bool) {

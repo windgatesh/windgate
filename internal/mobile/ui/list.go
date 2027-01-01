@@ -41,13 +41,9 @@ func SectionMeta(gtx Context, ui *kit.Kit, caption, meta string, rows ...Widget)
 
 	children = append(children, layout.Rigid(func(gtx Context) Dimensions {
 		return Card(gtx, ui, func(gtx Context) Dimensions {
-			items := make([]layout.FlexChild, 0, 2*len(rows))
+			items := make([]layout.FlexChild, 0, len(rows))
 
-			for index, content := range rows {
-				if index > 0 {
-					items = append(items, layout.Rigid(func(gtx Context) Dimensions { return Divider(gtx, ui) }))
-				}
-
+			for _, content := range rows {
 				items = append(items, layout.Rigid(content))
 			}
 
@@ -93,14 +89,6 @@ func heading(gtx Context, ui *kit.Kit, caption, meta string) Dimensions {
 			return ui.Label(gtx, style, meta)
 		}),
 	)
-}
-
-func Divider(gtx Context, ui *kit.Kit) Dimensions {
-	return layout.Inset{Left: Gutter}.Layout(gtx, func(gtx Context) Dimensions {
-		height := max(gtx.Dp(1)/2, 1)
-		kit.Rect(gtx, image.Rect(0, 0, gtx.Constraints.Max.X, height), ui.Th.Divider)
-		return Dimensions{Size: image.Pt(gtx.Constraints.Max.X, height)}
-	})
 }
 
 func Card(gtx Context, ui *kit.Kit, content Widget) Dimensions {
