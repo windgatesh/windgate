@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	keep "github.com/windgatesh/keep/server"
-	"github.com/windgatesh/keep/server/db"
+	syncserver "github.com/windgatesh/server/server"
+	"github.com/windgatesh/server/server/db"
 	"github.com/windgatesh/windgate/internal/core/signin"
 )
 
@@ -47,14 +47,14 @@ func syncServer(t *testing.T) string {
 	t.Cleanup(func() { pool.Close() })
 	listening := httptest.NewUnstartedServer(nil)
 	address := "http://" + listening.Listener.Addr().String()
-	config := keep.Config{URL: address, Accounts: true, TokenLifetime: testTimeout * 60}
-	vaults, err := keep.New(t.Context(), keep.Options{Config: config, Pool: pool, Log: slog.New(slog.DiscardHandler)})
+	config := syncserver.Config{URL: address, Accounts: true, TokenLifetime: testTimeout * 60}
+	vaults, err := syncserver.New(t.Context(), syncserver.Options{Config: config, Pool: pool, Log: slog.New(slog.DiscardHandler)})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err := keep.NewAccounts(pool, address).Add(t.Context(), "ana", testPassword); err != nil {
+	if err := syncserver.NewAccounts(pool, address).Add(t.Context(), "ana", testPassword); err != nil {
 		t.Fatal(err)
 	}
 

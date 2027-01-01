@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/windgatesh/keep/server"
-	"github.com/windgatesh/keep/server/db"
+	"github.com/windgatesh/server/server"
+	"github.com/windgatesh/server/server/db"
 )
 
 const (
