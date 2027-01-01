@@ -57,6 +57,8 @@ var keymap = [][2]string{
 type Dialog struct {
 	app     base.Host
 	sec     security
+	account accountPanel
+	compact bool
 	mcp     mcpSettings
 	agent   string
 	agentAt time.Time
@@ -98,6 +100,7 @@ type Dialog struct {
 	links                                               widget.Bool
 	linksJob                                            async
 	skipTags                                            widget.Editor
+	avatarSeed                                          string
 
 	schemes schemeImport
 	live    livePreview
@@ -156,6 +159,7 @@ func New(app base.Host) *Dialog {
 	dialog.scrollback.SetText(strconv.Itoa(settings.Scrollback))
 	dialog.keepAlive.SetText(strconv.Itoa(settings.KeepAlive))
 	dialog.skipTags.SetText(settings.BroadcastSkip)
+	dialog.avatarSeed = settings.AvatarSeed
 	dialog.blink.Value = settings.CursorBlink
 	dialog.copySel.Value = settings.CopyOnSelect
 	dialog.confirm.Value = settings.ConfirmClose
@@ -199,12 +203,14 @@ func New(app base.Host) *Dialog {
 	}
 
 	dialog.sec.init(settings.LockAfter)
+	dialog.account.init()
 	dialog.sec.readKnown.Value = settings.SystemKnownHosts
 	dialog.sec.writeKnown.Value = settings.WriteKnownHosts
 	dialog.sec.lockOnSystem.Value = settings.LockOnSystemLock
 	dialog.sec.hello.Value = settings.WindowsHello
 	dialog.sec.taskbarHosts.Value = settings.TaskbarHosts
 	dialog.list.Smooth = true
+	dialog.page = pageAppearance
 	return dialog
 }
 
@@ -286,6 +292,7 @@ func (dialog *Dialog) collect(app base.Host) config.Settings {
 	}
 	settings.AutoUpdate = dialog.autoUpdate.Value
 	settings.BroadcastSkip = strings.TrimSpace(dialog.skipTags.Text())
+	settings.AvatarSeed = dialog.avatarSeed
 	settings.LockAfter = lockAfterMinutes[dialog.sec.lockAfter.Value]
 	settings.SystemKnownHosts = dialog.sec.readKnown.Value
 	settings.WriteKnownHosts = dialog.sec.writeKnown.Value
@@ -310,7 +317,8 @@ func (dialog *Dialog) followTheme() {
 	dialog.schemes.themeColors = nil
 }
 
-func (dialog *Dialog) Title() string     { return "Settings" }
+func (dialog *Dialog) Title() string { return "Settings" }
+
 func (dialog *Dialog) Icon() *icons.Icon { return icons.Settings }
 
 func (dialog *Dialog) Flush() {
@@ -347,6 +355,7 @@ func (dialog *Dialog) commit(app base.Host) {
 func (dialog *Dialog) handle(gtx Context) {
 	app := dialog.app
 	dialog.sec.update(app, gtx)
+	dialog.updateAccount(app, gtx)
 
 	if dialog.page == pageMCP {
 		dialog.mcp.update(app, gtx)
@@ -390,9 +399,16 @@ func (dialog *Dialog) handle(gtx Context) {
 func (dialog *Dialog) pageBody(gtx Context) Dimensions {
 	app := dialog.app
 
+	dialog.compact = gtx.Constraints.Max.X < gtx.Dp(compactPageWidth)
+	gap := unit.Dp(32)
+
+	if dialog.compact {
+		gap = compactNavGap
+	}
+
 	return layout.Flex{}.Layout(gtx,
 		layout.Rigid(func(gtx Context) Dimensions { return dialog.sidebar(app, gtx) }),
-		layout.Rigid(kit.Gap(32)),
+		layout.Rigid(kit.Gap(gap)),
 		layout.Flexed(1, func(gtx Context) Dimensions {
 			shown := dialog.swap.Animate(gtx, 1, kit.Slow)
 

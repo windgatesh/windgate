@@ -267,6 +267,19 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## go-oidc 3.22.0 and go-jose 4.1.9
+
+Sign-in with OpenID Connect, from https://github.com/coreos/go-oidc and https://github.com/go-jose/go-jose. Both are released under the Apache License 2.0, whose text is above.
+
+```
+CoreOS Project
+Copyright 2014 CoreOS, Inc
+
+This product includes software developed at CoreOS, Inc.
+(http://www.coreos.com/).
+```
+
+
 ## Simple Icons 13.21.0
 
 Operating system logos in `internal/common/icons/brand_data.go`, from https://simpleicons.org. The collection is released under CC0 1.0. These logos carry their own terms:

@@ -181,6 +181,7 @@ type Data struct {
 	Collapsed  []string    `json:"collapsed,omitempty"`
 	Arranged   []string    `json:"arranged,omitempty"`
 	MCP        MCPPolicy   `json:"mcp,omitzero"`
+	Sync       SyncState   `json:"sync,omitzero"`
 }
 
 type Vault struct {

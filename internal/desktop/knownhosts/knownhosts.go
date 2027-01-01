@@ -2,6 +2,7 @@ package knownhosts
 
 import (
 	"image"
+	"net"
 	"strings"
 
 	"gioui.org/font"
@@ -108,9 +109,7 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 						layout.Rigid(func(gtx Context) Dimensions {
 							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-								layout.Flexed(1, func(gtx Context) Dimensions {
-									return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, MaxLines: 1}, strings.TrimSuffix(kh.Host, defaultPortSuffix))
-								}),
+								layout.Flexed(1, func(gtx Context) Dimensions { return hostLabel(ui, gtx, kh.Host) }),
 								layout.Rigid(func(gtx Context) Dimensions {
 									return layout.Inset{Left: 8}.Layout(gtx, func(gtx Context) Dimensions { return ui.Badge(gtx, keyTypeLabel(kh.KeyType), th.TextMuted) })
 								}),
@@ -137,7 +136,49 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 	return dims
 }
 
-const defaultPortSuffix = ":22"
+const defaultPort = "22"
+
+func splitPort(address string) (string, string) {
+	name, port, err := net.SplitHostPort(address)
+
+	if err != nil || port == defaultPort {
+		return strings.TrimSuffix(address, ":"+defaultPort), ""
+	}
+
+	return name, port
+}
+
+func hostLabel(ui *kit.Kit, gtx Context, address string) Dimensions {
+	th := ui.Th
+	name, port := splitPort(address)
+	suffix := ""
+
+	if port != "" {
+		suffix = ":" + port
+	}
+
+	reserve := gtx.Dp(portReserve) * len([]rune(suffix)) / portReserveChars
+
+	return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+		layout.Rigid(func(gtx Context) Dimensions {
+			gtx.Constraints.Min.X = 0
+			gtx.Constraints.Max.X = max(gtx.Constraints.Max.X-reserve, 0)
+			return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, MaxLines: 1}, name)
+		}),
+		layout.Rigid(func(gtx Context) Dimensions {
+			if suffix == "" {
+				return Dimensions{}
+			}
+
+			return ui.Label(gtx, kit.TextStyle{Color: th.TextMuted, MaxLines: 1}, suffix)
+		}),
+	)
+}
+
+const (
+	portReserve      = 48
+	portReserveChars = 5
+)
 
 func keyTypeLabel(keyType string) string {
 	switch {

@@ -6,6 +6,13 @@ All notable changes to Windgate (formerly Boreal) are listed here. Versions foll
 
 Plugins add themes and functions to Windgate, any pane can fill the whole screen, and Windgate opens and connects with motion of its own.
 
+### Sync
+- Keep hosts, keys and snippets on every device. Everything is encrypted with a key only you know before it leaves the device.
+- Sync through [your own server](https://github.com/windgatesh/server), which runs in one small Docker container. Sign in with an account of that server, or with your SSO: Microsoft, Google, Okta, Keycloak or any other OpenID Connect provider.
+- Sign in with Google also works, and keeps the encrypted vault in a private Drive folder.
+- When the same item changed on two devices, Windgate asks which version to keep and uploads nothing until you choose.
+- Your profile picture, or a generated avatar, sits above Settings in the activity bar.
+
 ### Plugins
 - The [marketplace](https://github.com/windgatesh/marketplace) has its own icon in the sidebar (`Alt+7`), where you search and install plugins and themes. Settings › Plugins keeps the ones you have, and installs from a file. Every download is checked before it is installed. Click one to open its page in a tab, with its README, its permissions and the button to install it. Each page has its own background, which the author can replace with an image.
 - VS Code color themes work, from a `.vsix` or a `.json`.
@@ -19,6 +26,7 @@ Plugins add themes and functions to Windgate, any pane can fill the whole screen
 - F11, or the button in the title bar, hides the sidebar, the tabs and the panels and leaves only the pane you are in. Move the pointer to the top edge to see the bar. Programs in the terminal no longer receive F11.
 
 ### Design
+- On small windows the side panels give way to the terminal, forms take the full width and Settings folds its index to icons.
 - The first launch opens from a black tile with the logo, which grows until it is the window while the logo moves to its place. On Windows this happens over the dimmed desktop. Any key or click skips ahead, and the desktop part is left out while something fills the screen.
 - The welcome opens on two ribbons of light that cross slowly under the text, in the colors of the theme. Light themes get them as ink.
 - The welcome phrase comes out from behind the logo as the logo rises. When you start, the logo moves to the corner and the button to the lower right, where it stays.
