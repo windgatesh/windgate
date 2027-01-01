@@ -85,6 +85,9 @@ jobs:
       - name: Build
         run: go build -o bin/windgate ./cmd/windgate
 
+      - name: Build the sync server image
+        run: docker build -f packaging/sync/Dockerfile -t windgate-sync .
+
   macos:
     if: github.event_name != 'workflow_dispatch'
     runs-on: macos-15
