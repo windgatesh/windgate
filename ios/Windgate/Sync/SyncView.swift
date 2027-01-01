@@ -62,7 +62,7 @@ struct SyncView: View {
                 .disabled(working || address.isEmpty)
         }
 
-        ListNote(text: problem ?? "Keep your hosts, keys and snippets on every device. End-to-end encrypted: only you can read them.", failed: problem != nil)
+        ListNote(text: problem ?? server?.place ?? "Keep your hosts, keys and snippets on every device. End-to-end encrypted: only you can read them.", failed: problem != nil)
     }
 
     @ViewBuilder

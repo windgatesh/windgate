@@ -33,7 +33,7 @@ func serveSync(ctx context.Context) error {
 	}
 
 	defer pool.Close()
-	config := server.Config{URL: syncURL, Accounts: true, TokenLifetime: tokenLifetime}
+	config := server.Config{Mode: server.Business, Organization: "Acme", URL: syncURL, Accounts: true, TokenLifetime: tokenLifetime}
 	vaults, err := server.New(ctx, server.Options{Config: config, Pool: pool, Log: slog.Default()})
 
 	if err != nil {

@@ -133,12 +133,15 @@ struct SyncProvider: Codable, Identifiable, Hashable, Sendable {
     let name: String
     let issuer: String
     let clientId: String
+    let mode: String?
+    let company: String?
 
     var id: String { clientId }
 }
 
 struct SyncServer: Decodable, Sendable {
     let server: String
+    let place: String
     let providers: [SyncProvider]
 }
 

@@ -161,7 +161,8 @@ func (bridge *Bridge) findServer(input json.RawMessage) (any, error) {
 		return nil, explained(err)
 	}
 
-	return map[string]any{"server": server, "providers": providers}, nil
+	place := sso.Place(server, providers[0].Mode, providers[0].Company)
+	return map[string]any{"server": server, "place": place, "providers": providers}, nil
 }
 
 func (bridge *Bridge) beginSignIn(input json.RawMessage) (any, error) {
