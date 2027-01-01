@@ -17,6 +17,7 @@ import (
 	"github.com/windgatesh/windgate/internal/core/cloudsync"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/google"
+	"github.com/windgatesh/windgate/internal/core/sharing"
 	"github.com/windgatesh/windgate/internal/core/signin"
 	"github.com/windgatesh/windgate/internal/core/sso"
 	"github.com/windgatesh/windgate/internal/core/vault"
@@ -70,6 +71,8 @@ type accountPanel struct {
 	probe                    remoteProbe
 	remote                   []byte
 	message                  string
+	shared                   vault.Data
+	teamsRev                 uint64
 	failed                   bool
 }
 
@@ -226,7 +229,7 @@ func (dialog *Dialog) leaveAccount(app base.Host, state vault.SyncState) {
 	panel := &dialog.account
 	panel.probe, panel.remote = remoteUnknown, nil
 	panel.address.SetText(state.Account.Server)
-	panel.report(nil, "Signed out. Your hosts stay on this computer.")
+	panel.report(nil, signedOutText(app.Vault().Snapshot()))
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), networkTimeout)
@@ -321,6 +324,10 @@ func (dialog *Dialog) profilePage(app base.Host, page page) []layout.FlexChild {
 		children = append(children, page.group("Your server", dialog.serverRows(page)...))
 	case state.Ready():
 		children = append(children, page.group("Sync", dialog.syncRows(app, state, page)...))
+
+		if teams := dialog.teamRows(app, page); len(teams) > 0 {
+			children = append(children, page.group("Teams", teams...))
+		}
 	case state.SignedIn():
 		children = append(children, page.group("Encryption key", dialog.keyRows(page)...))
 	}
@@ -478,6 +485,32 @@ func (dialog *Dialog) keyButton(page page, label string) layout.Widget {
 	})
 }
 
+func signedOutText(data vault.Data) string {
+	if len(data.Teams) > 0 {
+		return "Signed out. Your own hosts stay on this computer; your teams' don't."
+	}
+
+	return "Signed out. Your hosts stay on this computer."
+}
+
+func (dialog *Dialog) teamRows(app base.Host, page page) []layout.Widget {
+	store := app.Vault()
+
+	if dialog.account.teamsRev != store.Revision() {
+		dialog.account.teamsRev, dialog.account.shared = store.Revision(), store.Snapshot()
+	}
+
+	rows := make([]layout.Widget, 0, len(dialog.account.shared.Teams))
+
+	for _, team := range dialog.account.shared.Teams {
+		rows = append(rows, page.item(team.Name, sharing.About(dialog.account.shared, team), func(gtx Context) Dimensions {
+			return page.ui.Label(gtx, kit.TextStyle{Color: page.ui.Th.TextMuted}, sharing.Access(team))
+		}))
+	}
+
+	return rows
+}
+
 func (dialog *Dialog) syncRows(app base.Host, state vault.SyncState, page page) []layout.Widget {
 	ui := page.ui
 	panel := &dialog.account
@@ -519,7 +552,7 @@ func (dialog *Dialog) syncRows(app base.Host, state vault.SyncState, page page) 
 			changed = fmt.Sprintf("%d items", len(conflicts))
 		}
 
-		summary := changed + " changed both here and on " + conflicts[0].Device + ". Nothing is uploaded until you pick which version to keep."
+		summary := changed + " with two versions: yours and " + conflicts[0].Device + "'s. Nothing is uploaded until you pick which version to keep."
 		rows = append(rows, page.itemColor("Needs your review", summary, ui.Th.Warning, func(gtx Context) Dimensions {
 			if panel.review.Clicked(gtx) {
 				app.Open(syncconflicts.New(app, conflicts))

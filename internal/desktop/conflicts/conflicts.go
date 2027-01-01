@@ -82,7 +82,7 @@ func (dialog *Dialog) Layout(gtx Context) bool {
 	device := current.Device
 
 	return ui.Dialog(gtx, &dialog.dialog, kit.DialogOpts{
-		Title:    "Changed on two devices",
+		Title:    "Changed in two places",
 		Subtitle: fmt.Sprintf("%d of %d · Pick the version to keep. The other one is replaced everywhere.", min(dialog.index+1, len(dialog.list)), len(dialog.list)),
 		Width:    dialogWidth,
 		Body:     func(gtx Context) Dimensions { return dialog.body(ui, gtx, current) },

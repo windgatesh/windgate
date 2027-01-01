@@ -15,7 +15,6 @@ import (
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/desktop/base"
-	"github.com/windgatesh/windgate/internal/desktop/dialogs"
 )
 
 const (
@@ -38,6 +37,8 @@ type KeyDetail struct {
 	rev    uint64
 	users  []string
 	gone   bool
+	team   string
+	locked bool
 }
 
 func NewKeyDetail(app base.Host, key vault.Key) *KeyDetail {
@@ -64,10 +65,7 @@ func (detail *KeyDetail) Layout(gtx Context) bool {
 	}
 
 	if detail.remove.Clicked(gtx) {
-		key := detail.key
-		app.Open(dialogs.NewConfirm(ui, "Delete this key?", "“"+key.Label+"” will be removed from the vault. Hosts that use it will sign in with the agent instead.", "Delete", func() {
-			app.Vault().DeleteKey(key.ID)
-		}))
+		confirmDelete(app, detail.key)
 	}
 
 	return ui.Dialog(gtx, &detail.dlg, kit.DialogOpts{
@@ -83,13 +81,23 @@ func (detail *KeyDetail) Layout(gtx Context) bool {
 				layout.Rigid(func(gtx Context) Dimensions { return detail.usedBy(app, ui, gtx) }),
 			)
 		},
-		Footer: kit.Buttons(
-			func(gtx Context) Dimensions { return ui.Button(gtx, &detail.remove, kit.Ghost, icons.Delete, "Delete") },
-			func(gtx Context) Dimensions {
-				return ui.Button(gtx, &detail.copy, kit.Primary, icons.Copy, "Copy public key")
-			},
-		),
+		Footer: detail.footer(ui),
 	}) || detail.gone
+}
+
+func (detail *KeyDetail) footer(ui *kit.Kit) layout.Widget {
+	copyKey := func(gtx Context) Dimensions {
+		return ui.Button(gtx, &detail.copy, kit.Primary, icons.Copy, "Copy public key")
+	}
+
+	if detail.locked {
+		return kit.Buttons(copyKey)
+	}
+
+	return kit.Buttons(
+		func(gtx Context) Dimensions { return ui.Button(gtx, &detail.remove, kit.Ghost, icons.Delete, "Delete") },
+		copyKey,
+	)
 }
 
 func (detail *KeyDetail) refresh() {
@@ -110,6 +118,7 @@ func (detail *KeyDetail) refresh() {
 		}
 	}
 
+	detail.team, detail.locked = snapshot.TeamName(detail.key.Team), !snapshot.CanEditKey(detail.key)
 	detail.users = detail.users[:0]
 
 	for _, host := range snapshot.Hosts {
@@ -133,10 +142,7 @@ func (detail *KeyDetail) toggleCertificate(app base.Host) {
 		return
 	}
 
-	key := detail.key
-	key.Certificate = ""
-	app.Vault().SaveKey(key)
-	app.Toasts().Info("Certificate removed", key.Label)
+	removeCertificate(app, detail.key)
 }
 
 func (detail *KeyDetail) facts(ui *kit.Kit, gtx Context) Dimensions {
@@ -154,7 +160,7 @@ func (detail *KeyDetail) facts(ui *kit.Kit, gtx Context) Dimensions {
 		created = detail.key.Created.Local().Format(detailDateLayout)
 	}
 
-	return detailCard(ui, gtx, "Details",
+	rows := []layout.Widget{
 		detailRow(ui, "Type", func(gtx Context) Dimensions { return ui.Badge(gtx, keyKind(detail.key), th.TextMuted) }),
 		detailRow(ui, "Fingerprint", func(gtx Context) Dimensions {
 			return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Mono: true, MaxLines: 2}, sshx.Fingerprint(detail.key.Public))
@@ -163,10 +169,22 @@ func (detail *KeyDetail) facts(ui *kit.Kit, gtx Context) Dimensions {
 		detailRow(ui, "Certificate", func(gtx Context) Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall}, certificate) }),
-				layout.Rigid(func(gtx Context) Dimensions { return ui.Button(gtx, &detail.cert, kit.Ghost, nil, certAction) }),
+				layout.Rigid(func(gtx Context) Dimensions {
+					if detail.locked {
+						return Dimensions{}
+					}
+
+					return ui.Button(gtx, &detail.cert, kit.Ghost, nil, certAction)
+				}),
 			)
 		}),
-	)
+	}
+
+	if detail.team != "" {
+		rows = append(rows, detailRow(ui, "Team", func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall}, detail.team) }))
+	}
+
+	return detailCard(ui, gtx, "Details", rows...)
 }
 
 func (detail *KeyDetail) publicKey(ui *kit.Kit, gtx Context) Dimensions {

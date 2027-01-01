@@ -16,6 +16,7 @@ var (
 	Store             = mingcute("store_line")
 	LucideGear        = mingcute("settings_3_line")
 	LucideUser        = mingcute("user_3_line")
+	LucideUsers       = mingcute("group_line")
 	Google            = mingcute("google_line")
 	LucideBell        = mingcute("notification_line")
 	Nested            = mingcute("corner_down_right_line")

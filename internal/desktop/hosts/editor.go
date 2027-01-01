@@ -256,8 +256,19 @@ func (editor *Editor) submit(app base.Host, gtx Context, connect bool) bool {
 
 	saved, err := app.Vault().SaveHost(host)
 
+	if asks(err) {
+		ask(app, host, err, func(saved vault.Host) {
+			app.CloseDocked(base.Right)
+
+			if connect {
+				app.Connect(saved)
+			}
+		})
+		return false
+	}
+
 	if err != nil {
-		app.Toasts().Error("Couldn't save", err.Error())
+		refused(app, "Couldn't save", err)
 		return false
 	}
 
@@ -611,9 +622,11 @@ func (editor *Editor) openFolderMenu(gtx Context) {
 	editor.folderPaths = append(editor.folderPaths[:0], "")
 	items := []kit.MenuItem{{Label: "No folder", Icon: icons.HomeOutline, Checked: current == ""}}
 
-	for _, allFolder := range editor.app.Vault().Snapshot().AllFolders() {
+	data := editor.app.Vault().Snapshot()
+
+	for _, allFolder := range data.AllFolders() {
 		editor.folderPaths = append(editor.folderPaths, allFolder)
-		items = append(items, kit.MenuItem{Label: vault.FolderName(allFolder), Icon: icons.FolderOutline, Checked: allFolder == current, Depth: strings.Count(allFolder, vault.FolderSep)})
+		items = append(items, kit.MenuItem{Label: vault.FolderName(allFolder), Icon: icons.FolderOutline, Checked: allFolder == current, Disabled: !data.CanAddTo(allFolder), Depth: strings.Count(allFolder, vault.FolderSep)})
 	}
 
 	editor.folderMenu.MaxHeight = folderMenuHeight
