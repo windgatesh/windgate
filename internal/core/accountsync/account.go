@@ -16,7 +16,7 @@ import (
 
 const (
 	MinKey      = vault.MinPassword
-	googleStore = "Google Drive"
+	googleStore = "Personal · Google Drive"
 )
 
 var (
@@ -65,7 +65,7 @@ func Explain(err error) string {
 
 func StoreName(account vault.Account) string {
 	if account.Provider == sso.Kind {
-		return sso.HostOf(account.Server)
+		return sso.Place(account.Server, account.Mode, account.Company)
 	}
 
 	return googleStore
@@ -108,7 +108,7 @@ func (syncer *Syncer) SignInAgain(ctx context.Context, browser signin.Browser) e
 		return syncer.SignInGoogle(ctx, browser)
 	}
 
-	return syncer.SignInServer(ctx, state.Account.Server, sso.Provider{Issuer: state.Account.Issuer, ClientID: state.Account.ClientID}, browser)
+	return syncer.SignInServer(ctx, state.Account.Server, sso.Provider{Issuer: state.Account.Issuer, ClientID: state.Account.ClientID, Mode: state.Account.Mode, Company: state.Account.Company}, browser)
 }
 
 func (syncer *Syncer) TurnOn(ctx context.Context, remote []byte, secret string) (cloudsync.Result, error) {
