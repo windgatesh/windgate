@@ -1,37 +1,26 @@
 package main
 
 import (
-	"errors"
 	"log"
 	"os"
 	"runtime/debug"
 	"time"
 
 	"gioui.org/app"
-
-	"github.com/windgatesh/windgate/internal/core/config"
-	"github.com/windgatesh/windgate/internal/core/launch"
-	windgate "github.com/windgatesh/windgate/internal/desktop"
-	windgatemcp "github.com/windgatesh/windgate/internal/mcp"
-	"github.com/windgatesh/windgate/internal/platform/alert"
-	"github.com/windgatesh/windgate/internal/platform/instance"
 )
 
 func main() {
 	args := os.Args[1:]
 
-	if len(args) == 1 && args[0] == windgatemcp.Command {
-		os.Exit(windgatemcp.Main())
+	if code, ok := subcommand(args); ok {
+		os.Exit(code)
 	}
 
-	if err := config.Migrate(); err != nil {
-		alert.Show(migrateTitle, migrateMessage(err))
+	if !prepare() {
 		os.Exit(1)
 	}
 
-	startDiagnostics()
-
-	if _, ok := launch.Parse(args); ok && instance.Send(args) {
+	if handoff(args) {
 		return
 	}
 
@@ -41,7 +30,7 @@ func main() {
 		debug.FreeOSMemory()
 	}()
 	go func() {
-		if err := windgate.Run(args); err != nil {
+		if err := run(args); err != nil {
 			log.Fatal(err)
 		}
 
@@ -49,26 +38,7 @@ func main() {
 	}()
 	for event := range app.Events {
 		if opened, ok := event.(app.URLEvent); ok && opened.URL != nil {
-			instance.Deliver([]string{opened.URL.String()})
+			receive(opened.URL)
 		}
 	}
-}
-
-const migrateTitle = "Windgate couldn't move your Boreal data"
-
-func migrateMessage(err error) string {
-	var moved *config.MigrateError
-
-	if !errors.As(err, &moved) {
-		return err.Error() + "\n\nNothing was changed."
-	}
-
-	reason := moved.Err
-	var link *os.LinkError
-
-	if errors.As(reason, &link) {
-		reason = link.Err
-	}
-
-	return "Windgate needs to move " + moved.From + " to " + moved.To + ", but it couldn't: " + reason.Error() + ".\n\nClose Boreal and any program using that folder, then open Windgate again. Nothing was changed."
 }

@@ -248,7 +248,7 @@ func authMethods(target Target, hooks Hooks) ([]ssh.AuthMethod, func()) {
 				progress(fmt.Sprintf("The server didn't accept the key “%s”. Add its public key to ~/.ssh/authorized_keys on the server.", target.Key.Label))
 			}
 
-			pw, ok := hooks.AskPassword(fmt.Sprintf("Password for %s@%s", username(target.Host), target.Host.Address))
+			pw, ok := hooks.AskPassword("Password for " + Login(target.Host))
 
 			if !ok {
 				return "", errors.New("cancelled")
@@ -327,3 +327,11 @@ func hostKeyCallback(store *vault.Vault, hooks Hooks) ssh.HostKeyCallback {
 }
 
 func User(host vault.Host) string { return username(host) }
+
+func Login(host vault.Host) string {
+	if user := username(host); user != "" {
+		return user + "@" + host.Address
+	}
+
+	return host.Address
+}

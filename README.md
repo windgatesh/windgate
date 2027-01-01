@@ -131,6 +131,7 @@ Run with `WINDGATE_DIAG=<folder>` to write the frame rate, memory stats and CPU 
 | UI | Gio 0.10 (Direct3D 11, Metal, Vulkan), Lucide and Phosphor icons, Geist and JetBrains Mono |
 | Terminal | `libs/vt` emulator, `libs/pty` (ConPTY, `/dev/ptmx`), `libs/glyphs` rasterizer |
 | SSH | `golang.org/x/crypto/ssh`, `pkg/sftp` |
+| Sync | End-to-end encrypted, through [your own server](https://github.com/windgatesh/server) or Google Drive |
 | Plugins | Lua through `gopher-lua`, see the [plugin guide](docs/plugins.md) |
 | Storage | XChaCha20-Poly1305 vault, key wrapped with DPAPI, Keychain or Secret Service, and/or Argon2id |
 
@@ -142,6 +143,7 @@ windgate/
 │   ├── core/              # no UI: sessions, SSH, vault, tunnels, transfers, backup, plugins, updates
 │   ├── common/            # shared UI: kit, terminal view, themes, icons, fonts
 │   ├── desktop/           # the desktop app: sidebar, tabs, split panes and every panel
+│   ├── mobile/            # the Android app: screens, navigation and touch controls
 │   ├── mcp/               # the Model Context Protocol server
 │   └── platform/          # OS integration: shells, file drop, keyring, Hello, app icon
 ├── libs/                  # reusable libraries, each with its own go.mod

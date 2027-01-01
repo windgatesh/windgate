@@ -85,7 +85,7 @@ func (view *View) filters() []event.Filter {
 		transfer.TargetFilter{Target: view, Type: mimeText},
 		pointer.Filter{
 			Target:  view,
-			Kinds:   pointer.Press | pointer.Release | pointer.Drag | pointer.Move | pointer.Scroll | pointer.Leave,
+			Kinds:   pointer.Press | pointer.Release | pointer.Drag | pointer.Move | pointer.Scroll | pointer.Leave | pointer.Cancel,
 			ScrollY: pointer.ScrollRange{Min: -scrollMax, Max: scrollMax},
 		},
 		key.Filter{Focus: view, Name: key.NameTab, Optional: allMods},
@@ -297,6 +297,10 @@ func (view *View) reporting(modifiers key.Modifiers) bool {
 }
 
 func (view *View) handlePointer(gtx layout.Context, pointerEvent pointer.Event) {
+	if view.handleTouch(gtx, pointerEvent) {
+		return
+	}
+
 	switch pointerEvent.Kind {
 	case pointer.Press:
 		view.wantFocus = true
@@ -462,6 +466,7 @@ func (view *View) send(data []byte) {
 	}
 
 	view.offset = 0
+	view.fling = flingState{}
 	view.sel.clear()
 	view.touchInput()
 	view.backend.Send(data)
@@ -484,6 +489,20 @@ func (view *View) copySelection(gtx layout.Context) {
 	}
 
 	gtx.Execute(clipboard.WriteCmd{Type: mimeText, Data: io.NopCloser(strings.NewReader(text))})
+}
+
+func (view *View) VisibleText() string {
+	frame := &view.frame
+	first := frame.TopLine
+	last := frame.TopLine + frame.Rows - 1
+	text := view.backend.Terminal().TextRange(vt.Pos{Line: first}, vt.Pos{Line: last, Col: frame.Cols - 1})
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+
+	for index, line := range lines {
+		lines[index] = strings.TrimRight(line, " \t\x00")
+	}
+
+	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
 func (view *View) selectAll() {

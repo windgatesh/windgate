@@ -10,6 +10,10 @@ import (
 const maxWord = 64
 
 func (view *View) typeText(text string) {
+	if view.Transform != nil {
+		text = view.Transform(text)
+	}
+
 	if view.Expand == nil {
 		view.send([]byte(text))
 		return

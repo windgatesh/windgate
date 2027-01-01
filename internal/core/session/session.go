@@ -69,6 +69,7 @@ type Options struct {
 
 	OnClipboard func(text string)
 	OnConnect   func(client *sshx.Client)
+	Refresh     func() (sshx.Target, string, bool)
 	Dir         string
 }
 
@@ -203,6 +204,9 @@ func (session *Session) Client() *sshx.Client {
 }
 
 func (session *Session) Target() sshx.Target {
+	session.mu.Lock()
+	defer session.mu.Unlock()
+
 	return session.opts.Target
 }
 
@@ -281,11 +285,24 @@ func (session *Session) Resize(cols, rows int) {
 }
 
 func (session *Session) Reconnect() {
+	var target sshx.Target
+	var title string
+	fresh := false
+
+	if session.opts.Refresh != nil {
+		target, title, fresh = session.opts.Refresh()
+	}
+
 	session.mu.Lock()
 
 	if session.state == Connecting || session.state == Connected {
 		session.mu.Unlock()
 		return
+	}
+
+	if fresh {
+		session.opts.Target = target
+		session.title = title
 	}
 
 	session.state = Connecting
@@ -385,7 +402,7 @@ func (session *Session) connect() {
 		transport.Resize(session.term.Size())
 
 		if cmd := strings.TrimSpace(session.opts.Target.Host.StartupCommand); cmd != "" && session.opts.Target.Host.Tmux == "" {
-			session.SendOnly([]byte(cmd + ""))
+			session.SendOnly([]byte(cmd + "\r"))
 		}
 	}
 
@@ -405,7 +422,7 @@ func (session *Session) dialSSH(cols, rows int) (*sshx.Client, Transport, error)
 	session.mu.Lock()
 	session.steps = nil
 	session.mu.Unlock()
-	session.step("Starting connection to "+sshx.User(session.opts.Target.Host)+"@"+session.opts.Target.Host.Address, false)
+	session.step("Starting connection to "+sshx.Login(session.opts.Target.Host), false)
 
 	hooks := session.opts.Hooks
 	hooks.Progress = func(msg string) {

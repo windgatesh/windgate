@@ -53,6 +53,7 @@ type Settings struct {
 	CopyOnSelect bool
 	Ligatures    bool
 	Highlight    bool
+	Touch        bool
 }
 
 type metrics struct {
@@ -92,10 +93,13 @@ type View struct {
 	cursorImg cursorImage
 	scrollY   float32
 
-	focused    bool
-	wantFocus  bool
-	lastInput  time.Time
-	blinkStart time.Time
+	focused      bool
+	wantFocus    bool
+	wantKeyboard bool
+	touch        touchState
+	fling        flingState
+	lastInput    time.Time
+	blinkStart   time.Time
 
 	sel    selection
 	search search
@@ -108,6 +112,9 @@ type View struct {
 	Extras    func() []Extra
 	Expand    func(word string) (string, bool)
 	OnPaste   func(text string) bool
+	Transform func(text string) string
+	Padding   unit.Dp
+	spoken    string
 	extras    []Extra
 	word      []rune
 
@@ -201,6 +208,9 @@ func (view *View) Layout(gtx layout.Context) layout.Dimensions {
 		view.wantFocus = false
 	}
 
+	view.applyKeyboard(gtx)
+	view.applyFling(gtx)
+
 	fresh := !view.snapped || gen != view.snapGen || view.offset != view.frame.Offset
 
 	if fresh {
@@ -215,7 +225,8 @@ func (view *View) Layout(gtx layout.Context) layout.Dimensions {
 	paint.ColorOp{Color: view.theme.Background}.Add(gtx.Ops)
 	paint.PaintOp{}.Add(gtx.Ops)
 	event.Op(gtx.Ops, view)
-	key.InputHintOp{Tag: view, Hint: key.HintAny}.Add(gtx.Ops)
+	key.InputHintOp{Tag: view, Hint: view.inputHint()}.Add(gtx.Ops)
+	view.describe(gtx, fresh)
 
 	cursor := pointer.CursorText
 
@@ -266,6 +277,11 @@ func (view *View) updateMetrics(gtx layout.Context) {
 
 func (view *View) updateGrid(gtx layout.Context, size image.Point) {
 	pad := gtx.Dp(view.theme.Chrome.TermPadding)
+
+	if view.Padding > 0 {
+		pad = gtx.Dp(view.Padding)
+	}
+
 	cols := max((size.X-2*pad)/view.metrics.width, 1)
 	rows := max((size.Y-2*pad)/view.metrics.height, 1)
 	view.gridOff = image.Pt(pad, pad)

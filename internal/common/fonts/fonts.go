@@ -41,6 +41,12 @@ func Load() (*text.Shaper, font.Font) {
 	return text.NewShaper(text.NoSystemFonts(), text.WithCollection(faces)), font.Font{Typeface: Mono}
 }
 
+func LoadEmbedded() (*text.Shaper, font.Font) {
+	faces := append(embedded(monoFiles), embedded(uiFiles)...)
+	faces = append(faces, embedded([]string{terminalFiles[JetBrainsMono][0], terminalFiles[FiraCode][0]})...)
+	return text.NewShaper(text.NoSystemFonts(), text.WithCollection(faces)), font.Font{Typeface: Mono}
+}
+
 func Terminals() *text.Shaper {
 	files := make([]string, 0, len(TerminalFonts))
 
@@ -69,6 +75,14 @@ var (
 	glyphMu   sync.Mutex
 	glyphSets = map[string]*glyphs.Set{}
 )
+
+func TerminalFamily(name string) string {
+	if _, ok := terminalFiles[name]; ok {
+		return name
+	}
+
+	return TerminalFonts[0]
+}
 
 func Glyphs(family string) (*glyphs.Set, error) {
 	var source fs.FS = data

@@ -115,7 +115,7 @@ func (ui *Kit) FieldArea(gtx Context, ed *widget.Editor, size image.Point) {
 			break
 		}
 
-		if pointerEvent, ok := ev.(pointer.Event); ok && pointerEvent.Buttons.Contain(pointer.ButtonPrimary) {
+		if pointerEvent, ok := ev.(pointer.Event); ok && (pointerEvent.Source == pointer.Touch || pointerEvent.Buttons.Contain(pointer.ButtonPrimary)) {
 			gtx.Execute(key.FocusCmd{Tag: ed})
 			ed.SetCaret(ed.Len(), ed.Len())
 		}

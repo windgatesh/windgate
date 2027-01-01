@@ -95,6 +95,7 @@ type TextStyle struct {
 	MaxLines int
 	Align    text.Alignment
 	Mono     bool
+	Face     font.Typeface
 }
 
 func (ui *Kit) Label(gtx Context, st TextStyle, value string) Dimensions {
@@ -112,7 +113,10 @@ func (ui *Kit) Label(gtx Context, st TextStyle, value string) Dimensions {
 
 	face := ui.Font(st.Weight)
 
-	if st.Mono {
+	switch {
+	case st.Face != "":
+		face = font.Font{Typeface: st.Face, Weight: st.Weight}
+	case st.Mono:
 		face = font.Font{Typeface: fonts.Mono, Weight: st.Weight}
 	}
 

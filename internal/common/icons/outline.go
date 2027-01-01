@@ -15,7 +15,11 @@ var (
 	LucideFingerprint = mingcute("fingerprint_line")
 	Store             = mingcute("store_line")
 	LucideGear        = mingcute("settings_3_line")
+	LucideUser        = mingcute("user_3_line")
+	Google            = mingcute("google_line")
 	LucideBell        = mingcute("notification_line")
+	LucideArrowLeft   = mingcute("arrow_left_line")
+	LucideMore        = mingcute("more_2_line")
 	Nested            = mingcute("corner_down_right_line")
 	FolderOutline     = Folder
 	NewFolderOutline  = NewFolder
@@ -34,6 +38,9 @@ var (
 	ExpandLess   = mingcute("up_line")
 	ChevronRight = mingcute("right_line")
 	ArrowUp      = mingcute("arrow_up_line")
+	ArrowDown    = mingcute("arrow_down_line")
+	ArrowLeft    = mingcute("arrow_left_line")
+	Minus        = mingcute("minimize_line")
 	ArrowRight   = mingcute("arrow_right_line")
 	Launch       = ArrowRight
 

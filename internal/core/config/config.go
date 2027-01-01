@@ -1,7 +1,10 @@
 package config
 
 import (
+	"crypto/rand"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +14,7 @@ var legacyDirs = []string{"Boreal"}
 
 const (
 	appDir        = "Windgate"
+	previewDir    = "Windgate Mobile Preview"
 	settingsFile  = "settings.json"
 	schemesFolder = "themes"
 	imagesFolder  = "backgrounds"
@@ -113,6 +117,8 @@ type Settings struct {
 	WindowsHello     bool `json:"windowsHello"`
 	TaskbarHosts     bool `json:"taskbarHosts"`
 
+	AvatarSeed string `json:"avatarSeed"`
+
 	SFTPOnConnect  bool   `json:"sftpOnConnect"`
 	SFTPSort       string `json:"sftpSort"`
 	SFTPReverse    bool   `json:"sftpReverse"`
@@ -138,6 +144,7 @@ var renamedThemes = map[string]string{"ember": "gruvbox", "tide": "tokyonight", 
 func Defaults() Settings {
 	return Settings{
 		Theme:        "midnight",
+		AvatarSeed:   NewAvatarSeed(),
 		FontSize:     13,
 		LineHeight:   1.2,
 		CursorStyle:  CursorBlock,
@@ -178,6 +185,12 @@ func Defaults() Settings {
 	}
 }
 
+var preview bool
+
+func UsePreview() {
+	preview = true
+}
+
 func Dir() (string, error) {
 	base, err := os.UserConfigDir()
 
@@ -185,13 +198,41 @@ func Dir() (string, error) {
 		return "", err
 	}
 
+	if preview {
+		dir := filepath.Join(base, previewDir)
+		return dir, os.MkdirAll(dir, 0o700)
+	}
+
 	dir := filepath.Join(base, appDir)
+
+	if private, ok := privateDir(); ok {
+		dir = movePrivate(dir, private)
+	}
 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 
 	return dir, nil
+}
+
+func movePrivate(dir, private string) string {
+	_, err := os.Stat(private)
+
+	switch {
+	case err == nil:
+		return private
+	case !errors.Is(err, fs.ErrNotExist):
+		return dir
+	case !exists(dir):
+		return private
+	}
+
+	if os.MkdirAll(filepath.Dir(private), 0o700) != nil || os.Rename(dir, private) != nil {
+		return dir
+	}
+
+	return private
 }
 
 func ImagesDir() (string, error) {
@@ -250,6 +291,10 @@ func Save(settings Settings) error {
 
 func (settings Settings) sanitized() Settings {
 	preferences := Defaults()
+
+	if settings.AvatarSeed == "" {
+		settings.AvatarSeed = NewAvatarSeed()
+	}
 
 	if settings.DesignVersion < designVersion {
 		if settings.Theme == "light" {
@@ -337,4 +382,8 @@ func writeAtomic(path string, data []byte) error {
 
 func WriteAtomic(path string, data []byte) error {
 	return writeAtomic(path, data)
+}
+
+func NewAvatarSeed() string {
+	return rand.Text()
 }
