@@ -35,6 +35,35 @@ final class ScreenshotTests: XCTestCase {
         lock()
     }
 
+    func testSync() throws {
+        let password = "correct horse battery"
+
+        app.launch()
+        press(tab("Settings"))
+        press(app.staticTexts["Sync"])
+        capture("29-sync")
+        fill(app.textFields["sync.example.com"], "http://localhost:8090")
+        press(app.buttons["Continue"])
+        XCTAssertTrue(app.buttons["Sign In with Windgate account"].waitForExistence(timeout: 20), app.debugDescription)
+        capture("30-sync-server")
+        press(app.buttons["Sign In with Windgate account"])
+        press(XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Continue"])
+
+        let page = app.webViews.firstMatch
+        XCTAssertTrue(page.textFields.firstMatch.waitForExistence(timeout: 30), app.debugDescription)
+        capture("31-sync-sign-in")
+        fill(page.textFields.firstMatch, ProcessInfo.processInfo.environment["APPEARANCE"] ?? "light")
+        fill(page.secureTextFields.firstMatch, password)
+        press(page.buttons["Sign in"])
+
+        fill(app.secureTextFields["At least 10 characters"], password)
+        fill(app.secureTextFields["Repeat It"], password)
+        capture("32-sync-key")
+        press(app.buttons["Turn On Sync"])
+        XCTAssertTrue(app.buttons["Sync Now"].waitForExistence(timeout: 30), app.debugDescription)
+        capture("33-sync-on")
+    }
+
     private func saveSnippet() {
         press(app.staticTexts["Snippets"])
         press(app.buttons["Add Snippet"])
