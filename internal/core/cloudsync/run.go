@@ -45,7 +45,7 @@ func Run(ctx context.Context, store Store, key Key, device string, local vault.D
 
 	result := Result{Merged: merged, Conflicts: conflicts}
 
-	if len(conflicts) > 0 {
+	if len(conflicts) > 0 || sameContent(merged, remote.Data) {
 		return result, nil
 	}
 

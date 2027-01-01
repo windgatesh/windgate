@@ -216,6 +216,28 @@ func lookup[T any](byID map[string]T, id string) *T {
 	return &item
 }
 
+func sameContent(left, right vault.Data) bool {
+	leftJSON, _ := json.Marshal(content(left))
+	rightJSON, _ := json.Marshal(content(right))
+	return bytes.Equal(leftJSON, rightJSON)
+}
+
+func content(data vault.Data) []any {
+	folders := slices.Clone(data.Folders)
+	slices.Sort(folders)
+
+	return []any{
+		index(hostKind, data.Hosts),
+		index(keyKind, data.Keys),
+		index(forwardKind, data.Forwards),
+		index(snippetKind, data.Snippets),
+		index(triggerKind, data.Triggers),
+		index(knownHostKind, data.KnownHosts),
+		folders,
+		data.Arranged,
+	}
+}
+
 func mergeSet(base, local, remote []string) []string {
 	var merged []string
 

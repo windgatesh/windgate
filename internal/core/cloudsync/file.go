@@ -23,6 +23,8 @@ var (
 	ErrNotSyncFile  = errors.New("cloudsync: not a windgate sync file")
 	ErrNewerVersion = errors.New("cloudsync: sync file was written by a newer windgate")
 	ErrNoFile       = errors.New("cloudsync: nothing synced yet")
+	ErrStale        = errors.New("cloudsync: another device synced first")
+	ErrSignedOut    = errors.New("cloudsync: the session ended")
 )
 
 type Store interface {

@@ -7,8 +7,11 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/oauth2"
+
 	"github.com/windgatesh/windgate/internal/core/cloudsync"
 	"github.com/windgatesh/windgate/internal/core/google"
+	"github.com/windgatesh/windgate/internal/core/sso"
 	"github.com/windgatesh/windgate/internal/core/vault"
 )
 
@@ -18,6 +21,9 @@ const (
 	pullInterval   = 5 * time.Minute
 	runTimeout     = 90 * time.Second
 	unknownDevice  = "another computer"
+	tokenLeeway    = 30 * time.Second
+	staleRetries   = 3
+	invalidGrant   = "invalid_grant"
 )
 
 var ErrNotReady = errors.New("accountsync: sign in and set an encryption key first")
@@ -31,7 +37,7 @@ type Status struct {
 type Syncer struct {
 	vault    *vault.Vault
 	onChange func()
-	newStore func(ctx context.Context, refresh string) cloudsync.Store
+	connect  func(ctx context.Context) (cloudsync.Store, error)
 	kick     chan struct{}
 	run      sync.Mutex
 	mu       sync.Mutex
@@ -42,10 +48,20 @@ type Syncer struct {
 	pulled   time.Time
 	locked   bool
 	pictured bool
+
+	auth   sync.Mutex
+	bearer bearer
+}
+
+type bearer struct {
+	account vault.Account
+	token   sso.Token
 }
 
 func New(store *vault.Vault, onChange func()) *Syncer {
-	return &Syncer{vault: store, onChange: onChange, newStore: driveStore, kick: make(chan struct{}, 1)}
+	syncer := &Syncer{vault: store, onChange: onChange, kick: make(chan struct{}, 1)}
+	syncer.connect = syncer.openStore
+	return syncer
 }
 
 func DeviceName() string {
@@ -144,6 +160,14 @@ func (syncer *Syncer) Resolve(ctx context.Context, choices cloudsync.Choices) (c
 
 	result, err := syncer.once(ctx, choices)
 
+	for range staleRetries {
+		if !errors.Is(err, cloudsync.ErrStale) {
+			break
+		}
+
+		result, err = syncer.once(ctx, nil)
+	}
+
 	retry := errors.Is(err, vault.ErrChangedDuringSync)
 
 	if retry {
@@ -169,18 +193,27 @@ func (syncer *Syncer) Resolve(ctx context.Context, choices cloudsync.Choices) (c
 }
 
 func (syncer *Syncer) once(ctx context.Context, choices cloudsync.Choices) (cloudsync.Result, error) {
+	if !syncer.vault.Sync().Ready() {
+		return cloudsync.Result{}, ErrNotReady
+	}
+
+	store, err := syncer.connect(ctx)
+
+	if err != nil {
+		return cloudsync.Result{}, sessionError(err)
+	}
+
 	state := syncer.vault.Sync()
 
 	if !state.Ready() {
 		return cloudsync.Result{}, ErrNotReady
 	}
 
-	store := syncer.newStore(ctx, state.Account.Refresh)
 	revision := syncer.vault.Revision()
 	result, err := cloudsync.Run(ctx, store, cloudsync.KeyOf(state), DeviceName(), syncer.vault.Snapshot(), state, choices)
 
 	if err != nil {
-		return cloudsync.Result{}, err
+		return cloudsync.Result{}, sessionError(err)
 	}
 
 	if len(result.Conflicts) == 0 {
@@ -205,14 +238,103 @@ func (syncer *Syncer) setStatus(change func(*Status)) {
 	}
 }
 
-func driveStore(ctx context.Context, refresh string) cloudsync.Store {
-	return google.NewDrive(ctx, refresh)
+func (syncer *Syncer) Remote(ctx context.Context) ([]byte, error) {
+	store, err := syncer.connect(ctx)
+
+	if err != nil {
+		return nil, sessionError(err)
+	}
+
+	raw, err := store.Load(ctx)
+	return raw, sessionError(err)
+}
+
+func (syncer *Syncer) SignOut(ctx context.Context) error {
+	state := syncer.vault.Sync()
+
+	if err := syncer.vault.SetSync(vault.SyncState{}); err != nil {
+		return err
+	}
+
+	syncer.Reset()
+
+	if state.Account == nil || state.Account.Provider != sso.Kind {
+		return nil
+	}
+
+	syncer.auth.Lock()
+	defer syncer.auth.Unlock()
+
+	return sso.Revoke(ctx, *state.Account)
+}
+
+func (syncer *Syncer) openStore(ctx context.Context) (cloudsync.Store, error) {
+	state := syncer.vault.Sync()
+
+	if !state.SignedIn() {
+		return nil, ErrNotReady
+	}
+
+	if state.Account.Provider != sso.Kind {
+		return google.NewDrive(ctx, state.Account.Refresh), nil
+	}
+
+	if _, err := syncer.token(ctx, false); err != nil {
+		return nil, err
+	}
+
+	return sso.NewStore(state.Account.Server, syncer.token), nil
+}
+
+func (syncer *Syncer) token(ctx context.Context, renew bool) (string, error) {
+	syncer.auth.Lock()
+	defer syncer.auth.Unlock()
+
+	if syncer.vault.Locked() {
+		return "", vault.ErrLocked
+	}
+
+	state := syncer.vault.Sync()
+
+	if !state.SignedIn() {
+		return "", ErrNotReady
+	}
+
+	account := *state.Account
+	fresh := time.Until(syncer.bearer.token.Expires) > tokenLeeway && syncer.bearer.account.SamePerson(account)
+
+	if fresh && !renew {
+		return syncer.bearer.token.ID, nil
+	}
+
+	token, err := sso.Refresh(ctx, account)
+
+	if err != nil {
+		return "", err
+	}
+
+	if token.Refresh != account.Refresh {
+		if err := syncer.vault.RenewRefresh(account.Refresh, token.Refresh); err != nil {
+			return "", err
+		}
+	}
+
+	syncer.bearer = bearer{account: account, token: token}
+	return token.ID, nil
+}
+
+func sessionError(err error) error {
+	if answer, ok := errors.AsType[*oauth2.RetrieveError](err); ok && answer.ErrorCode == invalidGrant {
+		return cloudsync.ErrSignedOut
+	}
+
+	return err
 }
 
 func (syncer *Syncer) refreshPicture(ctx context.Context) {
 	state := syncer.vault.Sync()
 
-	if syncer.pictured || !state.SignedIn() || len(state.Account.Picture) > 0 {
+	if syncer.pictured || !state.SignedIn() || state.Account.Provider != google.Provider || len(state.Account.Picture) > 0 {
 		return
 	}
 

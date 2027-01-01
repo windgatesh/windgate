@@ -57,7 +57,7 @@ func device(t *testing.T, store *memoryStore, key cloudsync.Key) (*vault.Vault, 
 	}
 
 	syncer := New(value, nil)
-	syncer.newStore = func(context.Context, string) cloudsync.Store { return store }
+	syncer.connect = func(context.Context) (cloudsync.Store, error) { return store, nil }
 	return value, syncer
 }
 
@@ -104,12 +104,12 @@ func TestEditDuringSyncIsKept(t *testing.T) {
 	}
 
 	desk, deskSync := device(t, store, key)
-	deskSync.newStore = func(context.Context, string) cloudsync.Store {
+	deskSync.connect = func(context.Context) (cloudsync.Store, error) {
 		return editingStore{memoryStore: store, edit: func() {
 			if _, err := desk.SaveHost(vault.Host{Address: "typed.while.syncing"}); err != nil {
 				t.Fatal(err)
 			}
-		}}
+		}}, nil
 	}
 
 	if _, err := deskSync.Now(context.Background()); err != nil {
