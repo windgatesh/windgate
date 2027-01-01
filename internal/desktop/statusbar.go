@@ -56,7 +56,7 @@ func (app *App) watchStats(pane *Pane) {
 
 			if err == nil {
 				ps.st, ps.have = st, true
-				ps.hist.Push(st)
+				ps.hist.Push(time.Now(), st)
 			}
 
 			ps.err = err
@@ -99,10 +99,12 @@ func (chrome *chrome) statusBar(app *App, gtx Context) Dimensions {
 	pane := app.ws.activePane()
 
 	if pane == nil || pane.sess.Kind != session.SSH {
+		chrome.metrics.Reset()
 		return Dimensions{}
 	}
 
 	if st, _ := pane.sess.State(); st != session.Connected {
+		chrome.metrics.Reset()
 		return Dimensions{}
 	}
 
@@ -110,6 +112,6 @@ func (chrome *chrome) statusBar(app *App, gtx Context) Dimensions {
 
 	stats, hist, have, err := pane.stats.get()
 	chrome.metrics.Lead = app.protectedLead(pane)
-	chrome.metrics.Tail = app.tunnelTail(gtx, pane.sess.HostID)
+	chrome.metrics.Tail = app.statusTail(app.tunnelTail(gtx, pane.sess.HostID))
 	return chrome.metrics.Layout(gtx, app.kit, stats, hist, have, err)
 }

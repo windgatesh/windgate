@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -30,6 +31,8 @@ const (
 	flatButtonPadX   = unit.Dp(14)
 	iconButton       = unit.Dp(30)
 	iconSize         = unit.Dp(18)
+	buttonPress      = 0.03
+	iconPress        = 0.14
 )
 
 func (ui *Kit) Button(gtx Context, clk *widget.Clickable, kind ButtonKind, ic *icons.Icon, label string) Dimensions {
@@ -102,7 +105,10 @@ func (ui *Kit) Button(gtx Context, clk *widget.Clickable, kind ButtonKind, ic *i
 		}
 
 		call := rec.Stop()
+		scale := 1 - buttonPress*progress
+		pressed := op.Affine(f32.AffineId().Scale(layout.FPt(dims.Size).Div(2), f32.Pt(scale, scale))).Push(gtx.Ops)
 		call.Add(gtx.Ops)
+		pressed.Pop()
 		Cursor(gtx, dims.Size, pointer.CursorPointer)
 		return dims
 	})
@@ -116,6 +122,7 @@ func (ui *Kit) IconButtonSized(gtx Context, clk *widget.Clickable, ic *icons.Ico
 	th := ui.Th
 	hover := ui.Hover(gtx, Key(clk, keyHover), clk.Hovered())
 	alpha := ui.Animated(gtx, Key(clk, keyActive), B2F(active), Normal)
+	press := ui.Animated(gtx, Key(clk, keyPress), B2F(clk.Pressed()), Fast)
 
 	bg := Lerp(Fade(th.Hover, hover), th.Selection, alpha)
 	fg = Lerp(Lerp(fg, th.Text, hover), th.Text, alpha)
@@ -129,9 +136,11 @@ func (ui *Kit) IconButtonSized(gtx Context, clk *widget.Clickable, ic *icons.Ico
 		}
 
 		gtx.Constraints = layout.Exact(sz)
+		pressed := op.Affine(f32.AffineId().Scale(layout.FPt(sz).Div(2), f32.Pt(1-iconPress*press, 1-iconPress*press))).Push(gtx.Ops)
 		layout.Center.Layout(gtx, func(gtx Context) Dimensions {
 			return ic.Layout(gtx, size, fg)
 		})
+		pressed.Pop()
 		Cursor(gtx, sz, pointer.CursorPointer)
 		return Dimensions{Size: sz}
 	})

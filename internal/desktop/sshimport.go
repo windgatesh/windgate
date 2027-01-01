@@ -28,14 +28,29 @@ type sshImport struct {
 }
 
 func (app *App) ImportSSHConfig() {
+	if imp := app.importSSH(func(sshconfig.Entry) bool { return true }); imp != nil {
+		app.toasts.Success("Import complete", imp.summary())
+	}
+}
+
+func (app *App) ImportSSHHosts(aliases []string) {
+	imp := app.importSSH(func(entry sshconfig.Entry) bool { return slices.Contains(aliases, entry.Alias) })
+
+	if imp != nil && len(imp.skipped) > 0 {
+		app.toasts.Success("Import complete", imp.summary())
+	}
+}
+
+func (app *App) importSSH(wanted func(entry sshconfig.Entry) bool) *sshImport {
 	home, _ := os.UserHomeDir()
 	res, err := sshconfig.Parse(filepath.Join(home, ".ssh", "config"))
 
 	if err != nil {
 		app.toasts.Error("Couldn't read ~/.ssh/config", err.Error())
-		return
+		return nil
 	}
 
+	entries := slices.DeleteFunc(res.Entries, func(entry sshconfig.Entry) bool { return !wanted(entry) })
 	imp := &sshImport{app: app, byLabel: map[string]string{}, keys: map[string]string{}, skipped: map[string]int{}}
 
 	for _, skipped := range res.Skipped {
@@ -46,15 +61,15 @@ func (app *App) ImportSSHConfig() {
 		imp.byLabel[host.Label] = host.ID
 	}
 
-	for _, entry := range res.Entries {
+	for _, entry := range entries {
 		imp.host(entry)
 	}
 
-	for _, entry := range res.Entries {
+	for _, entry := range entries {
 		imp.chain(entry)
 	}
 
-	app.toasts.Success("Import complete", imp.summary())
+	return imp
 }
 
 func (imp *sshImport) host(entry sshconfig.Entry) {

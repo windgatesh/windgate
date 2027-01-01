@@ -88,7 +88,7 @@ func Check(ctx context.Context, current string) (Release, bool, error) {
 	for _, ghRelease := range list {
 		value := strings.TrimPrefix(ghRelease.Tag, "v")
 
-		if ghRelease.Draft || !valid(value) {
+		if ghRelease.Draft || !Valid(value) {
 			continue
 		}
 

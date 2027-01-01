@@ -97,7 +97,7 @@ func (list *List) Layout(gtx Context) Dimensions {
 	}
 
 	query := strings.ToLower(strings.TrimSpace(list.search.Text()))
-	groups := group(filter(all, query))
+	groups := group(filter(all, query), list.app.Data().AllFolders())
 	children := []ui.Widget{func(gtx Context) Dimensions { return ui.Search(gtx, toolkit, &list.search, "Search hosts") }}
 
 	if len(groups) == 0 {
@@ -223,39 +223,19 @@ func filter(all []vault.Host, query string) []vault.Host {
 	return out
 }
 
-func group(hosts []vault.Host) []hostGroup {
-	by := map[string][]vault.Host{}
+func group(hosts []vault.Host, folders []string) []hostGroup {
+	out := make([]hostGroup, 0, len(folders)+1)
 
-	for _, host := range hosts {
-		name := strings.TrimSpace(host.Group)
+	for _, name := range append(slices.Clone(folders), "") {
+		members := slices.DeleteFunc(slices.Clone(hosts), func(host vault.Host) bool { return vault.CleanFolder(host.Group) != name })
 
-		if name == "" {
-			name = ungrouped
+		if len(members) == 0 {
+			continue
 		}
 
-		by[name] = append(by[name], host)
+		vault.SortHosts(members)
+		out = append(out, hostGroup{name: cmp.Or(name, ungrouped), hosts: members})
 	}
-
-	out := make([]hostGroup, 0, len(by))
-
-	for name, list := range by {
-		slices.SortFunc(list, func(first, second vault.Host) int {
-			return cmp.Compare(strings.ToLower(first.Title()), strings.ToLower(second.Title()))
-		})
-		out = append(out, hostGroup{name: name, hosts: list})
-	}
-
-	slices.SortFunc(out, func(first, second hostGroup) int {
-		if (first.name == ungrouped) != (second.name == ungrouped) {
-			if first.name == ungrouped {
-				return 1
-			}
-
-			return -1
-		}
-
-		return cmp.Compare(strings.ToLower(first.name), strings.ToLower(second.name))
-	})
 
 	return out
 }

@@ -147,3 +147,25 @@ func newTestWindow(t *testing.T) (*Window, func()) {
 		w.Release()
 	}
 }
+
+func TestOpaqueCoverDropsOpacityLayers(t *testing.T) {
+	w, release := newTestWindow(t)
+	defer release()
+	sz := w.size
+	var ops op.Ops
+	layer := paint.PushOpacity(&ops, 0.5)
+	paint.FillShape(&ops, color.NRGBA{R: 0xff, A: 0xff}, clip.Rect(image.Rect(0, 0, 10, 10)).Op())
+	layer.Pop()
+	col := color.NRGBA{A: 0xff, G: 0xff}
+	paint.FillShape(&ops, col, clip.Rect(image.Rectangle{Max: sz}).Op())
+	if err := w.Frame(&ops); err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rectangle{Max: w.Size()})
+	if err := w.Screenshot(img); err != nil {
+		t.Fatal(err)
+	}
+	if got := img.RGBAAt(5, 5); got != f32color.NRGBAToRGBA(col) {
+		t.Errorf("got color %v, expected %v", got, col)
+	}
+}

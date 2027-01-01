@@ -17,12 +17,17 @@ type folderEdit struct {
 	active bool
 	parent string
 	path   string
+	row    kit.Row
 	field  kit.InlineEdit
 }
 
 func (panel *Panel) newFolder(app base.Host, parent string) {
 	panel.startEdit(app, parent, "", "")
-	panel.collapsed[parent] = false
+
+	if panel.collapsed[parent] {
+		panel.toggleFolder(parent)
+	}
+
 	panel.gen++
 }
 
@@ -36,6 +41,28 @@ func (panel *Panel) startEdit(app base.Host, parent, path, name string) {
 
 	panel.edit = folderEdit{active: true, parent: parent, path: path}
 	panel.edit.field.Start(app.Kit(), name)
+	panel.revealed, panel.reveal = path, true
+}
+
+func (panel *Panel) showFolder(list *kit.ScrollList, items []hostItem, above int) {
+	if !panel.reveal {
+		return
+	}
+
+	index := slices.IndexFunc(items, func(item hostItem) bool {
+		if panel.revealed == "" {
+			return item.newDir
+		}
+
+		return item.host == nil && item.folder == panel.revealed
+	})
+
+	if index < 0 {
+		return
+	}
+
+	list.Reveal(index + above)
+	panel.reveal = false
 }
 
 func (panel *Panel) commitEdit(app base.Host) {
@@ -43,7 +70,12 @@ func (panel *Panel) commitEdit(app base.Host) {
 	name := vault.CleanFolder(folderEdit.field.Text())
 	folderEdit.active = false
 
-	if name == "" || strings.Contains(name, vault.FolderSep) && folderEdit.path != "" {
+	if name == "" {
+		return
+	}
+
+	if folderEdit.path != "" && strings.Contains(name, vault.FolderSep) {
+		app.Toasts().Error("Couldn't rename", "Folder names can't contain “"+vault.FolderSep+"”.")
 		return
 	}
 
@@ -65,11 +97,20 @@ func (panel *Panel) commitEdit(app base.Host) {
 	}
 
 	if folderEdit.path == "" {
+		panel.renameRows(func(key string) string {
+			if key == newFolderKey {
+				return folderKey(to)
+			}
+
+			return key
+		})
 		app.Vault().CreateFolder(to)
+		panel.revealed, panel.reveal = to, true
 		return
 	}
 
 	if to != folderEdit.path {
+		panel.renamed(folderEdit.path, to)
 		app.Vault().RenameFolder(folderEdit.path, to)
 	}
 }
@@ -89,12 +130,11 @@ func (panel *Panel) editField(app base.Host, gtx Context) Dimensions {
 
 func (panel *Panel) newFolderRow(app base.Host, gtx Context, depth int) Dimensions {
 	th := app.Kit().Th
-	height := gtx.Dp(app.Kit().Th.RowHeight)
-	return layout.Inset{Left: unit.Dp(depth*folderIndent + 12 + 22), Right: 12}.Layout(gtx, func(gtx Context) Dimensions {
-		gtx.Constraints.Min.Y = height
+	row := kit.RowOpts{Selected: true, Focused: true, Indent: unit.Dp(depth*folderIndent + 22)}
+	return app.Kit().Row(gtx, &panel.edit.row, row, func(gtx Context) Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx Context) Dimensions { return icons.FolderOutline.Layout(gtx, 18, th.Text) }),
-			layout.Rigid(kit.Gap(8)),
+			layout.Rigid(kit.Gap(10)),
 			layout.Flexed(1, func(gtx Context) Dimensions { return panel.editField(app, gtx) }),
 		)
 	})

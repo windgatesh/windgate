@@ -472,13 +472,17 @@ func (view *View) send(data []byte) {
 	view.backend.Send(data)
 }
 
-func (view *View) copySelection(gtx layout.Context) {
+func (view *View) Selection() string {
 	if !view.sel.active {
-		return
+		return ""
 	}
 
 	first, second := view.sel.bounds()
-	text := view.backend.Terminal().TextRange(first, second)
+	return view.backend.Terminal().TextRange(first, second)
+}
+
+func (view *View) copySelection(gtx layout.Context) {
+	text := view.Selection()
 
 	if text == "" {
 		return

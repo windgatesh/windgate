@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"context"
 	"errors"
 	"image"
 	"os"
@@ -27,9 +28,11 @@ import (
 	"github.com/windgatesh/windgate/internal/common/termview"
 	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/common/toast"
+	"github.com/windgatesh/windgate/internal/core/accountsync"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/privacy"
 	"github.com/windgatesh/windgate/internal/core/session"
+	"github.com/windgatesh/windgate/internal/core/signin"
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/mobile/hosts"
@@ -65,6 +68,7 @@ type App struct {
 	glyphs   *glyphs.Set
 	settings config.Settings
 	vault    *vault.Vault
+	cloud    *accountsync.Syncer
 	toasts   toast.Stack
 	data     vault.Data
 	dataRev  uint64
@@ -129,6 +133,9 @@ func Run() error {
 		tabSettings: nav.NewStack(settings.NewRoot(app)),
 	}
 
+	app.cloud = accountsync.New(store, app.Invalidate)
+	app.cloud.Device = deviceName()
+	app.cloud.Start(context.Background())
 	app.win.Option(gioapp.Title(appName), gioapp.Size(unit.Dp(phoneWidth), unit.Dp(phoneHeight)))
 	app.applyBars()
 	return app.loop()
@@ -151,6 +158,7 @@ func (app *App) loop() error {
 			case value.Config.Focused && !app.focused:
 				app.lockIfAway(time.Now())
 				app.lock.Refocus()
+				app.cloud.Kick()
 				app.Invalidate()
 			case !value.Config.Focused && app.focused:
 				app.hiddenAt = time.Now().Round(0)
@@ -188,20 +196,22 @@ func (app *App) frame(gtx Context) {
 	app.now = gtx.Now
 	gtx.Constraints.Min = gtx.Constraints.Max
 	app.kit.ReadPointer(gtx)
-	app.kit.Redact = app.redactor()
+	app.kit.HideIPs = app.settings.HideAddresses
 
 	if app.vault.Locked() {
 		app.forgetData()
 		app.locked = true
 		app.lock.Layout(gtx)
-		app.toasts.Layout(gtx, app.kit, 0)
+		app.layFloor(gtx, 0)
+		app.toasts.Layout(gtx, app.kit)
 		return
 	}
 
 	if app.vault.NeedsPassword() {
 		app.locked = true
 		app.setup.Layout(gtx)
-		app.toasts.Layout(gtx, app.kit, 0)
+		app.layFloor(gtx, 0)
+		app.toasts.Layout(gtx, app.kit)
 		return
 	}
 
@@ -260,13 +270,22 @@ func (app *App) screen(gtx Context) {
 		}),
 		layout.Flexed(1, app.content),
 		layout.Rigid(func(gtx Context) Dimensions {
-			if stack.CanPop() || app.typing {
+			if !app.showsTabs() {
 				return Dimensions{}
 			}
 
 			return app.bottomBar(gtx)
 		}),
 	)
+}
+
+func (app *App) showsTabs() bool {
+	return !app.stack().CanPop() && !app.typing
+}
+
+func (app *App) layFloor(gtx Context, bar int) {
+	size := gtx.Constraints.Max
+	app.kit.Floor = kit.Floor{Area: image.Rect(0, size.Y-bar, size.X, size.Y), Fill: app.kit.Th.Panel}
 }
 
 func (app *App) fillScreen(top nav.Screen) {
@@ -288,7 +307,14 @@ func (app *App) fillScreen(top nav.Screen) {
 }
 
 func (app *App) overlays(gtx Context) {
-	app.toasts.Layout(gtx, app.kit, gtx.Dp(bottomBarHeight))
+	bar := gtx.Dp(bottomBarHeight)
+
+	if !app.showsTabs() {
+		bar = 0
+	}
+
+	app.layFloor(gtx, bar)
+	app.toasts.Layout(gtx, app.kit)
 
 	if sheet := app.sheet; sheet != nil && sheet.Layout(gtx, app.kit) && app.sheet == sheet {
 		app.sheet = nil
@@ -449,13 +475,15 @@ func (app *App) syncKeep() {
 	}
 }
 
-func (app *App) Kit() *kit.Kit                 { return app.kit }
-func (app *App) Vault() *vault.Vault           { return app.vault }
-func (app *App) Settings() config.Settings     { return app.settings }
-func (app *App) Invalidate()                   { app.win.Invalidate() }
-func (app *App) Notify(title, message string)  { app.toasts.Info(title, message) }
-func (app *App) Sessions() []*terminal.Session { return app.sessions }
-func (app *App) ShowSheet(sheet *ui.Sheet)     { app.sheet = sheet; app.Invalidate() }
+func (app *App) Kit() *kit.Kit                  { return app.kit }
+func (app *App) Vault() *vault.Vault            { return app.vault }
+func (app *App) Settings() config.Settings      { return app.settings }
+func (app *App) Invalidate()                    { app.win.Invalidate() }
+func (app *App) CloudSync() *accountsync.Syncer { return app.cloud }
+func (app *App) Browser() signin.Browser        { return browser() }
+func (app *App) Notify(title, message string)   { app.toasts.Info(title, message) }
+func (app *App) Sessions() []*terminal.Session  { return app.sessions }
+func (app *App) ShowSheet(sheet *ui.Sheet)      { app.sheet = sheet; app.Invalidate() }
 
 func (app *App) Ask(dialog *ui.Dialog) {
 	app.mu.Lock()

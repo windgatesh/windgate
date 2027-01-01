@@ -1,0 +1,25 @@
+name: windgate-sync
+
+services:
+  sync:
+    build:
+      context: ../..
+      dockerfile: packaging/sync/Dockerfile
+    image: windgate-sync
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - data:/data
+    environment:
+      WINDGATE_SYNC_URL: ${WINDGATE_SYNC_URL:?set it in .env, for example https://sync.example.com}
+      WINDGATE_SYNC_ACCOUNTS: ${WINDGATE_SYNC_ACCOUNTS:-true}
+      WINDGATE_SYNC_OIDC_NAME: ${WINDGATE_SYNC_OIDC_NAME:-}
+      WINDGATE_SYNC_OIDC_ISSUER: ${WINDGATE_SYNC_OIDC_ISSUER:-}
+      WINDGATE_SYNC_OIDC_CLIENT_ID: ${WINDGATE_SYNC_OIDC_CLIENT_ID:-}
+
+volumes:
+  data:

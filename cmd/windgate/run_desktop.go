@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"net/url"
 	"os"
 
 	"github.com/windgatesh/windgate/internal/core/config"
@@ -23,6 +24,10 @@ func subcommand(args []string) (int, bool) {
 	}
 
 	return 0, false
+}
+
+func receive(link *url.URL) {
+	instance.Deliver([]string{link.String()})
 }
 
 func prepare() bool {

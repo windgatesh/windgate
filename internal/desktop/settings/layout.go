@@ -25,7 +25,6 @@ const (
 	fieldWidth   = unit.Dp(100)
 	wideField    = unit.Dp(260)
 	dividerAlpha = 0.7
-	cardLift     = 0.04
 )
 
 type page struct {
@@ -67,7 +66,7 @@ func (page page) card(gtx Context, rows []layout.Widget) Dimensions {
 	for index, content := range rows {
 		if index > 0 {
 			items = append(items, layout.Rigid(func(gtx Context) Dimensions {
-				return layout.Inset{Left: rowPadX}.Layout(gtx, func(gtx Context) Dimensions {
+				return layout.Inset{Left: rowPadX, Right: rowPadX}.Layout(gtx, func(gtx Context) Dimensions {
 					size := image.Pt(gtx.Constraints.Max.X, max(gtx.Dp(1)/2, 1))
 					kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(th.FieldLine, dividerAlpha))
 					return Dimensions{Size: size}
@@ -78,17 +77,15 @@ func (page page) card(gtx Context, rows []layout.Widget) Dimensions {
 		items = append(items, layout.Rigid(content))
 	}
 
+	if th.Chrome.OutlinedCards {
+		return page.ui.Raised(gtx, func(gtx Context) Dimensions { return layout.Flex{Axis: layout.Vertical}.Layout(gtx, items...) })
+	}
+
 	rec := op.Record(gtx.Ops)
 	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx, items...)
 	call := rec.Stop()
 	area := image.Rectangle{Max: dims.Size}
 	radius := gtx.Dp(th.Radius)
-	if th.Chrome.OutlinedCards {
-		kit.RRect(gtx, area, radius, kit.Lerp(th.Editor, th.Text, cardLift))
-		call.Add(gtx.Ops)
-		kit.Border(gtx, area, radius, 1, th.Border)
-		return dims
-	}
 
 	kit.RRect(gtx, area, radius, th.Panel)
 	defer clip.UniformRRect(area, radius).Push(gtx.Ops).Pop()
@@ -105,6 +102,7 @@ func (page page) itemColor(title, desc string, descColor color.NRGBA, control la
 	th := ui.Th
 
 	text := func(gtx Context) Dimensions {
+		gtx.Constraints.Min.Y = 0
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{MaxLines: 2}, title) }),
 			layout.Rigid(func(gtx Context) Dimensions {

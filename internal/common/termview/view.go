@@ -21,6 +21,8 @@ import (
 
 const (
 	minTextSize  = unit.Sp(8)
+	minCols      = 8
+	minRows      = 2
 	maxTextSize  = unit.Sp(40)
 	blinkTimeout = 30 * time.Second
 	resizeDelay  = 100 * time.Millisecond
@@ -283,6 +285,10 @@ func (view *View) updateGrid(gtx layout.Context, size image.Point) {
 	cols := max((size.X-2*pad)/view.metrics.width, 1)
 	rows := max((size.Y-2*pad)/view.metrics.height, 1)
 	view.gridOff = image.Pt(pad, pad)
+
+	if view.cols != 0 && (cols < minCols || rows < minRows) {
+		return
+	}
 
 	if cols == view.cols && rows == view.rows {
 		view.pendingAt = time.Time{}

@@ -11,7 +11,7 @@ mobile screen follows.
 | `internal/core` | No UI. Sessions, SSH, the vault, tunnels, settings. Used by desktop and mobile. |
 | `internal/common` | Gio widgets shared by both apps: the component kit, the terminal view, themes, icons. |
 | `internal/desktop` | The desktop window. Nothing in `internal/mobile` imports it. |
-| `internal/mobile` | The Android app. `ui` is its design system, `nav` the screen stack, and each feature has its own package (`hosts`, `terminal`, `keys`, `snippets`, `settings`, `lock`). |
+| `internal/mobile` | The Android app. `ui` is its design system, `nav` the screen stack, and each feature has its own package (`hosts`, `terminal`, `keys`, `snippets`, `settings`, `account`, `lock`). |
 | `internal/platform` | Code for one operating system, picked with build tags. `android` holds the JNI bridge and its Java classes. |
 
 Go treats Android as Linux, so a `_linux.go` file also builds for Android. Files that must not run
@@ -49,6 +49,8 @@ there carry `//go:build linux && !android`.
 - Builds target the latest Android SDK. The back button works through
   `OnBackInvokedDispatcher` (`internal/platform/android/BackHandler.java`), since Android 16 no
   longer calls `onBackPressed`.
+- Signing in to sync opens the system browser. The answer comes back through the
+  `com.windgatesh.windgate:/signin` address, which `packaging/android/build.ps1` registers.
 - The vault key is sealed by the Android Keystore (`Keystore.java`). It never touches the disk in
   the clear.
 

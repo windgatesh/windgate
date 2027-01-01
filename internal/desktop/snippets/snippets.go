@@ -31,6 +31,7 @@ type Panel struct {
 	add      widget.Clickable
 	emptyAdd widget.Clickable
 	list     kit.ScrollList
+	moving   kit.Rows
 	menu     kit.Menu
 	rows     map[string]*kit.Row
 	run      map[string]*widget.Clickable
@@ -83,7 +84,13 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 		)
 	}
 
-	dims := ui.List(gtx, &panel.list, len(panel.snippets), func(gtx Context, index int) Dimensions {
+	keys := make([]string, len(panel.snippets))
+
+	for index, snippet := range panel.snippets {
+		keys[index] = snippet.ID
+	}
+
+	dims := ui.RowList(gtx, &panel.list, &panel.moving, keys, func(gtx Context, index int) Dimensions {
 		snippet := panel.snippets[index]
 		row := panel.rows[snippet.ID]
 
@@ -110,7 +117,7 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 			panel.menu.Open([]kit.MenuItem{
 				snipMenuRun:    {Label: "Run", Icon: icons.Play},
 				snipMenuPaste:  {Label: "Paste without running", Icon: icons.Paste},
-				snipMenuRunOn:  {Label: "Run on hosts…", Icon: icons.Server},
+				snipMenuRunOn:  {Label: "Run on hosts…", Icon: icons.Hosts},
 				snipMenuSep1:   kit.Separator(),
 				snipMenuEdit:   {Label: "Edit…", Icon: icons.Edit},
 				snipMenuSep2:   kit.Separator(),
@@ -216,6 +223,7 @@ func NewEditor(app base.Host, snippet vault.Snippet) *dialogs.Form {
 		snippet.Trigger = strings.TrimSpace(values[3])
 
 		if snippet.Command == "" {
+			cmd.Problem = "Write the command to run"
 			return false
 		}
 
@@ -223,7 +231,7 @@ func NewEditor(app base.Host, snippet vault.Snippet) *dialogs.Form {
 			binding, err := ParseShortcut(raw)
 
 			if err != nil {
-				app.Toasts().Error("Shortcut not saved", err.Error())
+				shortcut.Problem = err.Error()
 				return false
 			}
 
@@ -231,7 +239,7 @@ func NewEditor(app base.Host, snippet vault.Snippet) *dialogs.Form {
 		}
 
 		if snippet.Trigger != "" && !ValidTrigger(snippet.Trigger) {
-			app.Toasts().Error("Trigger not saved", errBadTrigger.Error())
+			trigger.Problem = errBadTrigger.Error()
 			return false
 		}
 

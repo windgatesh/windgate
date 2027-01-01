@@ -4,12 +4,23 @@ All notable changes to Windgate (formerly Boreal) are listed here. Versions foll
 
 ## Unreleased
 
+Plugins add themes and functions to Windgate, any pane can fill the whole screen, and Windgate opens and connects with motion of its own.
+
+### Sync
+- Keep hosts, keys and snippets on every device. Everything is encrypted with a key only you know before it leaves the device.
+- Sync through [your own server](docs/sync.md), which runs in one small Docker container. Sign in with an account of that server, or with Keycloak or any other OpenID Connect provider.
+- Sign in with Google also works, and keeps the encrypted vault in a private Drive folder.
+- When the same item changed on two devices, Windgate asks which version to keep and uploads nothing until you choose.
+- Your profile picture, or a generated avatar, sits above Settings in the activity bar.
+
 ### Android
 - A first Android app (Android 9 and later) shares the desktop app's vault format, SSH and terminal. It has hosts, keys, snippets, settings and several sessions at once.
 - Open sessions stay connected while you switch apps, with a notification showing how many are open.
 - The terminal has a key bar with Esc, Tab, Ctrl, Alt, arrows, Home, End, page keys, F1–F12, Ins and Del. You can scroll it with a flick, copy what's on screen and paste.
 - In landscape with the keyboard open, the terminal takes the whole screen to keep more lines visible.
 - TalkBack reads the lists, buttons, fields, key bar and the text on the terminal.
+- Sync with your own server from Settings › Sync, and pick a version there when two devices changed the same host.
+- Hosts and folders keep the order you gave them on the computer, and Hide IP addresses covers them with the same blur.
 - The vault locks again after Windgate has been in the background for the time you choose in Settings.
 - Fields for keys, commands and addresses turn off autocorrect and suggestions.
 
@@ -17,6 +28,79 @@ All notable changes to Windgate (formerly Boreal) are listed here. Versions foll
 - A native iPhone app for iOS 27, not built or tested on a device yet. It has hosts, keys, snippets, several sessions, themes and a master password with Face ID.
 - Its tabs, menus and key bar use Liquid Glass, and open sessions stay one tap away above the tab bar.
 - Sessions that drop while Windgate is in the background reconnect when you come back.
+
+### Plugins
+- The [marketplace](https://github.com/windgatesh/marketplace) has its own icon in the sidebar (`Alt+7`), where you search and install plugins and themes. Settings › Plugins keeps the ones you have, and installs from a file. Every download is checked before it is installed. Click one to open its page in a tab, with its README, its permissions and the button to install it. Each page has its own background, which the author can replace with an image.
+- VS Code color themes work, from a `.vsix` or a `.json`.
+- Plugins can add commands to Search Everywhere and to the terminal's menu, with their own shortcuts, color text in the terminal, write in the status bar, change the theme, and act when a session connects, disconnects or prints a line.
+- Before installing a plugin you see what it asks for. Plugins never receive passwords or keys, and they stop while Windgate is locked. An update that asks for more waits for you.
+- If a plugin is withdrawn from the marketplace, Windgate turns it off and tells you why.
+- Starting with `WINDGATE_NO_PLUGINS=1` leaves their code out.
+- The [plugin guide](docs/plugins.md) explains how to make one.
+
+### Full screen
+- F11, or the button in the title bar, hides the sidebar, the tabs and the panels and leaves only the pane you are in. Move the pointer to the top edge to see the bar. Programs in the terminal no longer receive F11.
+
+### Design
+- On small windows the side panels give way to the terminal, forms take the full width and Settings folds its index to icons.
+- The first launch opens from a black tile with the logo, which grows until it is the window while the logo moves to its place. On Windows this happens over the dimmed desktop. Any key or click skips ahead, and the desktop part is left out while something fills the screen.
+- The welcome opens on two ribbons of light that cross slowly under the text, in the colors of the theme. Light themes get them as ink.
+- The welcome phrase comes out from behind the logo as the logo rises. When you start, the logo moves to the corner and the button to the lower right, where it stays.
+- The welcome asks one thing at a time, in large type: the theme, the window background, the font, your servers and the password. Choose with the wheel, the arrows, a drag or a click, and go back with Escape or Back. The title at the top says what to do, and the number under the button which step you are on.
+- Choosing a theme spreads its colors from its name to the whole window. Each font is written in itself with the cursor at the end, and clicking the cursor changes its shape.
+- The servers in `~/.ssh/config` are listed in the welcome. Click one to leave it out, or write `user@server` in the field below to add another. They are saved when you finish.
+- The master password has its own field, which can show what you typed. It is asked twice.
+- On Windows 11 the welcome lets you choose a solid, Mica or Acrylic background, and turns to glass as you do.
+- The app icon and the default shell are no longer part of the welcome. They are in Settings.
+- With Mica or Acrylic, Settings, the start screen and the side forms now let the blur through too.
+- Drop-down lists roll to the new value when it changes.
+- Finishing the welcome turns its last button into a small Windgate, which grows until it fills the window. Escape on the first screen skips the welcome.
+- Themes are picked from thumbnails in Settings › Appearance.
+- Buttons, menus and checkboxes react when you point at them or press them.
+- The same block follows you in the app. It lands on the logo or the cursor when Windgate starts, waits in the middle while a host connects and then becomes the cursor.
+- Locking sends the app back and brings the password in, and unlocking does the opposite. A wrong password shakes the field and is selected, so you can type over it.
+- In Search Everywhere the highlight glides between results and the list resizes as you type. The markers in the side rail and in Settings glide too.
+- Settings shows keyboard shortcuts as separate keys.
+- Dragging a server or a folder takes it out of the list and lifts it into a card under the pointer. When you let go it glides to its new place, or shrinks into the folder if that is closed.
+- Folders open and close like a blind, and new, renamed and moved folders glide to their place.
+- Hide IP addresses covers them with a short blur instead of writing dots. The blur is always the same, so it says nothing about the address.
+- Drag servers and folders up and down to put them in the order you want, also inside another folder. A gap opens where they will land. Drop on the middle of a folder to put them in it. What you have not arranged stays sorted by name, and Sort by name in the menu of Hosts brings everything back to it. The list scrolls when you drag near its edges.
+- Taking a screenshot while you drag a server or a folder no longer leaves it stuck to the pointer. It goes back to its place.
+- Notices rise from the bottom of the window, with the newest closest to the edge, and they stay while the pointer is on them. Questions such as quitting or deleting rise from there too. Quitting says which servers will disconnect, and Enter accepts it.
+- Folders have new, rounder icons in two tones, and their front tilts when they open. Hosts has a list as its icon.
+- The header of a plugin melts into the page, and settings fade at their edges, also over a translucent window. In settings, the scrollbar no longer covers the cards and the chosen color scheme is no longer cut.
+- Server metrics have line charts in color for CPU, memory and swap, disk reads and writes, network and load, over the last 5 minutes. Move the pointer over a chart to read any moment. The disk card lists every disk. Network no longer counts Docker traffic twice.
+- Every tab can be dragged past any other, also Settings and plugins. A tab moves over when you cover half of it, and the one you hold comes to the front without covering the names around it.
+- Tabs show the icon of the server's system, like the list of hosts. When a server cannot be reached, the icon in its tab carries a red mark.
+- Recent on the start screen shows only the name of each server, without its user and address.
+- Tabs keep the name of the server after connecting, instead of changing to `root@host`.
+- Moving the only folder out of another one no longer makes the outer folder disappear.
+- When something is missing or wrong in a server, a forwarding rule or a snippet, a note over the field says what, and the cursor goes to the first one in servers and rules. A port out of range is no longer changed to 22 without a word.
+- Duplicating a server without a name keeps its address in the title.
+- Colors, density and corners fade to their new value when you change them, and changes in Settings apply at once.
+- Each built-in theme has a single background. Settings, the start screen, the terminal and the sidebar no longer mix two tones.
+- Rows in Hosts, Keychain, Snippets, Port forwarding and Known hosts open and close when you add or remove them.
+- More options in the host form, the settings pages, folders in SFTP, empty panels and the reconnect notice come and go smoothly.
+- Panels, tabs and menus keep their speed when you interrupt them, instead of starting over.
+- Windgate follows the Windows setting that turns off animations.
+
+### Fixes
+- The Northlight theme stays after a restart. Windgate went back to Midnight.
+- Ctrl+Backspace and Ctrl+Delete remove a whole word in every text field. They did nothing before. They stop at `@`, `.`, `:` and slashes, and so do Ctrl+Left and Ctrl+Right.
+- Full screen covers the exact monitor when the window was maximized, survives minimizing, and adjusts when the resolution or the scaling changes.
+- The first window is never larger than the screen.
+- Connection errors are explained when Windows is not in English. They used to say only that the connection failed.
+- In small windows the host form no longer runs off the right edge.
+- Notifications leave when their time is up instead of staying half faded.
+- The X on the Settings tab closes it at the first click, and so does a middle click.
+- Folders in Hosts open the way you left them, and so do the side panel and the focused pane of a split tab.
+- New folders and new names are typed straight into the list, in Hosts and in SFTP. SFTP used to open a form on the side.
+- Clicking inside a name while editing it no longer closes it.
+- Closing a folder in Hosts no longer stops halfway.
+- Ctrl+Backspace removes a whole word in WSL and Git Bash, and Ctrl+Delete does in WSL.
+- In SFTP, Delete works after Ctrl+A, the arrows no longer scroll the list on every press, and each folder keeps its place in the list. Changing tabs clears the selection, so it never carries over to another server.
+- Quitting while Windgate is locked no longer loses the open tabs.
+- Opening a panel in a small window no longer squeezes the terminal to one column and breaks its lines.
 
 ## 1.1.0 (2026-12-24)
 

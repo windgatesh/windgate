@@ -2,6 +2,7 @@ package settings
 
 import (
 	"fmt"
+	"image"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,13 +10,15 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/op/paint"
+	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/windgatesh/windgate/internal/common/effect"
 	"github.com/windgatesh/windgate/internal/common/fonts"
+	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/theme"
+	"github.com/windgatesh/windgate/internal/common/themegrid"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/desktop/base"
 	"github.com/windgatesh/windgate/internal/desktop/dialogs"
@@ -39,7 +42,7 @@ var keymap = [][2]string{
 	{"Broadcast input to the tab", "Ctrl+Shift+B"},
 	{"Move focus between panes", "Alt+Arrows"},
 	{"Next / previous tab", "Ctrl+Tab / Ctrl+Shift+Tab"},
-	{"Tool windows", "Alt+1 … Alt+6"},
+	{"Tool windows", "Alt+1–7"},
 	{"Copy / paste", "Ctrl+Shift+C / Ctrl+Shift+V"},
 	{"Copy (with selection)", "Ctrl+C"},
 	{"Find in terminal", "Ctrl+Shift+F"},
@@ -47,24 +50,30 @@ var keymap = [][2]string{
 	{"Scroll history", "Shift+PgUp / Shift+PgDn"},
 	{"Font size", "Ctrl+= / Ctrl+- / Ctrl+0"},
 	{"Open link", "Ctrl+click"},
-	{"Settings", "Ctrl+Alt+S · Ctrl+,"},
+	{"Settings", "Ctrl+Alt+S / Ctrl+,"},
 	{"Lock Windgate", "Ctrl+Shift+L"},
 }
 
 type Dialog struct {
 	app     base.Host
 	sec     security
+	account accountPanel
+	compact bool
 	mcp     mcpSettings
 	agent   string
 	agentAt time.Time
 	trig    triggers
 	about   about
+	plugins pluginsPage
 	saved   config.Settings
 	page    int
 	swap    kit.Anim
+	pill    kit.Anim
+	upward  bool
 
 	pages       []widget.Clickable
-	theme       kit.Select
+	theme       string
+	themes      themegrid.Grid
 	cur         kit.Segmented
 	clip        kit.Segmented
 	shell       kit.Select
@@ -91,6 +100,7 @@ type Dialog struct {
 	links                                               widget.Bool
 	linksJob                                            async
 	skipTags                                            widget.Editor
+	avatarSeed                                          string
 
 	schemes schemeImport
 	live    livePreview
@@ -124,11 +134,7 @@ func New(app base.Host) *Dialog {
 
 	settings := app.Settings()
 
-	for index, name := range theme.Names {
-		if name == settings.Theme {
-			dialog.theme.Value = index
-		}
-	}
+	dialog.theme = settings.Theme
 
 	for index, clipboardMode := range clipboardModes {
 		if clipboardMode == settings.Clipboard {
@@ -153,6 +159,7 @@ func New(app base.Host) *Dialog {
 	dialog.scrollback.SetText(strconv.Itoa(settings.Scrollback))
 	dialog.keepAlive.SetText(strconv.Itoa(settings.KeepAlive))
 	dialog.skipTags.SetText(settings.BroadcastSkip)
+	dialog.avatarSeed = settings.AvatarSeed
 	dialog.blink.Value = settings.CursorBlink
 	dialog.copySel.Value = settings.CopyOnSelect
 	dialog.confirm.Value = settings.ConfirmClose
@@ -196,12 +203,14 @@ func New(app base.Host) *Dialog {
 	}
 
 	dialog.sec.init(settings.LockAfter)
+	dialog.account.init()
 	dialog.sec.readKnown.Value = settings.SystemKnownHosts
 	dialog.sec.writeKnown.Value = settings.WriteKnownHosts
 	dialog.sec.lockOnSystem.Value = settings.LockOnSystemLock
 	dialog.sec.hello.Value = settings.WindowsHello
 	dialog.sec.taskbarHosts.Value = settings.TaskbarHosts
 	dialog.list.Smooth = true
+	dialog.page = pageAppearance
 	return dialog
 }
 
@@ -222,7 +231,7 @@ func fontChoices(families []string, selected string, scanned bool) []string {
 func (dialog *Dialog) collect(app base.Host) config.Settings {
 	settings, live := dialog.saved, app.Settings()
 	settings.SFTPSort, settings.SFTPReverse, settings.SFTPHideHidden, settings.SFTPFollow = live.SFTPSort, live.SFTPReverse, live.SFTPHideHidden, live.SFTPFollow
-	settings.Theme = theme.Names[dialog.theme.Value]
+	settings.Theme = dialog.theme
 	settings.CursorStyle = cursorStyles[dialog.cur.Value]
 	settings.Clipboard = clipboardModes[dialog.clip.Value]
 	settings.TerminalFont = dialog.fontNames[dialog.termFont.Value]
@@ -283,6 +292,7 @@ func (dialog *Dialog) collect(app base.Host) config.Settings {
 	}
 	settings.AutoUpdate = dialog.autoUpdate.Value
 	settings.BroadcastSkip = strings.TrimSpace(dialog.skipTags.Text())
+	settings.AvatarSeed = dialog.avatarSeed
 	settings.LockAfter = lockAfterMinutes[dialog.sec.lockAfter.Value]
 	settings.SystemKnownHosts = dialog.sec.readKnown.Value
 	settings.WriteKnownHosts = dialog.sec.writeKnown.Value
@@ -292,8 +302,28 @@ func (dialog *Dialog) collect(app base.Host) config.Settings {
 	return settings
 }
 
+func (dialog *Dialog) followTheme() {
+	live := dialog.app.Settings().Theme
+
+	if live == dialog.saved.Theme {
+		return
+	}
+
+	if dialog.theme == dialog.saved.Theme {
+		dialog.theme = live
+	}
+
+	dialog.saved.Theme = live
+	dialog.schemes.themeColors = nil
+}
+
+func (dialog *Dialog) Title() string { return "Settings" }
+
+func (dialog *Dialog) Icon() *icons.Icon { return icons.Settings }
+
 func (dialog *Dialog) Flush() {
 	dialog.pending = false
+	dialog.followTheme()
 	dialog.commit(dialog.app)
 }
 
@@ -325,9 +355,14 @@ func (dialog *Dialog) commit(app base.Host) {
 func (dialog *Dialog) handle(gtx Context) {
 	app := dialog.app
 	dialog.sec.update(app, gtx)
+	dialog.updateAccount(app, gtx)
 
 	if dialog.page == pageMCP {
 		dialog.mcp.update(app, gtx)
+	}
+
+	if dialog.page == pagePlugins {
+		dialog.plugins.update(app, gtx)
 	}
 
 	if dialog.page == pageAbout {
@@ -363,36 +398,61 @@ func (dialog *Dialog) handle(gtx Context) {
 
 func (dialog *Dialog) pageBody(gtx Context) Dimensions {
 	app := dialog.app
-	ui := app.Kit()
+
+	dialog.compact = gtx.Constraints.Max.X < gtx.Dp(compactPageWidth)
+	gap := unit.Dp(32)
+
+	if dialog.compact {
+		gap = compactNavGap
+	}
 
 	return layout.Flex{}.Layout(gtx,
 		layout.Rigid(func(gtx Context) Dimensions { return dialog.sidebar(app, gtx) }),
-		layout.Rigid(kit.Gap(32)),
+		layout.Rigid(kit.Gap(gap)),
 		layout.Flexed(1, func(gtx Context) Dimensions {
 			shown := dialog.swap.Animate(gtx, 1, kit.Slow)
 
-			if shown < 1 {
-				defer paint.PushOpacity(gtx.Ops, shown).Pop()
+			from := image.Pt(0, gtx.Dp(pageRise))
+
+			if dialog.upward {
+				from = from.Mul(-1)
 			}
 
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions {
-					if dialog.page != pageAppearance {
-						return Dimensions{}
-					}
-
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						page{ui: ui}.header(settingsPages[pageAppearance].title),
-						layout.Rigid(func(gtx Context) Dimensions { return dialog.livePreviewView(app, gtx) }),
-					)
-				}),
-				layout.Flexed(1, func(gtx Context) Dimensions {
-					return ui.List(gtx, &dialog.list, 1, func(gtx Context, _ int) Dimensions { return dialog.content(app, gtx) })
-				}),
-			)
+			return kit.Rise(gtx, shown, from, func(gtx Context) Dimensions { return dialog.pageContent(gtx) })
 		}),
 	)
 }
+
+func (dialog *Dialog) pageContent(gtx Context) Dimensions {
+	app := dialog.app
+	ui := app.Kit()
+
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx Context) Dimensions {
+			if dialog.page != pageAppearance {
+				return Dimensions{}
+			}
+
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				page{ui: ui}.header(settingsPages[pageAppearance].title),
+				layout.Rigid(func(gtx Context) Dimensions { return dialog.livePreviewView(app, gtx) }),
+			)
+		}),
+		layout.Flexed(1, func(gtx Context) Dimensions {
+			size := gtx.Constraints.Max
+			gtx.Constraints = layout.Exact(size.Add(image.Pt(gtx.Dp(scrollGutter), 0)))
+			ui.List(gtx, &dialog.list, 1, func(gtx Context, _ int) Dimensions {
+				return layout.Inset{Right: scrollGutter}.Layout(gtx, func(gtx Context) Dimensions { return dialog.content(app, gtx) })
+			})
+			return Dimensions{Size: size}
+		}),
+	)
+}
+
+const (
+	pageRise     = unit.Dp(18)
+	scrollGutter = unit.Dp(14)
+)
 
 func (dialog *Dialog) Page(gtx Context) Dimensions {
 	app := dialog.app
@@ -401,6 +461,7 @@ func (dialog *Dialog) Page(gtx Context) Dimensions {
 		dialog.listFonts(dialog.fontNames[dialog.termFont.Value])
 	}
 
+	dialog.followTheme()
 	dialog.handle(gtx)
 	dialog.applyWhenSettled(gtx)
 
@@ -429,15 +490,25 @@ func (dialog *Dialog) applyWhenSettled(gtx Context) {
 		dialog.pending, dialog.pendingSettings, dialog.pendingSince = true, collected, gtx.Now
 	}
 
-	wait := dialog.pendingSince.Add(applyDelay)
+	wait := dialog.pendingSince.Add(typingDelay)
 
-	if gtx.Now.Before(wait) {
+	if dialog.onlyTyped(collected) && gtx.Now.Before(wait) {
 		gtx.Execute(op.InvalidateCmd{At: wait})
 		return
 	}
 
 	dialog.pending = false
 	dialog.commit(dialog.app)
+}
+
+func (dialog *Dialog) onlyTyped(collected config.Settings) bool {
+	saved := dialog.saved
+	collected.FontSize, collected.LineHeight = saved.FontSize, saved.LineHeight
+	collected.Scrollback, collected.KeepAlive = saved.Scrollback, saved.KeepAlive
+	collected.FrameOpacity, collected.TermOpacity = saved.FrameOpacity, saved.TermOpacity
+	collected.TermImageDim, collected.TermImageOpacity = saved.TermImageDim, saved.TermImageOpacity
+	collected.BroadcastSkip = saved.BroadcastSkip
+	return collected == saved
 }
 
 func vaultSummary(app base.Host) string {
@@ -451,6 +522,7 @@ type (
 )
 
 func (dialog *Dialog) SetPage(index int) {
+	dialog.upward = index < dialog.page
 	dialog.page = index
 	dialog.list.Position = layout.Position{}
 	dialog.list.Smooth = true

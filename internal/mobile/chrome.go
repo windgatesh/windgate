@@ -35,7 +35,7 @@ var tabItems = [tabCount]struct {
 	label string
 	icon  *icons.Icon
 }{
-	tabHosts:    {"Hosts", icons.LucideServer},
+	tabHosts:    {"Hosts", icons.Hosts},
 	tabSessions: {"Sessions", icons.Terminal},
 	tabKeys:     {"Keys", icons.LucideKey},
 	tabSettings: {"Settings", icons.LucideGear},

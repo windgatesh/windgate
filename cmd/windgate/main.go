@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"gioui.org/app"
-
-	"github.com/windgatesh/windgate/internal/platform/instance"
 )
 
 func main() {
@@ -40,7 +38,7 @@ func main() {
 	}()
 	for event := range app.Events {
 		if opened, ok := event.(app.URLEvent); ok && opened.URL != nil {
-			instance.Deliver([]string{opened.URL.String()})
+			receive(opened.URL)
 		}
 	}
 }

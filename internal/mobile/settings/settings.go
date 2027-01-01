@@ -21,6 +21,7 @@ import (
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/core/version"
+	"github.com/windgatesh/windgate/internal/mobile/account"
 	"github.com/windgatesh/windgate/internal/mobile/snippets"
 	"github.com/windgatesh/windgate/internal/mobile/ui"
 )
@@ -36,7 +37,7 @@ const (
 )
 
 type Root struct {
-	app        ui.Host
+	app        account.Host
 	list       widget.List
 	appearance widget.Clickable
 	terminal   widget.Clickable
@@ -45,9 +46,10 @@ type Root struct {
 	snippets   widget.Clickable
 	hideIPs    widget.Bool
 	about      widget.Clickable
+	sync       widget.Clickable
 }
 
-func NewRoot(app ui.Host) *Root {
+func NewRoot(app account.Host) *Root {
 	return &Root{app: app}
 }
 
@@ -66,6 +68,8 @@ func (root *Root) Layout(gtx Context) Dimensions {
 	switch {
 	case root.appearance.Clicked(gtx):
 		root.app.Push(NewAppearance(root.app))
+	case root.sync.Clicked(gtx):
+		root.app.Push(account.New(root.app))
 	case root.terminal.Clicked(gtx):
 		root.app.Push(NewTerminal(root.app))
 	case root.snippets.Clicked(gtx):
@@ -88,6 +92,11 @@ func (root *Root) Layout(gtx Context) Dimensions {
 	}
 
 	return ui.Page(gtx, &root.list,
+		func(gtx Context) Dimensions {
+			return ui.Section(gtx, toolkit, "", func(gtx Context) Dimensions {
+				return ui.Row(gtx, toolkit, &root.sync, ui.RowOpts{Lead: tile(toolkit, icons.Sync), Title: "Sync", Value: account.Summary(root.app), Chevron: true})
+			})
+		},
 		func(gtx Context) Dimensions {
 			return ui.Section(gtx, toolkit, "",
 				func(gtx Context) Dimensions {

@@ -423,7 +423,8 @@ func (d *Drag) Update(cfg unit.Metric, q input.Source, axis Axis) (pointer.Event
 			}
 		case pointer.Release, pointer.Cancel:
 			d.pressed = false
-			if !d.dragging || e.PointerID != d.pid {
+			// A cancel ends every pointer and carries no ID.
+			if !d.dragging || e.Kind == pointer.Release && e.PointerID != d.pid {
 				continue
 			}
 			d.dragging = false

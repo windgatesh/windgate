@@ -85,6 +85,7 @@ $gogioArgs = @(
     "-minsdk", $MinSdk,
     "-targetsdk", $TargetSdk,
     "-icon", (Join-Path (Join-Path $root "packaging") "windgate.png"),
+    "-schemes", "com.windgatesh.windgate",
     "-ldflags", "-s -w -X github.com/windgatesh/windgate/internal/core/version.Version=$Version",
     "-o", $out
 )

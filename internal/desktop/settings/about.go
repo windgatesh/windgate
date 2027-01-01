@@ -102,7 +102,7 @@ func (dialog *Dialog) aboutPage(app base.Host, page page) []layout.FlexChild {
 		}),
 		page.group("Updates",
 			page.item("Status", info.Label(), updateButton),
-			page.item("Check automatically", "Look for a new version in the background.", page.toggle(&dialog.autoUpdate)),
+			page.item("Check automatically", "", page.toggle(&dialog.autoUpdate)),
 		),
 		page.group("Links",
 			link(&section.repo, icons.CodeOutline, "Source code", "Windgate is open source on GitHub."),

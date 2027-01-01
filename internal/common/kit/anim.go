@@ -3,6 +3,7 @@ package kit
 import (
 	"image/color"
 	"math"
+	"sync/atomic"
 	"time"
 
 	"gioui.org/op"
@@ -14,7 +15,13 @@ const (
 	Slow   = 280 * time.Millisecond
 )
 
-const frameStep = 20 * time.Millisecond
+const (
+	frameStep  = 20 * time.Millisecond
+	speedProbe = time.Millisecond
+	stiffness  = 9
+)
+
+var still atomic.Bool
 
 type Anim struct {
 	from, to float32
@@ -24,12 +31,14 @@ type Anim struct {
 	used     time.Time
 	frame    time.Time
 	leaving  bool
-	curve    func(float32) float32
+	speed    float32
+	exiting  bool
+	seen     uint64
 }
 
 func (motion *Anim) Set(value float32) {
 	motion.from, motion.to, motion.init = value, value, true
-	motion.start, motion.frame = time.Time{}, time.Time{}
+	motion.start, motion.frame, motion.speed = time.Time{}, time.Time{}, 0
 }
 
 func (motion *Anim) Leave(gtx Context, target float32, dur time.Duration) float32 {
@@ -41,20 +50,15 @@ func (motion *Anim) Leave(gtx Context, target float32, dur time.Duration) float3
 }
 
 func (motion *Anim) Animate(gtx Context, target float32, dur time.Duration) float32 {
-	if !motion.init {
+	if !motion.init || still.Load() {
 		motion.Set(target)
 		return target
 	}
 
 	if target != motion.to {
-		motion.curve = EaseOut
-
-		if motion.leaving {
-			motion.curve = EaseIn
-		}
-
-		motion.leaving = false
-		motion.from = motion.value(gtx.Now)
+		from, speed := motion.Value(gtx.Now), motion.velocity(gtx.Now)
+		motion.exiting, motion.leaving = motion.leaving, false
+		motion.from, motion.speed = from, approach(speed*float32(dur.Seconds()), target-from)
 		motion.to = target
 		motion.start = gtx.Now
 		motion.frame = gtx.Now
@@ -62,7 +66,7 @@ func (motion *Anim) Animate(gtx Context, target float32, dur time.Duration) floa
 	}
 
 	motion.skipHitch(gtx.Now)
-	value := motion.value(gtx.Now)
+	value := motion.Value(gtx.Now)
 
 	if value != motion.to {
 		gtx.Execute(op.InvalidateCmd{})
@@ -84,10 +88,10 @@ func (motion *Anim) skipHitch(now time.Time) {
 }
 
 func (motion *Anim) Running(now time.Time) bool {
-	return motion.init && motion.value(now) != motion.to
+	return motion.init && motion.Value(now) != motion.to
 }
 
-func (motion *Anim) value(now time.Time) float32 {
+func (motion *Anim) Value(now time.Time) float32 {
 	if motion.start.IsZero() || motion.dur <= 0 {
 		return motion.to
 	}
@@ -102,13 +106,37 @@ func (motion *Anim) value(now time.Time) float32 {
 		progress = 0
 	}
 
-	curve := motion.curve
-
-	if curve == nil {
-		curve = EaseOut
+	if motion.exiting {
+		return motion.from + (motion.to-motion.from)*EaseIn(progress)
 	}
 
-	return motion.from + (motion.to-motion.from)*curve(progress)
+	away := motion.from - motion.to
+	return motion.to + (away+(motion.speed+stiffness*away)*progress)*float32(math.Exp(-stiffness*float64(progress)))
+}
+
+func (motion *Anim) velocity(now time.Time) float32 {
+	if !motion.Running(now) {
+		return 0
+	}
+
+	return (motion.Value(now.Add(speedProbe)) - motion.Value(now)) / float32(speedProbe.Seconds())
+}
+
+func approach(speed, distance float32) float32 {
+	if speed*distance <= 0 {
+		return speed
+	}
+
+	limit := stiffness * distance
+	return min(max(speed, min(limit, 0)), max(limit, 0))
+}
+
+func SetStill(on bool) {
+	still.Store(on)
+}
+
+func Still() bool {
+	return still.Load()
 }
 
 func EaseOut(progress float32) float32 {

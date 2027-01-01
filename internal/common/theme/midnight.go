@@ -59,8 +59,9 @@ var midnightChrome = Chrome{
 func refineMidnight(colors *Theme) {
 	colors.Window = hex(0x0a0a0a)
 	colors.Panel = hex(0x0a0a0a)
-	colors.Editor = hex(0x000000)
-	colors.Background = hex(0x000000)
+	colors.Editor = hex(0x0a0a0a)
+	colors.Background = hex(0x0a0a0a)
+	colors.CursorText = hex(0x0a0a0a)
 	colors.Border = hex(0x232323)
 	colors.Divider = hex(0x1c1c1c)
 	colors.Field = hex(0x141414)
@@ -89,17 +90,21 @@ const (
 )
 
 func refineDocked(colors *Theme, sp spec) {
-	frame, editor := hex(sp.surface), hex(sp.canvas)
+	frame, content := hex(sp.surface), hex(sp.surface)
 
-	if !sp.dark {
-		frame, editor = hex(sp.canvas), hex(sp.surface)
+	if sp.apart {
+		content = hex(sp.canvas)
+	}
+
+	if sp.apart && !sp.dark {
+		frame, content = content, frame
 	}
 
 	ink := colors.Text
 	tone := func(share float32) color.NRGBA { return Mix(frame, ink, share) }
 
 	colors.Window, colors.Panel, colors.Frame = frame, frame, frame
-	colors.Editor, colors.Background, colors.CursorText = editor, editor, editor
+	colors.Editor, colors.Background, colors.CursorText = content, content, content
 	colors.Border = tone(dockedBorder)
 	colors.Divider = tone(dockedDivider)
 	colors.Field = tone(dockedField)
@@ -110,10 +115,10 @@ func refineDocked(colors *Theme, sp spec) {
 	colors.Inactive = tone(dockedInactive)
 	colors.Popup = tone(dockedPopup)
 	colors.FramePanel, colors.FrameHover, colors.FrameBorder = colors.Field, colors.Hover, colors.Border
-	colors.TermSelect = Mix(editor, colors.Accent, dockedTermPick)
+	colors.TermSelect = Mix(content, colors.Accent, dockedTermPick)
 
 	if sp.dark {
-		colors.OnAccent = editor
+		colors.OnAccent = hex(sp.canvas)
 	}
 
 	colors.Chrome = midnightChrome
@@ -129,7 +134,7 @@ const (
 	glassRaisedColor  = 0x2a2a2a
 	glassRaisedHover  = 0x383838
 	glassMutedText    = 0xb8b8b8
-	glassContentColor = 0x1c1c1c
+	glassContentColor = 0x0e0e0e
 	glassFaintText    = 0x8e8e8e
 
 	glassLineShare        = 0.20
@@ -232,6 +237,7 @@ func (colors *Theme) Translucent(frame, terminal float32) {
 	colors.TextFaint = tones.faint
 
 	colors.Editor = tones.content
+	colors.Sheet = color.NRGBA{}
 
 	if themeTerminal {
 		colors.Background, colors.CursorText = colors.Editor, colors.Editor
