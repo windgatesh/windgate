@@ -18,6 +18,8 @@ type Account struct {
 	Issuer   string `json:"issuer,omitempty"`
 	ClientID string `json:"clientId,omitempty"`
 	Subject  string `json:"subject,omitempty"`
+	Mode     string `json:"mode,omitempty"`
+	Company  string `json:"company,omitempty"`
 }
 
 type SyncState struct {

@@ -45,7 +45,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/windgatesh/glyphs v0.0.0
-	github.com/windgatesh/keep v0.0.0-20270101125821-92f3f3e1fa89
+	github.com/windgatesh/keep v0.0.0-20270101131204-6b4fd53db229
 	github.com/windgatesh/pty v0.0.0
 	github.com/windgatesh/tlpconv v0.1.1
 	github.com/windgatesh/vt v0.0.0

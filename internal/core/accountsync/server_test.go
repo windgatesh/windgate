@@ -74,7 +74,7 @@ func localServer(t *testing.T) string {
 	t.Cleanup(func() { pool.Close() })
 	listening := httptest.NewUnstartedServer(nil)
 	address := "http://" + listening.Listener.Addr().String()
-	config := server.Config{URL: address, Accounts: true, TokenLifetime: testLifetime}
+	config := server.Config{Mode: server.Business, Organization: "Acme", URL: address, Accounts: true, TokenLifetime: testLifetime}
 	vaults, err := server.New(t.Context(), server.Options{Config: config, Pool: pool, Log: slog.New(slog.DiscardHandler)})
 
 	if err != nil {
@@ -412,4 +412,17 @@ func TestSigningInAgainKeepsTheKey(t *testing.T) {
 	}
 
 	syncNow(t, syncer)
+}
+
+func TestAccountsSayWhoseServerTheyUse(t *testing.T) {
+	if os.Getenv(envLiveServer) != "" {
+		t.Skip("the live server has its own name")
+	}
+
+	address, provider := testServer(t)
+	store, _ := person{"ana"}.device(t, address, provider)
+
+	if got := StoreName(*store.Sync().Account); got != "Company · Acme" {
+		t.Fatalf("got %q, want the company", got)
+	}
 }

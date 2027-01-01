@@ -422,7 +422,7 @@ func (dialog *Dialog) serverRows(page page) []layout.Widget {
 	})}
 
 	for index, provider := range panel.providers {
-		rows = append(rows, page.item(provider.Name, "", func(gtx Context) Dimensions {
+		rows = append(rows, page.item(provider.Name, sso.Place(panel.server, provider.Mode, provider.Company), func(gtx Context) Dimensions {
 			return ui.Button(gtx, &panel.enter[index], kit.Primary, nil, "Sign in")
 		}))
 	}
