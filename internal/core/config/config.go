@@ -1,11 +1,13 @@
 package config
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var legacyDirs = []string{"Boreal"}
@@ -16,6 +18,7 @@ const (
 	settingsFile  = "settings.json"
 	schemesFolder = "themes"
 	imagesFolder  = "backgrounds"
+	pluginTheme   = "/"
 )
 
 const (
@@ -114,6 +117,8 @@ type Settings struct {
 	WindowsHello     bool `json:"windowsHello"`
 	TaskbarHosts     bool `json:"taskbarHosts"`
 
+	AvatarSeed string `json:"avatarSeed"`
+
 	SFTPOnConnect  bool   `json:"sftpOnConnect"`
 	SFTPSort       string `json:"sftpSort"`
 	SFTPReverse    bool   `json:"sftpReverse"`
@@ -132,13 +137,14 @@ const designVersion = 3
 
 var uploadEffects = map[string]struct{}{UploadGlow: {}, UploadDecode: {}, UploadType: {}, UploadWave: {}, UploadScan: {}, UploadBlocks: {}, UploadCount: {}, UploadRing: {}, UploadLine: {}, UploadNone: {}}
 
-var themes = map[string]struct{}{"carbon": {}, "graphite": {}, "midnight": {}, "paper": {}, "catppuccin": {}, "rosepine": {}, "nord": {}, "everforest": {}, "gruvbox": {}, "tokyonight": {}, "latte": {}, "dawn": {}}
+var themes = map[string]struct{}{"northlight": {}, "carbon": {}, "graphite": {}, "midnight": {}, "paper": {}, "catppuccin": {}, "rosepine": {}, "nord": {}, "everforest": {}, "gruvbox": {}, "tokyonight": {}, "latte": {}, "dawn": {}}
 
 var renamedThemes = map[string]string{"ember": "gruvbox", "tide": "tokyonight", "moss": "everforest", "dusk": "catppuccin", "bloom": "latte"}
 
 func Defaults() Settings {
 	return Settings{
 		Theme:        "midnight",
+		AvatarSeed:   NewAvatarSeed(),
 		FontSize:     13,
 		LineHeight:   1.2,
 		CursorStyle:  CursorBlock,
@@ -286,6 +292,10 @@ func Save(settings Settings) error {
 func (settings Settings) sanitized() Settings {
 	preferences := Defaults()
 
+	if settings.AvatarSeed == "" {
+		settings.AvatarSeed = NewAvatarSeed()
+	}
+
 	if settings.DesignVersion < designVersion {
 		if settings.Theme == "light" {
 			settings.Theme = "paper"
@@ -300,7 +310,7 @@ func (settings Settings) sanitized() Settings {
 		settings.Theme = name
 	}
 
-	if _, ok := themes[settings.Theme]; !ok {
+	if _, ok := themes[settings.Theme]; !ok && !strings.Contains(settings.Theme, pluginTheme) {
 		settings.Theme = preferences.Theme
 	}
 
@@ -372,4 +382,8 @@ func writeAtomic(path string, data []byte) error {
 
 func WriteAtomic(path string, data []byte) error {
 	return writeAtomic(path, data)
+}
+
+func NewAvatarSeed() string {
+	return rand.Text()
 }

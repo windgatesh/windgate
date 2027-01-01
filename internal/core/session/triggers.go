@@ -9,6 +9,8 @@ import (
 
 const maxTriggerLine = 4096
 
+var alternateScreens = map[int]struct{}{47: {}, 1047: {}, 1049: {}}
+
 type Rule struct {
 	ID string
 	Re *regexp.Regexp
@@ -29,6 +31,9 @@ type lineMatcher struct {
 	wasTyped bool
 	fired    map[string]struct{}
 	hits     []hit
+	lines    []string
+	onLine   func(string)
+	fullView bool
 }
 
 func (session *Session) SetTriggers(rules []Rule, on func(Rule, string)) {
@@ -40,7 +45,22 @@ func (matcher *lineMatcher) set(rules []Rule, on func(Rule, string)) {
 	defer matcher.mu.Unlock()
 
 	matcher.rules, matcher.on = rules, on
+	matcher.prepare()
+}
 
+func (session *Session) SetLines(on func(string)) {
+	session.matcher.listen(on)
+}
+
+func (matcher *lineMatcher) listen(on func(string)) {
+	matcher.mu.Lock()
+	defer matcher.mu.Unlock()
+
+	matcher.onLine = on
+	matcher.prepare()
+}
+
+func (matcher *lineMatcher) prepare() {
 	if matcher.parser == nil {
 		matcher.parser = parser.New(matcher)
 		matcher.fired = map[string]struct{}{}
@@ -57,7 +77,7 @@ func (matcher *lineMatcher) typed() {
 func (matcher *lineMatcher) feed(data []byte) {
 	matcher.mu.Lock()
 
-	if len(matcher.rules) == 0 {
+	if len(matcher.rules) == 0 && matcher.onLine == nil {
 		matcher.mu.Unlock()
 		return
 	}
@@ -65,11 +85,16 @@ func (matcher *lineMatcher) feed(data []byte) {
 	matcher.parser.Feed(data)
 	matcher.check()
 	hits, on := matcher.hits, matcher.on
-	matcher.hits = nil
+	lines, onLine := matcher.lines, matcher.onLine
+	matcher.hits, matcher.lines = nil, nil
 	matcher.mu.Unlock()
 
 	for _, hit := range hits {
 		on(hit.rule, hit.line)
+	}
+
+	for _, line := range lines {
+		onLine(line)
 	}
 }
 
@@ -87,6 +112,14 @@ func (matcher *lineMatcher) check() {
 
 		matcher.fired[rule.ID] = struct{}{}
 		matcher.hits = append(matcher.hits, hit{rule: rule, line: line})
+	}
+}
+
+func (matcher *lineMatcher) finish() {
+	matcher.check()
+
+	if matcher.onLine != nil && !matcher.fullView && len(matcher.line) > 0 {
+		matcher.lines = append(matcher.lines, string(matcher.line))
 	}
 }
 
@@ -109,7 +142,7 @@ func (matcher *lineMatcher) Print(letter rune) {
 func (matcher *lineMatcher) Execute(value byte) {
 	switch value {
 	case '\n':
-		matcher.check()
+		matcher.finish()
 		matcher.restart()
 		matcher.wasTyped = false
 	case '\r':
@@ -123,7 +156,26 @@ func (matcher *lineMatcher) Execute(value byte) {
 	}
 }
 
-func (matcher *lineMatcher) CSI(*parser.Params, []byte, byte) {}
+func (matcher *lineMatcher) CSI(params *parser.Params, inter []byte, final byte) {
+	switch final {
+	case 'H', 'f':
+		if len(inter) == 0 && params.Get(1, 1) == 1 {
+			matcher.finish()
+			matcher.line = matcher.line[:0]
+			matcher.cr = false
+		}
+	case 'h', 'l':
+		if string(inter) != "?" {
+			return
+		}
+
+		for index := range params.Len() {
+			if _, ok := alternateScreens[params.Raw(index)]; ok {
+				matcher.fullView = final == 'h'
+			}
+		}
+	}
+}
 
 func (matcher *lineMatcher) ESC([]byte, byte) {}
 

@@ -167,7 +167,7 @@ func (dialog *Dialog) securityPage(app base.Host, page page) []layout.FlexChild 
 
 	switch {
 	case canLock:
-		lock = append(lock, page.item("Lock automatically", "After this long without using Windgate.", page.choose(&section.lockAfter, lockAfterLabels)))
+		lock = append(lock, page.item("Lock when idle", "", page.choose(&section.lockAfter, lockAfterLabels)))
 
 		if sessionlock.Supported {
 			lock = append(lock, page.item("Lock with "+vault.System, "Also lock when "+vault.System+" locks the session.", page.toggle(&section.lockOnSystem)))

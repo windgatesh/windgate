@@ -175,7 +175,7 @@ func (editor *Editor) collect() (vault.Host, bool) {
 		}
 	}
 
-	if host.Address == "" || host.Username == "" || !sshx.LocalAgentPath(host.Agent) {
+	if editor.missing() != nil || !sshx.LocalAgentPath(host.Agent) {
 		return host, false
 	}
 
@@ -184,18 +184,69 @@ func (editor *Editor) collect() (vault.Host, bool) {
 		return host, false
 	}
 
-	if host.Port <= 0 || host.Port > 65535 {
+	if host.Port == 0 {
 		host.Port = 22
 	}
 
 	return host, true
 }
 
-func (editor *Editor) submit(app base.Host, connect bool) bool {
+func (editor *Editor) problem(ed *widget.Editor) string {
+	text := strings.TrimSpace(ed.Text())
+
+	switch {
+	case ed == &editor.address && text == "":
+		return "Enter the server's address"
+	case ed == &editor.user && text == "":
+		return "Enter the username"
+	case ed == &editor.port && text != "" && !dialogs.ValidPort(text):
+		return "Use a port from 1 to 65535"
+	}
+
+	return ""
+}
+
+func (editor *Editor) wrong(ed *widget.Editor) bool {
+	return editor.invalid && editor.problem(ed) != ""
+}
+
+func (editor *Editor) shownProblem(ed *widget.Editor) string {
+	if !editor.invalid || editor.missing() != ed {
+		return ""
+	}
+
+	return editor.problem(ed)
+}
+
+func (editor *Editor) missing() *widget.Editor {
+	for _, ed := range []*widget.Editor{&editor.address, &editor.port, &editor.user} {
+		if editor.problem(ed) != "" {
+			return ed
+		}
+	}
+
+	return nil
+}
+
+func (editor *Editor) pointOut(gtx Context) {
+	if ed := editor.missing(); ed != nil {
+		editor.list.Position = layout.Position{}
+		gtx.Execute(key.FocusCmd{Tag: ed})
+		return
+	}
+
+	if !sshx.LocalAgentPath(strings.TrimSpace(editor.agent.path.Text())) {
+		editor.auth.Value = slices.Index(authMethods, vault.AuthAgent)
+		gtx.Execute(key.FocusCmd{Tag: &editor.agent.path})
+	}
+}
+
+func (editor *Editor) submit(app base.Host, gtx Context, connect bool) bool {
 	host, ok := editor.collect()
 
 	if !ok {
 		editor.invalid = true
+		editor.pointOut(gtx)
 		return false
 	}
 
@@ -222,11 +273,11 @@ func (editor *Editor) Layout(gtx Context) bool {
 	ui := app.Kit()
 	th := app.Kit().Th
 
-	if editor.save.Clicked(gtx) && editor.submit(app, false) {
+	if editor.save.Clicked(gtx) && editor.submit(app, gtx, false) {
 		return true
 	}
 
-	if editor.saveConnect.Clicked(gtx) && editor.submit(app, true) {
+	if editor.saveConnect.Clicked(gtx) && editor.submit(app, gtx, true) {
 		return true
 	}
 
@@ -251,7 +302,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 				editor.agent.load(editor.agent.chosen())
 			}
 
-			if _, ok := ev.(widget.SubmitEvent); ok && editor.submit(app, false) {
+			if _, ok := ev.(widget.SubmitEvent); ok && editor.submit(app, gtx, false) {
 				return true
 			}
 		}
@@ -337,20 +388,20 @@ func (editor *Editor) Layout(gtx Context) bool {
 			return layout.Flex{}.Layout(gtx,
 				layout.Flexed(1, func(gtx Context) Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, field("Address", func(gtx Context) Dimensions {
-						return ui.Field(gtx, &editor.address, kit.FieldOpts{Hint: "example.com or 10.0.0.5", Invalid: editor.invalid && strings.TrimSpace(editor.address.Text()) == ""})
+						return ui.Field(gtx, &editor.address, kit.FieldOpts{Hint: "example.com or 10.0.0.5", Invalid: editor.wrong(&editor.address), Problem: editor.shownProblem(&editor.address)})
 					}))
 				}),
 				layout.Rigid(kit.Gap(8)),
 				layout.Rigid(func(gtx Context) Dimensions {
 					gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(72), gtx.Dp(72)
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, field("Port", func(gtx Context) Dimensions {
-						return ui.Field(gtx, &editor.port, kit.FieldOpts{Hint: "22"})
+						return ui.Field(gtx, &editor.port, kit.FieldOpts{Hint: "22", Invalid: editor.wrong(&editor.port), Problem: editor.shownProblem(&editor.port)})
 					}))
 				}),
 			)
 		}),
 		field("Username", func(gtx Context) Dimensions {
-			return ui.Field(gtx, &editor.user, kit.FieldOpts{Hint: "e.g. root", Invalid: editor.invalid && strings.TrimSpace(editor.user.Text()) == ""})
+			return ui.Field(gtx, &editor.user, kit.FieldOpts{Hint: "e.g. root", Invalid: editor.wrong(&editor.user), Problem: editor.shownProblem(&editor.user)})
 		}),
 		field("Label", func(gtx Context) Dimensions {
 			return ui.Field(gtx, &editor.label, kit.FieldOpts{Hint: "Display name (optional)"})
@@ -420,15 +471,11 @@ func (editor *Editor) Layout(gtx Context) bool {
 			return editor.more.Layout(gtx, func(gtx Context) Dimensions {
 				hv := ui.Hover(gtx, kit.Key(&editor.more, 0), editor.more.Hovered())
 				fg := kit.Lerp(th.TextMuted, th.Text, hv)
-				ic := icons.ChevronRight
-
-				if editor.expanded {
-					ic = icons.ExpandMore
-				}
+				opened := ui.Animated(gtx, kit.Key(&editor.more, chevronKey), kit.B2F(editor.expanded), kit.Slow)
 
 				return layout.Inset{Left: 4, Top: 4, Bottom: 4}.Layout(gtx, func(gtx Context) Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx Context) Dimensions { return ic.Layout(gtx, 16, fg) }),
+						layout.Rigid(func(gtx Context) Dimensions { return chevron(gtx, opened, fg) }),
 						layout.Rigid(kit.Gap(6)),
 						layout.Rigid(func(gtx Context) Dimensions {
 							return ui.Label(gtx, kit.TextStyle{Color: fg, Weight: font.Medium}, "More options")
@@ -439,55 +486,64 @@ func (editor *Editor) Layout(gtx Context) bool {
 		})
 	})
 
-	children := []layout.FlexChild{connection, card("Authentication", authRows...), moreToggle}
+	authentication := layout.Rigid(func(gtx Context) Dimensions {
+		owner := authOwner{editor: editor, method: editor.auth.Value}
+		return ui.Appear(gtx, owner, func(gtx Context) Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, card("Authentication", authRows...))
+		})
+	})
+	children := []layout.FlexChild{connection, authentication, moreToggle}
+	extra := []layout.FlexChild{
+		card("Organization",
+			field("Folder", editor.folderField),
+			field("Tags", func(gtx Context) Dimensions { return ui.Field(gtx, &editor.tags, kit.FieldOpts{Hint: "web, db"}) }),
+		),
+		card("Advanced",
+			field("Jump host", func(gtx Context) Dimensions { return ui.Select(gtx, &editor.jump, jumpNames) }),
+			field("Proxy command", func(gtx Context) Dimensions {
+				if editor.jump.Value != 0 {
+					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, "Not used while a jump host is set.")
+				}
 
-	if editor.expanded {
-		children = append(children,
-			card("Organization",
-				field("Folder", editor.folderField),
-				field("Tags", func(gtx Context) Dimensions { return ui.Field(gtx, &editor.tags, kit.FieldOpts{Hint: "web, db"}) }),
-			),
-			card("Advanced",
-				field("Jump host", func(gtx Context) Dimensions { return ui.Select(gtx, &editor.jump, jumpNames) }),
-				field("Proxy command", func(gtx Context) Dimensions {
-					if editor.jump.Value != 0 {
-						return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, "Not used while a jump host is set.")
-					}
-
-					return ui.Field(gtx, &editor.proxy, kit.FieldOpts{Hint: "e.g. cloudflared access ssh --hostname %h", Mono: true})
-				}),
-				field("tmux session", func(gtx Context) Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(func(gtx Context) Dimensions {
-							return ui.Field(gtx, &editor.tmux, kit.FieldOpts{Hint: "e.g. main", Mono: true})
-						}),
-						layout.Rigid(kit.Gap(4)),
-						layout.Rigid(func(gtx Context) Dimensions {
-							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 3}, "Attaches to this tmux session, or creates it, so a reconnect brings back where you were. Run on connect only runs when the session is created. Leave empty for a plain shell.")
-						}),
-					)
-				}),
-				field("Run on connect", func(gtx Context) Dimensions {
-					return ui.Field(gtx, &editor.startup, kit.FieldOpts{Hint: "e.g. cd /srv/app", Mono: true})
-				}),
-				field("SFTP on connect", func(gtx Context) Dimensions {
-					return ui.Segmented(gtx, &editor.sftp, []string{"Default", "Always", "Never"})
-				}),
-				field("SFTP folder", func(gtx Context) Dimensions {
-					return ui.Field(gtx, &editor.sftpDir, kit.FieldOpts{Hint: "e.g. /var/www (home if empty)", Mono: true})
-				}),
-				field("", func(gtx Context) Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(func(gtx Context) Dimensions { return ui.Checkbox(gtx, &editor.forward, "Forward my SSH agent") }),
-						layout.Rigid(kit.Gap(4)),
-						layout.Rigid(func(gtx Context) Dimensions {
-							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 3}, "Lets this server use your local keys. Only for servers you trust.")
-						}),
-					)
-				}),
-			),
-		)
+				return ui.Field(gtx, &editor.proxy, kit.FieldOpts{Hint: "e.g. cloudflared access ssh --hostname %h", Mono: true})
+			}),
+			field("tmux session", func(gtx Context) Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx Context) Dimensions {
+						return ui.Field(gtx, &editor.tmux, kit.FieldOpts{Hint: "e.g. main", Mono: true})
+					}),
+					layout.Rigid(kit.Gap(4)),
+					layout.Rigid(func(gtx Context) Dimensions {
+						return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 3}, "Attaches to this tmux session, or creates it, so a reconnect brings back where you were. Run on connect only runs when the session is created. Leave empty for a plain shell.")
+					}),
+				)
+			}),
+			field("Run on connect", func(gtx Context) Dimensions {
+				return ui.Field(gtx, &editor.startup, kit.FieldOpts{Hint: "e.g. cd /srv/app", Mono: true})
+			}),
+			field("SFTP on connect", func(gtx Context) Dimensions {
+				return ui.Segmented(gtx, &editor.sftp, []string{"Default", "Always", "Never"})
+			}),
+			field("SFTP folder", func(gtx Context) Dimensions {
+				return ui.Field(gtx, &editor.sftpDir, kit.FieldOpts{Hint: "e.g. /var/www (home if empty)", Mono: true})
+			}),
+			field("", func(gtx Context) Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx Context) Dimensions { return ui.Checkbox(gtx, &editor.forward, "Forward my SSH agent") }),
+					layout.Rigid(kit.Gap(4)),
+					layout.Rigid(func(gtx Context) Dimensions {
+						return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 3}, "Lets this server use your local keys. Only for servers you trust.")
+					}),
+				)
+			}),
+		),
 	}
+
+	children = append(children, layout.Rigid(func(gtx Context) Dimensions {
+		return ui.Reveal(gtx, &editor.expanded, editor.expanded, func(gtx Context) Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, extra...)
+		})
+	}))
 
 	preview := strings.TrimSpace(editor.user.Text())
 
@@ -507,7 +563,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 				all := append([]layout.FlexChild{layout.Rigid(func(gtx Context) Dimensions {
 					return layout.Inset{Bottom: 18}.Layout(gtx, func(gtx Context) Dimensions {
 						if preview == "" {
-							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextFaint}, "Fill in the address and username to connect.")
+							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextFaint, Mono: true}, "user@host")
 						}
 
 						return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, Mono: true, MaxLines: 1}, preview)
@@ -578,4 +634,11 @@ func (editor *Editor) SetAuth(method int) {
 
 func (editor *Editor) KeyIndex() int {
 	return editor.key.Value
+}
+
+const chevronKey = 100
+
+type authOwner struct {
+	editor *Editor
+	method int
 }

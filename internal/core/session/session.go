@@ -179,6 +179,10 @@ func (session *Session) State() (State, error) {
 }
 
 func (session *Session) Title() string {
+	if session.Kind == SSH && session.title != "" {
+		return session.title
+	}
+
 	title := session.term.Title()
 
 	if lt := strings.ToLower(title); title == "" || strings.HasSuffix(lt, ".exe") || strings.Contains(lt, ".exe - ") {

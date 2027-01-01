@@ -16,13 +16,13 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
-	"gioui.org/widget"
 	"gioui.org/widget/material"
 
 	"github.com/windgatesh/windgate/internal/common/fonts"
 	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/common/shape"
 	"github.com/windgatesh/windgate/internal/common/theme"
+	"github.com/windgatesh/windgate/internal/core/privacy"
 )
 
 type (
@@ -41,11 +41,13 @@ type Kit struct {
 	Shaper *text.Shaper
 	Mat    *material.Theme
 	Exit   float32
+	Floor  Floor
 
 	anims  map[animKey]*Anim
 	pruned time.Time
 
 	pointer f32.Point
+	frame   uint64
 	window  image.Point
 	tip     tooltipState
 
@@ -53,7 +55,8 @@ type Kit struct {
 	presses int
 	active  time.Time
 
-	Redact func(string) string
+	HideIPs bool
+	covers  map[color.NRGBA]paint.ImageOp
 }
 
 func New(th *theme.Theme, shaper *text.Shaper) *Kit {
@@ -96,10 +99,6 @@ type TextStyle struct {
 }
 
 func (ui *Kit) Label(gtx Context, st TextStyle, value string) Dimensions {
-	if ui.Redact != nil {
-		value = ui.Redact(value)
-	}
-
 	if st.Size == 0 {
 		st.Size = ui.Th.TextSize
 	}
@@ -128,13 +127,18 @@ func (ui *Kit) Label(gtx Context, st TextStyle, value string) Dimensions {
 		gtx.Constraints.Min.X = 0
 	}
 
-	mat := op.Record(gtx.Ops)
-	paint.ColorOp{Color: st.Color}.Add(gtx.Ops)
-	call := mat.Stop()
-
-	dims := widget.Label{MaxLines: st.MaxLines, Alignment: st.Align}.Layout(gtx, ui.Shaper, face, st.Size, value, call)
+	dims := ui.label(gtx, st, face, value)
 	dims.Size.X = max(dims.Size.X, minX)
 	return dims
+}
+
+func (ui *Kit) label(gtx Context, style TextStyle, face font.Font, value string) Dimensions {
+	if !ui.HideIPs || !privacy.HasIP(value) {
+		return ui.drawLabel(gtx, style, face, value)
+	}
+
+	shown, spans := privacy.Disguise(value)
+	return ui.coveredLabel(gtx, style, face, shown, spans)
 }
 
 func (ui *Kit) Text(gtx Context, value string) Dimensions {
@@ -316,6 +320,7 @@ func (ui *Kit) SectionTitle(gtx Context, value string) Dimensions {
 }
 
 func (ui *Kit) ReadPointer(gtx Context) {
+	ui.frame++
 	ui.window = gtx.Constraints.Max
 
 	for {

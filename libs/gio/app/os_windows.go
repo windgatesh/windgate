@@ -54,6 +54,15 @@ type window struct {
 	// frameDims stores the last seen window frame width and height.
 	frameDims image.Point
 	loop      *eventLoop
+
+	// fullscreen is set while the window covers its whole monitor, and
+	// restore is the placement to go back to afterwards.
+	fullscreen bool
+	restore    windows.WindowPlacement
+	// placed is set once the window has been fitted to its monitor.
+	placed bool
+	// mouseHeld is set while a mouse button is down.
+	mouseHeld bool
 }
 
 const _WM_WAKEUP = windows.WM_USER + iota
@@ -89,6 +98,10 @@ func osMain() {
 	select {}
 }
 
+// BeforeShow, if set, is called with the handle of every new window before the
+// window is first shown. It runs on the thread of the window.
+var BeforeShow func(hwnd uintptr)
+
 func newWindow(win *callbacks, options []Option) {
 	done := make(chan struct{})
 	go func() {
@@ -116,6 +129,9 @@ func newWindow(win *callbacks, options []Option) {
 		}
 		winMap.Store(w.hwnd, w)
 		defer winMap.Delete(w.hwnd)
+		if BeforeShow != nil {
+			BeforeShow(uintptr(w.hwnd))
+		}
 		w.Configure(options)
 		w.ProcessEvent(Win32ViewEvent{HWND: uintptr(w.hwnd)})
 		windows.SetForegroundWindow(w.hwnd)
@@ -240,6 +256,8 @@ func (w *window) update() {
 	)
 	style := windows.GetWindowLong(w.hwnd, windows.GWL_STYLE)
 	switch {
+	case w.fullscreen:
+		w.config.Mode = Fullscreen
 	case p.IsMaximized() && style&windows.WS_OVERLAPPEDWINDOW != 0:
 		w.config.Mode = Maximized
 	case p.IsMaximized():
@@ -275,6 +293,10 @@ func windowProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr
 	case windows.WM_DPICHANGED:
 		// Windows provides a rectangle scaled for the new monitor DPI.
 		r := (*windows.Rect)(unsafe.Pointer(lParam))
+		if w.fullscreen {
+			w.coverMonitor(*r)
+			return 0
+		}
 		windows.SetWindowPos(
 			w.hwnd,
 			0,
@@ -285,6 +307,10 @@ func windowProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr
 			windows.SWP_NOACTIVATE|windows.SWP_NOZORDER,
 		)
 		return 0
+	case windows.WM_DISPLAYCHANGE:
+		if w.fullscreen {
+			w.coverMonitor(windows.GetWindowRect(w.hwnd))
+		}
 	case windows.WM_ERASEBKGND:
 		// Avoid flickering between GPU content and background color.
 		return windows.TRUE
@@ -381,6 +407,10 @@ func windowProc(hwnd syscall.Handle, msg uint32, wParam, lParam uintptr) uintptr
 		}
 		// No client areas; we draw decorations ourselves.
 		if wParam != 1 {
+			return 0
+		}
+		if w.fullscreen {
+			// The window already has the size of the monitor.
 			return 0
 		}
 		// lParam contains an NCCALCSIZE_PARAMS for us to adjust.
@@ -661,12 +691,20 @@ func (w *window) pointerUpdate(pi windows.PointerInfo, pid pointer.ID, kind poin
 	np := windows.Point{X: int32(x), Y: int32(y)}
 	windows.ScreenToClient(w.hwnd, &np)
 	p := f32.Point{X: float32(np.X), Y: float32(np.Y)}
+	btns := getPointerButtons(pi)
+	if src == pointer.Mouse {
+		// Another window, such as a screenshot tool, took the release.
+		if kind == pointer.Move && btns == 0 && w.mouseHeld {
+			w.ProcessEvent(pointer.Event{Kind: pointer.Cancel})
+		}
+		w.mouseHeld = btns != 0
+	}
 	w.ProcessEvent(pointer.Event{
 		Kind:      kind,
 		Source:    src,
 		Position:  p,
 		PointerID: pid,
-		Buttons:   getPointerButtons(pi),
+		Buttons:   btns,
 		Time:      windows.GetMessageTime(),
 		Modifiers: getModifiers(),
 	})
@@ -867,6 +905,23 @@ func (w *window) Configure(options []Option) {
 	w.config.MaxSize = cnf.MaxSize
 	windows.SetWindowText(w.hwnd, cnf.Title)
 
+	if cnf.Mode == Fullscreen {
+		w.config.TopMost = cnf.TopMost
+		w.enterFullscreen()
+		return
+	}
+	if w.fullscreen {
+		if cnf.Mode == Minimized {
+			windows.ShowWindow(w.hwnd, windows.SW_SHOWMINIMIZED)
+			return
+		}
+		resized := cnf.Size != w.config.Size
+		w.leaveFullscreen(cnf)
+		if cnf.Mode != Windowed || !resized {
+			return
+		}
+	}
+
 	style := windows.GetWindowLong(w.hwnd, windows.GWL_STYLE)
 	var showMode int32
 	var x, y, width, height int32
@@ -917,12 +972,23 @@ func (w *window) Configure(options []Option) {
 			// Enable drop shadows when we draw decorations.
 			windows.DwmExtendFrameIntoClientArea(w.hwnd, windows.Margins{-1, -1, -1, -1})
 		}
-
-	case Fullscreen:
-		swpStyle |= windows.SWP_NOMOVE | windows.SWP_NOSIZE
-		showMode = windows.SW_SHOWMAXIMIZED
+		if !w.placed {
+			w.placed = true
+			x, y, width, height = fitMonitor(wr, width, height)
+		}
 	}
 
+	style = frameStyle(style, cnf)
+
+	// Note: these invocation all trigger the windows callback method which may process a pending system.ActionCenter
+	// action, so SetWindowPos should come first so as to not "overwrite" system.ActionCenter.
+	windows.SetWindowPos(w.hwnd, hwndAfter, x, y, width, height, swpStyle)
+	windows.SetWindowLong(w.hwnd, windows.GWL_STYLE, style)
+	windows.ShowWindow(w.hwnd, showMode)
+}
+
+// frameStyle adjusts the style of a window that has a frame.
+func frameStyle(style uintptr, cnf Config) uintptr {
 	// Disable the maximize button if MaxSize is set.
 	if cnf.MaxSize != (image.Point{}) {
 		style &^= windows.WS_MAXIMIZEBOX
@@ -935,12 +1001,60 @@ func (w *window) Configure(options []Option) {
 	if !cnf.Decorated {
 		style &^= windows.WS_SYSMENU
 	}
+	return style
+}
 
-	// Note: these invocation all trigger the windows callback method which may process a pending system.ActionCenter
-	// action, so SetWindowPos should come first so as to not "overwrite" system.ActionCenter.
-	windows.SetWindowPos(w.hwnd, hwndAfter, x, y, width, height, swpStyle)
-	windows.SetWindowLong(w.hwnd, windows.GWL_STYLE, style)
-	windows.ShowWindow(w.hwnd, showMode)
+// fitMonitor returns the position and size of a new window at r, shrunk and
+// moved to fit the work area of its monitor.
+func fitMonitor(r windows.Rect, width, height int32) (int32, int32, int32, int32) {
+	mi, ok := windows.GetMonitorInfo(r, windows.MONITOR_DEFAULTTONEAREST)
+	if !ok {
+		return r.Left, r.Top, width, height
+	}
+	area := mi.WorkArea
+	width = min(width, area.Right-area.Left)
+	height = min(height, area.Bottom-area.Top)
+	x := max(area.Left, min(r.Left, area.Right-width))
+	y := max(area.Top, min(r.Top, area.Bottom-height))
+	return x, y, width, height
+}
+
+func (w *window) enterFullscreen() {
+	if w.fullscreen {
+		return
+	}
+	w.placed = true
+	w.restore = windows.GetWindowPlacement(w.hwnd)
+	w.fullscreen = true
+	style := windows.GetWindowLong(w.hwnd, windows.GWL_STYLE)
+	windows.SetWindowLong(w.hwnd, windows.GWL_STYLE, style&^(windows.WS_OVERLAPPEDWINDOW|windows.WS_MAXIMIZE))
+	w.coverMonitor(windows.GetWindowRect(w.hwnd))
+	windows.ShowWindow(w.hwnd, windows.SW_SHOW)
+}
+
+// leaveFullscreen puts the window back where it was, maximized if cnf says so.
+func (w *window) leaveFullscreen(cnf Config) {
+	w.fullscreen = false
+	style := windows.GetWindowLong(w.hwnd, windows.GWL_STYLE) | windows.WS_OVERLAPPEDWINDOW
+	windows.SetWindowLong(w.hwnd, windows.GWL_STYLE, frameStyle(style, cnf))
+	w.restore.SetShow(windows.SW_SHOWNORMAL)
+	if cnf.Mode == Maximized {
+		w.restore.SetShow(windows.SW_SHOWMAXIMIZED)
+	}
+	windows.SetWindowPlacement(w.hwnd, &w.restore)
+	windows.SetWindowPos(w.hwnd, 0, 0, 0, 0, 0,
+		windows.SWP_NOMOVE|windows.SWP_NOSIZE|windows.SWP_NOZORDER|windows.SWP_NOOWNERZORDER|windows.SWP_FRAMECHANGED)
+}
+
+// coverMonitor resizes the window to the whole monitor nearest to r.
+func (w *window) coverMonitor(r windows.Rect) {
+	mi, ok := windows.GetMonitorInfo(r, windows.MONITOR_DEFAULTTONEAREST)
+	if !ok {
+		return
+	}
+	area := mi.Monitor
+	windows.SetWindowPos(w.hwnd, 0, area.Left, area.Top, area.Right-area.Left, area.Bottom-area.Top,
+		windows.SWP_NOZORDER|windows.SWP_NOOWNERZORDER|windows.SWP_FRAMECHANGED)
 }
 
 func (w *window) WriteClipboard(mime string, s []byte) {

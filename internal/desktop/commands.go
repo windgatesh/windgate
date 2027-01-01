@@ -47,14 +47,16 @@ func (app *App) paletteEntries() []palette.Entry {
 		{"New snippet", "", icons.Snippet, func() { app.OpenIn(app.tools.snippets, snippets.NewEditor(app, vault.Snippet{})) }},
 		{"Split right", "Ctrl+Shift+D", icons.SplitRight, func() { app.ws.split(app, true) }},
 		{"Split down", "Ctrl+Shift+E", icons.SplitDown, func() { app.ws.split(app, false) }},
+		{"Full screen", fullscreenShortcut, icons.Fullscreen, app.toggleFullscreen},
 		{"Broadcast input to this tab", "Ctrl+Shift+B", icons.ArrowsOutline, app.toggleActiveBroadcast},
 		{"Find in terminal", "Ctrl+Shift+F", icons.Search, func() {
 			if pn := app.ws.activePane(); pn != nil {
-				app.hideSettings()
+				app.hidePage()
 				pn.view.OpenSearch()
 			}
 		}},
 		{"Open SFTP", "Alt+6", icons.Folder, func() { app.tools.show(app, app.tools.sftp) }},
+		{"Marketplace", "Alt+7", icons.Store, app.ShowMarket},
 		{"Settings", "Ctrl+Alt+S", icons.Settings, func() { app.OpenSettings() }},
 		{"Lock Windgate", "Ctrl+Shift+L", icons.Lock, app.LockVault},
 		{"Show the introduction", "", icons.Info, func() { app.Open(onboarding.New(app)) }},
@@ -67,12 +69,11 @@ func (app *App) paletteEntries() []palette.Entry {
 		out = append(out, palette.Entry{Section: "Actions", Title: act.title, Detail: keys.Label(act.detail), Icon: act.icon, Run: act.run})
 	}
 
-	for index, name := range theme.Names {
-		name := name
-		out = append(out, palette.Entry{Section: "Actions", Title: "Theme " + theme.Labels[index], Icon: icons.Tune, Run: func() { app.SetTheme(name) }})
+	for _, choice := range theme.Choices() {
+		out = append(out, palette.Entry{Section: "Actions", Title: "Theme " + choice.Label, Icon: icons.Tune, Run: func() { app.SetTheme(choice.Name) }})
 	}
 
-	return out
+	return append(out, app.pluginEntries()...)
 }
 
 func containsAny(text, chars string) bool {

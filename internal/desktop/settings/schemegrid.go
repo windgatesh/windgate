@@ -23,9 +23,7 @@ const (
 	thumbInset     = unit.Dp(10)
 	thumbLineGap   = unit.Dp(7)
 	thumbBorder    = unit.Dp(2)
-	thumbLift      = unit.Dp(3)
 	thumbOutline   = unit.Dp(1)
-	thumbTopRoom   = unit.Dp(8)
 
 	thumbOutlineAlpha = 0.45
 )
@@ -75,18 +73,17 @@ func (dialog *Dialog) schemeGrid(page page) layout.Widget {
 		cardWidth, gap := gtx.Dp(thumbWidth), gtx.Dp(thumbGap)
 		columns := max((gtx.Constraints.Max.X+gap)/(cardWidth+gap), 1)
 		cardWidth = (gtx.Constraints.Max.X - gap*(columns-1)) / columns
-		lift := gtx.Dp(thumbLift) + gtx.Dp(thumbTopRoom)
 		cardHeight := gtx.Dp(thumbHeight) + gtx.Dp(thumbLabelGap) + gtx.Sp(ui.Th.TextSizeSmall)*3/2
 		rows := (len(names) + columns - 1) / columns
 
 		for index, name := range names {
 			column, row := index%columns, index/columns
-			offset := op.Offset(image.Pt(column*(cardWidth+gap), lift+row*(cardHeight+gap))).Push(gtx.Ops)
+			offset := op.Offset(image.Pt(column*(cardWidth+gap), row*(cardHeight+gap))).Push(gtx.Ops)
 			dialog.schemeThumb(ui, gtx, index, names, name, cardWidth)
 			offset.Pop()
 		}
 
-		return Dimensions{Size: image.Pt(gtx.Constraints.Max.X, lift+rows*(cardHeight+gap)-gap)}
+		return Dimensions{Size: image.Pt(gtx.Constraints.Max.X, rows*(cardHeight+gap)-gap)}
 	})
 }
 
@@ -101,7 +98,6 @@ func (dialog *Dialog) schemeThumb(ui *kit.Kit, gtx Context, index int, names []s
 	click.Layout(gtx, func(gtx Context) Dimensions {
 		hover := ui.Hover(gtx, kit.Key(click, 0), click.Hovered())
 		chosen := ui.Animated(gtx, kit.Key(click, 1), kit.B2F(selected), kit.Normal)
-		lift := op.Offset(image.Pt(0, -int(float32(gtx.Dp(thumbLift))*max(hover, chosen)))).Push(gtx.Ops)
 		radius := gtx.Dp(th.Radius)
 		box := image.Rect(0, 0, width, height)
 		kit.RRect(gtx, box, radius, background)
@@ -133,8 +129,6 @@ func (dialog *Dialog) schemeThumb(ui *kit.Kit, gtx Context, index int, names []s
 		if chosen > 0 {
 			kit.Border(gtx, box, radius, float32(gtx.Dp(thumbBorder)), kit.Fade(th.Accent, chosen))
 		}
-
-		lift.Pop()
 
 		label := th.TextMuted
 

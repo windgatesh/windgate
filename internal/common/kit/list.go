@@ -2,17 +2,14 @@ package kit
 
 import (
 	"image"
-	"image/color"
 	"time"
 
-	"gioui.org/f32"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -20,7 +17,10 @@ import (
 	"github.com/windgatesh/windgate/internal/common/theme"
 )
 
-const doubleClick = 400 * time.Millisecond
+const (
+	doubleClick = 400 * time.Millisecond
+	rowPress    = 0.35
+)
 
 type Row struct {
 	clk       widget.Clickable
@@ -105,6 +105,7 @@ func (ui *Kit) Row(gtx Context, row *Row, rowOpts RowOpts, content Widget) Dimen
 
 		hv := ui.Hover(gtx, Key(&row.clk, keyHover), row.clk.Hovered())
 		sel := ui.Animated(gtx, Key(row, keyActive), B2F(rowOpts.Selected), Normal)
+		press := ui.Animated(gtx, Key(row, keyPress), B2F(row.clk.Pressed()), Fast)
 		selColor := th.Inactive
 
 		if rowOpts.Focused {
@@ -114,7 +115,7 @@ func (ui *Kit) Row(gtx Context, row *Row, rowOpts RowOpts, content Widget) Dimen
 		inner := image.Rect(gtx.Dp(6), 1, width-gtx.Dp(6), height-1)
 		radius := gtx.Dp(th.RadiusSmall)
 
-		if bg := Lerp(Fade(th.Hover, hv), selColor, sel); bg.A > 0 && !rowOpts.Plain {
+		if bg := Lerp(Lerp(Fade(th.Hover, hv), selColor, sel), th.Pressed, press*rowPress); bg.A > 0 && !rowOpts.Plain {
 			RRect(gtx, inner, radius, bg)
 		}
 
@@ -150,11 +151,30 @@ type ScrollList struct {
 	wheel   bool
 }
 
+func (list *ScrollList) Reveal(index int) {
+	position := list.Position
+
+	if position.Count == 0 || index < position.First || index == position.First && position.Offset > 0 {
+		list.ScrollTo(index)
+		return
+	}
+
+	last := position.First + position.Count - 1
+
+	if position.OffsetLast < 0 {
+		last--
+	}
+
+	if index > last {
+		list.ScrollBy(float32(index - last))
+	}
+}
+
 const (
 	scrollLinger     = 900 * time.Millisecond
 	smoothScrollEase = 0.28
 	smoothScrollMax  = 1 << 14
-	edgeFadeHeight   = unit.Dp(20)
+	edgeFadeHeight   = unit.Dp(32)
 )
 
 func (ui *Kit) List(gtx Context, list *ScrollList, count int, el layout.ListElement) Dimensions {
@@ -198,10 +218,17 @@ func (ui *Kit) List(gtx Context, list *ScrollList, count int, el layout.ListElem
 	st.Indicator.CornerRadius = 2
 	st.Track.MinorPadding = 2
 	st.AnchorStrategy = material.Overlay
+	macro := op.Record(gtx.Ops)
 	dims := st.Layout(gtx, count, el)
+	content := macro.Stop()
+
+	if !list.Smooth {
+		content.Add(gtx.Ops)
+	}
 
 	if list.Smooth {
-		list.edgeFades(gtx, ui.Th.Editor, dims.Size)
+		top, bottom := list.edges(gtx)
+		dissolveEdges(gtx, dims.Size, top, bottom, content)
 		pass := pointer.PassOp{}.Push(gtx.Ops)
 		event.Op(gtx.Ops, &list.wheel)
 		pass.Pop()
@@ -250,21 +277,16 @@ func (list *ScrollList) glide(gtx Context) {
 	gtx.Execute(op.InvalidateCmd{})
 }
 
-func (list *ScrollList) edgeFades(gtx Context, base color.NRGBA, size image.Point) {
+func (list *ScrollList) edges(gtx Context) (top, bottom int) {
 	height := gtx.Dp(edgeFadeHeight)
-	clear := theme.WithAlpha(base, 0)
 
 	if list.Position.First > 0 || list.Position.Offset > 0 {
-		top := clip.Rect{Max: image.Pt(size.X, height)}.Push(gtx.Ops)
-		paint.LinearGradientOp{Stop1: f32.Pt(0, 0), Color1: base, Stop2: f32.Pt(0, float32(height)), Color2: clear}.Add(gtx.Ops)
-		paint.PaintOp{}.Add(gtx.Ops)
-		top.Pop()
+		top = height
 	}
 
 	if list.Position.BeforeEnd {
-		bottom := clip.Rect{Min: image.Pt(0, size.Y-height), Max: size}.Push(gtx.Ops)
-		paint.LinearGradientOp{Stop1: f32.Pt(0, float32(size.Y)), Color1: base, Stop2: f32.Pt(0, float32(size.Y-height)), Color2: clear}.Add(gtx.Ops)
-		paint.PaintOp{}.Add(gtx.Ops)
-		bottom.Pop()
+		bottom = height
 	}
+
+	return top, bottom
 }

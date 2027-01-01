@@ -21,6 +21,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/format"
+	"github.com/windgatesh/windgate/internal/core/privacy"
 )
 
 type (
@@ -107,16 +108,12 @@ func (row Row) name(ui *kit.Kit, gtx Context) Dimensions {
 	th := ui.Th
 	name := row.Name
 
-	if ui.Redact != nil {
-		name = ui.Redact(name)
-	}
-
 	draw := func(gtx Context, value string, tint color.NRGBA) Dimensions {
 		gtx.Constraints.Min = image.Point{}
 		return ui.Label(gtx, kit.TextStyle{Weight: row.Weight, Color: tint, MaxLines: 1}, value)
 	}
 
-	if row.Done {
+	if row.Done || ui.HideIPs && privacy.HasIP(name) {
 		return draw(gtx, name, th.Text)
 	}
 

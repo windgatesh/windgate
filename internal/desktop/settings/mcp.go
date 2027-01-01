@@ -2,7 +2,6 @@ package settings
 
 import (
 	"encoding/json"
-	"image"
 	"io"
 	"os"
 	"slices"
@@ -12,10 +11,6 @@ import (
 
 	"gioui.org/io/clipboard"
 	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
-	"gioui.org/unit"
 	"gioui.org/widget"
 
 	"github.com/windgatesh/windgate/internal/common/icons"
@@ -26,9 +21,6 @@ import (
 )
 
 const (
-	mcpRevealKey    = 7
-	mcpRevealHidden = 0.001
-	mcpRevealRise   = unit.Dp(12)
 	recentActivity  = 6
 	activityRefresh = 2 * time.Second
 	hostsAll        = 0
@@ -404,26 +396,7 @@ func (dialog *Dialog) mcpPage(app base.Host, page page) []layout.FlexChild {
 }
 
 func mcpReveal(ui *kit.Kit, gtx Context, enabled *widget.Bool, groups ...layout.FlexChild) Dimensions {
-	shown := ui.Animated(gtx, kit.Key(enabled, mcpRevealKey), kit.B2F(enabled.Value), kit.Slow)
-
-	if shown <= mcpRevealHidden {
-		return Dimensions{}
-	}
-
-	macro := op.Record(gtx.Ops)
-	dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx, groups...)
-	call := macro.Stop()
-
-	if shown >= 1 {
-		call.Add(gtx.Ops)
-		return dims
-	}
-
-	height := int(float32(dims.Size.Y) * shown)
-	rise := int(float32(gtx.Dp(mcpRevealRise)) * (1 - shown))
-	defer clip.Rect{Max: image.Pt(dims.Size.X, height)}.Push(gtx.Ops).Pop()
-	defer paint.PushOpacity(gtx.Ops, shown).Pop()
-	defer op.Offset(image.Pt(0, rise)).Push(gtx.Ops).Pop()
-	call.Add(gtx.Ops)
-	return Dimensions{Size: image.Pt(dims.Size.X, height)}
+	return ui.Reveal(gtx, enabled, enabled.Value, func(gtx Context) Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, groups...)
+	})
 }

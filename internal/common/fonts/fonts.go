@@ -47,6 +47,16 @@ func LoadEmbedded() (*text.Shaper, font.Font) {
 	return text.NewShaper(text.NoSystemFonts(), text.WithCollection(faces)), font.Font{Typeface: Mono}
 }
 
+func Terminals() *text.Shaper {
+	files := make([]string, 0, len(TerminalFonts))
+
+	for _, family := range TerminalFonts {
+		files = append(files, terminalFiles[family][0])
+	}
+
+	return text.NewShaper(text.NoSystemFonts(), text.WithCollection(embedded(files)))
+}
+
 const (
 	JetBrainsMono = "JetBrains Mono"
 	FiraCode      = "Fira Code"

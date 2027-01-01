@@ -188,20 +188,22 @@ func (app *App) frame(gtx Context) {
 	app.now = gtx.Now
 	gtx.Constraints.Min = gtx.Constraints.Max
 	app.kit.ReadPointer(gtx)
-	app.kit.Redact = app.redactor()
+	app.kit.HideIPs = app.settings.HideAddresses
 
 	if app.vault.Locked() {
 		app.forgetData()
 		app.locked = true
 		app.lock.Layout(gtx)
-		app.toasts.Layout(gtx, app.kit, 0)
+		app.layFloor(gtx, 0)
+		app.toasts.Layout(gtx, app.kit)
 		return
 	}
 
 	if app.vault.NeedsPassword() {
 		app.locked = true
 		app.setup.Layout(gtx)
-		app.toasts.Layout(gtx, app.kit, 0)
+		app.layFloor(gtx, 0)
+		app.toasts.Layout(gtx, app.kit)
 		return
 	}
 
@@ -260,13 +262,22 @@ func (app *App) screen(gtx Context) {
 		}),
 		layout.Flexed(1, app.content),
 		layout.Rigid(func(gtx Context) Dimensions {
-			if stack.CanPop() || app.typing {
+			if !app.showsTabs() {
 				return Dimensions{}
 			}
 
 			return app.bottomBar(gtx)
 		}),
 	)
+}
+
+func (app *App) showsTabs() bool {
+	return !app.stack().CanPop() && !app.typing
+}
+
+func (app *App) layFloor(gtx Context, bar int) {
+	size := gtx.Constraints.Max
+	app.kit.Floor = kit.Floor{Area: image.Rect(0, size.Y-bar, size.X, size.Y), Fill: app.kit.Th.Panel}
 }
 
 func (app *App) fillScreen(top nav.Screen) {
@@ -288,7 +299,14 @@ func (app *App) fillScreen(top nav.Screen) {
 }
 
 func (app *App) overlays(gtx Context) {
-	app.toasts.Layout(gtx, app.kit, gtx.Dp(bottomBarHeight))
+	bar := gtx.Dp(bottomBarHeight)
+
+	if !app.showsTabs() {
+		bar = 0
+	}
+
+	app.layFloor(gtx, bar)
+	app.toasts.Layout(gtx, app.kit)
 
 	if sheet := app.sheet; sheet != nil && sheet.Layout(gtx, app.kit) && app.sheet == sheet {
 		app.sheet = nil

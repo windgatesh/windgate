@@ -2,6 +2,7 @@ package dialogs
 
 import (
 	"image"
+	"strconv"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -26,7 +27,12 @@ func SingleLine(eds ...*widget.Editor) {
 	}
 }
 
+const confirmLines = 6
+
 type Confirm struct {
+	Lines                  int
+	Enter                  bool
+	Kind                   kit.ButtonKind
 	ui                     *kit.Kit
 	title, message, action string
 	onOK                   func()
@@ -35,13 +41,18 @@ type Confirm struct {
 }
 
 func NewConfirm(ui *kit.Kit, title, message, action string, onOK func()) *Confirm {
-	return &Confirm{ui: ui, title: title, message: message, action: action, onOK: onOK}
+	return &Confirm{Lines: confirmLines, Kind: kit.Danger, ui: ui, title: title, message: message, action: action, onOK: onOK}
 }
 
 func (confirm *Confirm) Layout(gtx Context) bool {
 	ui := confirm.ui
+	accepted := confirm.ok.Clicked(gtx)
 
-	if confirm.ok.Clicked(gtx) {
+	if confirm.Enter && kit.Pressed(gtx, key.NameReturn) {
+		accepted = true
+	}
+
+	if accepted {
 		confirm.onOK()
 		return true
 	}
@@ -50,16 +61,14 @@ func (confirm *Confirm) Layout(gtx Context) bool {
 		return true
 	}
 
-	return ui.Dialog(gtx, &confirm.dlg, kit.DialogOpts{
-		Title: confirm.title,
-		Width: 420,
-		Body: func(gtx Context) Dimensions {
-			return ui.Label(gtx, kit.TextStyle{Color: ui.Th.TextMuted, MaxLines: 6}, confirm.message)
-		},
-		Footer: kit.Buttons(
+	return ui.Sheet(gtx, &confirm.dlg, kit.SheetOpts{
+		Title:   confirm.title,
+		Message: confirm.message,
+		Lines:   confirm.Lines,
+		Buttons: []layout.Widget{
 			func(gtx Context) Dimensions { return ui.Button(gtx, &confirm.cancel, kit.Ghost, nil, "Cancel") },
-			func(gtx Context) Dimensions { return ui.Button(gtx, &confirm.ok, kit.Danger, nil, confirm.action) },
-		),
+			func(gtx Context) Dimensions { return ui.Button(gtx, &confirm.ok, confirm.Kind, nil, confirm.action) },
+		},
 	})
 }
 
@@ -69,6 +78,7 @@ type Field struct {
 	Mono     bool
 	Multi    bool
 	Secret   bool
+	Problem  string
 	Generate func() string
 	Editor   widget.Editor
 	reveal   widget.Clickable
@@ -154,8 +164,11 @@ func (form *Form) Layout(gtx Context) bool {
 				break
 			}
 
-			if _, ok := ev.(widget.SubmitEvent); ok {
+			switch ev.(type) {
+			case widget.SubmitEvent:
 				submit = true
+			case widget.ChangeEvent:
+				field.Problem = ""
 			}
 		}
 	}
@@ -187,7 +200,7 @@ func (form *Form) Layout(gtx Context) bool {
 							return form.multiField(gtx, field)
 						}
 
-						fieldOpts := kit.FieldOpts{Hint: field.Hint, Mono: field.Mono}
+						fieldOpts := kit.FieldOpts{Hint: field.Hint, Mono: field.Mono, Problem: field.Problem}
 
 						if field.Secret {
 							ic := icons.Visibility
@@ -251,6 +264,10 @@ func (form *Form) multiField(gtx Context, field *Field) Dimensions {
 				line = th.TextFaint
 			}
 
+			if field.Problem != "" {
+				line = th.Danger
+			}
+
 			kit.Border(gtx, area, gtx.Dp(th.Radius), 1, line)
 			ui.FieldArea(gtx, &field.Editor, size)
 
@@ -261,7 +278,15 @@ func (form *Form) multiField(gtx Context, field *Field) Dimensions {
 					return ui.Editor(gtx, &field.Editor, field.Hint, true)
 				})
 			})
+			ui.ProblemTip(gtx, &field.Editor, size, field.Problem)
 			return Dimensions{Size: size}
 		}),
 	)
+}
+
+const lastPort = 65535
+
+func ValidPort(text string) bool {
+	port, err := strconv.Atoi(text)
+	return err == nil && port > 0 && port <= lastPort
 }

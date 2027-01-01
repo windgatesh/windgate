@@ -14,7 +14,7 @@ import (
 const (
 	heroPadding = unit.Dp(24)
 	heroArtGap  = unit.Dp(20)
-	heroLift    = 0.06
+	heroLift    = 0.03
 )
 
 type hero struct {
@@ -65,7 +65,7 @@ func heroCard(ui *kit.Kit, gtx Context, hero hero) Dimensions {
 		call := macro.Stop()
 		box := image.Rectangle{Max: dims.Size}
 		radius := gtx.Dp(th.RadiusLarge)
-		kit.RRect(gtx, box, radius, kit.Lerp(th.Editor, th.Text, heroLift))
+		kit.RRect(gtx, box, radius, th.Raised(heroLift))
 		call.Add(gtx.Ops)
 		kit.Border(gtx, box, radius, 1, th.Border)
 		return dims

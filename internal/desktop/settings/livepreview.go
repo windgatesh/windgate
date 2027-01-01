@@ -19,7 +19,8 @@ import (
 )
 
 const (
-	applyDelay         = 400 * time.Millisecond
+	previewFade        = 320 * time.Millisecond
+	typingDelay        = 400 * time.Millisecond
 	pageInsetTop       = unit.Dp(28)
 	pageInsetSide      = unit.Dp(32)
 	pageMaxWidth       = unit.Dp(1080)
@@ -48,21 +49,31 @@ var (
 type livePreview struct {
 	settings config.Settings
 	built    *theme.Theme
+	from     *theme.Theme
+	motion   kit.Anim
 }
 
-func (dialog *Dialog) previewTheme(app base.Host) *theme.Theme {
-	settings := dialog.collect(app)
+func (dialog *Dialog) previewTheme(app base.Host, gtx Context) *theme.Theme {
+	settings, live := dialog.collect(app), &dialog.live
 
-	if dialog.live.built == nil || settings != dialog.live.settings {
-		dialog.live.settings, dialog.live.built = settings, app.PreviewTheme(settings)
+	if live.built == nil {
+		live.settings, live.built = settings, app.PreviewTheme(settings)
+		live.from = live.built
+		live.motion.Set(1)
 	}
 
-	return dialog.live.built
+	if settings != live.settings {
+		live.from = theme.Blend(live.from, live.built, live.motion.Value(gtx.Now))
+		live.settings, live.built = settings, app.PreviewTheme(settings)
+		live.motion.Set(0)
+	}
+
+	return theme.Blend(live.from, live.built, live.motion.Animate(gtx, 1, previewFade))
 }
 
 func (dialog *Dialog) livePreviewView(app base.Host, gtx Context) Dimensions {
 	ui := app.Kit()
-	preview := dialog.previewTheme(app)
+	preview := dialog.previewTheme(app, gtx)
 	background, foreground, ansi := preview.Background, preview.Foreground, preview.ANSI
 
 	if editedBackground, editedForeground, edited, ok := dialog.editorColors(); ok {
@@ -125,7 +136,7 @@ func (dialog *Dialog) previewImage(gtx Context, shape clip.RRect, box image.Rect
 
 	defer shape.Push(gtx.Ops).Pop()
 	defer paint.PushOpacity(gtx.Ops, float32(dialog.live.settings.TermImageOpacity)/100).Pop()
-	dialog.image.thumb.paintCover(gtx, box)
+	paintCover(gtx, dialog.image.thumb.op, box)
 }
 
 func previewRailIcons(gtx Context, preview *theme.Theme, rail int) {
