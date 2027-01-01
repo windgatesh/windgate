@@ -14,6 +14,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/core/accountsync"
 	"github.com/windgatesh/windgate/internal/core/cloudsync"
+	"github.com/windgatesh/windgate/internal/core/secure"
 	"github.com/windgatesh/windgate/internal/core/signin"
 	"github.com/windgatesh/windgate/internal/core/sso"
 	"github.com/windgatesh/windgate/internal/core/vault"
@@ -320,7 +321,7 @@ func (screen *Screen) unlock(found bool) {
 		return func() {
 			screen.fail(err, &screen.secret)
 
-			if err == nil {
+			if err == nil || errors.Is(err, secure.ErrDecrypt) {
 				screen.secret.SetText("")
 				screen.repeat.SetText("")
 			}
