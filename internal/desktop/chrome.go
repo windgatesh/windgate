@@ -40,6 +40,9 @@ type chrome struct {
 	sideToggle widget.Clickable
 	sideShown  int
 	sideSwap   kit.Anim
+	railAt     kit.Anim
+	railShown  kit.Anim
+	railSlot   int
 	home       kit.Row
 	settings   kit.Row
 	photo      avatar.Photo
@@ -58,22 +61,26 @@ type chrome struct {
 	ctxTab     *Tab
 	renaming   *Tab
 	rename     kit.InlineEdit
-	tabPos     map[*Tab][2]int
 	stripX     int
 	stripSpan  int
-	settingsX  int
-	settingsW  int
+	floor      image.Point
 	sheetSize  image.Point
+	openTab    image.Rectangle
 	strip      tabStrip
 	splitR     widget.Clickable
 	splitD     widget.Clickable
 	toolPanel  widget.Clickable
+	fullscreen widget.Clickable
 	minimize   widget.Clickable
 	maximize   widget.Clickable
 	close      widget.Clickable
 }
 
 func (chrome *chrome) shell(app *App, gtx Context) Dimensions {
+	if app.immersive.on {
+		return chrome.immersive(app, gtx)
+	}
+
 	th := app.th()
 	kit.Fill(gtx, th.Window)
 
@@ -104,7 +111,11 @@ func (chrome *chrome) card(app *App, gtx Context) Dimensions {
 	body := func(gtx Context) Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Flexed(1, func(gtx Context) Dimensions { return app.ws.layout(app, gtx) }),
-			layout.Rigid(func(gtx Context) Dimensions { return chrome.statusBar(app, gtx) }),
+			layout.Rigid(func(gtx Context) Dimensions {
+				dims := chrome.statusBar(app, gtx)
+				chrome.floor = image.Pt(size.X, dims.Size.Y)
+				return dims
+			}),
 		)
 	}
 
@@ -116,7 +127,7 @@ func (chrome *chrome) card(app *App, gtx Context) Dimensions {
 		}
 
 		chrome.sheetSize = size
-		fill := th.Editor
+		fill := th.Sheet
 
 		if app.showingTerminal() {
 			fill = th.Background
@@ -134,7 +145,9 @@ func (chrome *chrome) card(app *App, gtx Context) Dimensions {
 		gtx.Constraints = layout.Exact(size)
 		body(gtx)
 		content.Pop()
+		around := clip.Outline{Path: kit.Around(gtx, size, []image.Rectangle{chrome.openTab})}.Op().Push(gtx.Ops)
 		paint.FillShape(gtx.Ops, th.Divider, clip.Stroke{Path: sheet.Path(gtx.Ops), Width: float32(gtx.Dp(dockLine))}.Op())
+		around.Pop()
 		return Dimensions{Size: size}
 	}
 

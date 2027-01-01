@@ -67,9 +67,7 @@ func (data Data) AllFolders() []string {
 		out = append(out, file)
 	}
 
-	slices.SortFunc(out, func(first, second string) int {
-		return strings.Compare(strings.ToLower(first), strings.ToLower(second))
-	})
+	data.sortFolders(out)
 	return out
 }
 
@@ -103,7 +101,25 @@ func (vault *Vault) RenameFolder(from, to string) error {
 			data.Folders = append(data.Folders, to)
 		}
 
+		if parent := FolderParent(from); parent != "" && !slices.Contains(data.Folders, parent) {
+			data.Folders = append(data.Folders, parent)
+		}
+
 		data.Folders = compactFolders(data.Folders)
+
+		for index, folder := range data.Collapsed {
+			data.Collapsed[index] = reparent(folder, from, to)
+		}
+
+		if FolderParent(from) != FolderParent(to) {
+			data.Arranged = slices.DeleteFunc(data.Arranged, func(folder string) bool { return folder == from })
+		}
+
+		for index, folder := range data.Arranged {
+			data.Arranged[index] = reparent(folder, from, to)
+		}
+
+		data.Arranged = compactFolders(data.Arranged)
 
 		for index := range data.Hosts {
 			data.Hosts[index].Group = reparent(CleanFolder(data.Hosts[index].Group), from, to)
@@ -122,11 +138,32 @@ func (vault *Vault) DeleteFolder(path string) error {
 
 	return vault.update(func(data *Data) {
 		data.Folders = slices.DeleteFunc(data.Folders, func(file string) bool { return InFolder(CleanFolder(file), path) })
+		data.Collapsed = slices.DeleteFunc(data.Collapsed, func(folder string) bool { return InFolder(folder, path) })
+		data.Arranged = slices.DeleteFunc(data.Arranged, func(folder string) bool { return InFolder(folder, path) })
 
 		for index := range data.Hosts {
 			if InFolder(CleanFolder(data.Hosts[index].Group), path) {
-				data.Hosts[index].Group = parent
+				data.Hosts[index].Group, data.Hosts[index].Position = parent, 0
 			}
+		}
+	})
+}
+
+func (vault *Vault) CollapseFolder(path string, collapsed bool) error {
+	path = CleanFolder(path)
+
+	if path == "" || slices.Contains(vault.Snapshot().Collapsed, path) == collapsed {
+		return nil
+	}
+
+	return vault.update(func(data *Data) {
+		existing := data.AllFolders()
+		data.Collapsed = slices.DeleteFunc(data.Collapsed, func(folder string) bool {
+			return folder == path || !slices.Contains(existing, folder)
+		})
+
+		if collapsed {
+			data.Collapsed = append(data.Collapsed, path)
 		}
 	})
 }
@@ -136,8 +173,10 @@ func (vault *Vault) MoveHost(id, folder string) error {
 
 	return vault.update(func(data *Data) {
 		for index := range data.Hosts {
-			if data.Hosts[index].ID == id {
-				data.Hosts[index].Group = folder
+			host := &data.Hosts[index]
+
+			if host.ID == id && CleanFolder(host.Group) != folder {
+				host.Group, host.Position = folder, 0
 			}
 		}
 	})

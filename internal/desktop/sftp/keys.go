@@ -3,7 +3,6 @@ package sftp
 import (
 	"fmt"
 	"path"
-	"strings"
 
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -83,7 +82,7 @@ func (panel *Panel) keys(app base.Host, gtx Context, conn *sftpConn, cwd string,
 				panel.sel.only(name)
 			}
 
-			panel.list.ScrollTo(next)
+			panel.list.Reveal(next)
 		case "A":
 			panel.sel.all(entries)
 		case "L":
@@ -97,6 +96,8 @@ func (panel *Panel) keys(app base.Host, gtx Context, conn *sftpConn, cwd string,
 			panel.load(app, conn, cwd)
 		case key.NameDeleteBackward:
 			panel.load(app, conn, path.Dir(cwd))
+		case key.NameDeleteForward:
+			panel.remove(app, conn, cwd, panel.sel.of(entries))
 		}
 
 		if sel < 0 {
@@ -107,9 +108,7 @@ func (panel *Panel) keys(app base.Host, gtx Context, conn *sftpConn, cwd string,
 
 		switch keyEvent.Name {
 		case key.NameF2:
-			panel.rename(app, conn, cwd, en)
-		case key.NameDeleteForward:
-			panel.remove(app, conn, cwd, panel.sel.of(entries))
+			panel.startRename(app, conn, cwd, en)
 		case key.NameReturn, key.NameEnter:
 			if keyEvent.Modifiers.Contain(key.ModAlt) {
 				panel.properties(app, conn, cwd, en)
@@ -123,32 +122,6 @@ func (panel *Panel) keys(app base.Host, gtx Context, conn *sftpConn, cwd string,
 			}
 		}
 	}
-}
-
-func (panel *Panel) rename(app base.Host, conn *sftpConn, cwd string, entry sshx.Entry) {
-	form := dialogs.NewForm(app.Kit(), "Rename", "Rename", dialogs.NewField("Name", entry.Name, entry.Name))
-	form.OnOK = func(values []string) bool {
-		name := strings.TrimSpace(values[0])
-
-		if name == "" || strings.Contains(name, "/") {
-			return false
-		}
-
-		if name == entry.Name {
-			return true
-		}
-
-		go func() {
-			if err := conn.sftp().Rename(path.Join(cwd, entry.Name), path.Join(cwd, name)); err != nil {
-				app.Toasts().Error("Couldn't rename", err.Error())
-				return
-			}
-
-			panel.refresh(app, conn, cwd)
-		}()
-		return true
-	}
-	app.OpenIn(panel, form)
 }
 
 func (panel *Panel) remove(app base.Host, conn *sftpConn, cwd string, picked []sshx.Entry) {

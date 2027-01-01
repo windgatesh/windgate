@@ -40,6 +40,10 @@ type Pane struct {
 	shownAt    *atomic.Uint64
 }
 
+func (pane *Pane) remote() bool {
+	return pane.sess.Kind != session.Local
+}
+
 type node struct {
 	pane *Pane
 
@@ -115,6 +119,7 @@ type workspace struct {
 	tabs   []*Tab
 	active int
 	onShow func()
+	onDrop func(index int)
 
 	menu   kit.Menu
 	recent []string
@@ -143,6 +148,14 @@ func (workspace *workspace) show(index int) {
 
 	if workspace.onShow != nil {
 		workspace.onShow()
+	}
+}
+
+func (workspace *workspace) showTab(tab *Tab) {
+	for index, candidate := range workspace.tabs {
+		if candidate == tab && !tab.closing {
+			workspace.show(index)
+		}
 	}
 }
 
@@ -316,6 +329,10 @@ func (workspace *workspace) sweep() {
 
 	for _, tab := range workspace.tabs {
 		if tab.closing && tab.vanished {
+			if workspace.onDrop != nil {
+				workspace.onDrop(len(kept))
+			}
+
 			continue
 		}
 

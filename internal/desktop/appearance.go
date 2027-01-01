@@ -4,14 +4,27 @@ import (
 	"github.com/windgatesh/windgate/internal/common/fonts"
 	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/config"
+	"github.com/windgatesh/windgate/internal/desktop/onboarding"
 	"github.com/windgatesh/windgate/internal/platform/backdrop"
 )
 
 func (app *App) SetTheme(name string) {
 	app.settings.Theme = name
-	app.kit.SetTheme(app.buildTheme())
-	app.ws.applyTheme(app)
+	app.showTheme()
 	config.Save(app.settings)
+}
+
+func (app *App) showTheme() {
+	built := app.buildTheme()
+
+	if _, welcome := app.modal.(*onboarding.Intro); !welcome {
+		app.recolorTo(built)
+		return
+	}
+
+	app.recolor.to = nil
+	app.kit.SetTheme(built)
+	app.ws.applyTheme(app)
 }
 
 func (app *App) buildTheme() *theme.Theme {

@@ -9,6 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 	"gioui.org/widget"
+
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/common/kit"
@@ -36,8 +37,15 @@ func (chrome *chrome) header(app *App, gtx Context) Dimensions {
 		})
 	}
 
+	left := unit.Dp(12)
+
+	if app.tools.open[base.Left] < 0 {
+		left = 0
+	}
+
 	children := []layout.FlexChild{}
-	chrome.stripX = 0
+	chrome.stripX = gtx.Dp(left)
+	chrome.openTab = image.Rectangle{}
 	leading := func(child layout.Widget) layout.FlexChild {
 		return layout.Rigid(func(gtx Context) Dimensions {
 			dims := child(gtx)
@@ -64,7 +72,7 @@ func (chrome *chrome) header(app *App, gtx Context) Dimensions {
 	)
 
 	if pane != nil {
-		children = append(children, icon(&chrome.splitR, icons.SplitRight, "Split right", "Ctrl+Shift+D"), icon(&chrome.splitD, icons.SplitDown, "Split down", "Ctrl+Shift+E"))
+		children = append(children, icon(&chrome.splitR, icons.SplitRight, "Split right", "Ctrl+Shift+D"), icon(&chrome.splitD, icons.SplitDown, "Split down", "Ctrl+Shift+E"), icon(&chrome.fullscreen, icons.Fullscreen, fullscreenLabel(false), fullscreenShortcut))
 	}
 
 	if app.docked[base.Right] != nil {
@@ -90,12 +98,6 @@ func (chrome *chrome) header(app *App, gtx Context) Dimensions {
 		layout.Rigid(func(gtx Context) Dimensions { return chrome.windowControls(app, gtx) }),
 	)
 
-	left := unit.Dp(12)
-
-	if app.tools.open[base.Left] < 0 {
-		left = 0
-	}
-
 	layout.Inset{Left: left, Right: 8, Top: headerHeight - tabHeight}.Layout(gtx, func(gtx Context) Dimensions {
 		gtx.Constraints.Min.Y = gtx.Dp(tabHeight)
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
@@ -118,6 +120,10 @@ func (chrome *chrome) handleHeader(app *App, gtx Context) {
 
 	if chrome.close.Clicked(gtx) {
 		app.win.Perform(system.ActionClose)
+	}
+
+	if chrome.fullscreen.Clicked(gtx) {
+		app.toggleFullscreen()
 	}
 
 	if chrome.splitR.Clicked(gtx) {

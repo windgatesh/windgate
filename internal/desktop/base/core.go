@@ -1,6 +1,7 @@
 package base
 
 import (
+	"context"
 	"strconv"
 
 	"gioui.org/layout"
@@ -12,6 +13,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/toast"
 	"github.com/windgatesh/windgate/internal/core/accountsync"
 	"github.com/windgatesh/windgate/internal/core/config"
+	"github.com/windgatesh/windgate/internal/core/plugin"
 	"github.com/windgatesh/windgate/internal/core/session"
 	"github.com/windgatesh/windgate/internal/core/transfer"
 	"github.com/windgatesh/windgate/internal/core/tunnel"
@@ -62,6 +64,13 @@ type Tool interface {
 	Refresh()
 }
 
+type Page interface {
+	Title() string
+	Icon() *icons.Icon
+	Page(gtx Context) Dimensions
+	Flush()
+}
+
 type Host interface {
 	Kit() *kit.Kit
 	Vault() *vault.Vault
@@ -106,6 +115,7 @@ type Host interface {
 	QuickConnect(target string) bool
 	NewLocalTab(profile shell.Profile)
 	ImportSSHConfig()
+	ImportSSHHosts(aliases []string)
 	ImportBitvise()
 	RunSnippet(snippet vault.Snippet, execute bool)
 	RunSnippetOn(snippet vault.Snippet, hostIDs []string)
@@ -115,6 +125,13 @@ type Host interface {
 	CheckForUpdates()
 	DownloadUpdate()
 	RestartToUpdate()
+
+	Plugins() *plugin.Manager
+	BrowseMarket(ctx context.Context) (plugin.Catalog, error)
+	UseTheme(name string)
+	ShowMarket()
+	ManagePlugins()
+	OpenPlugin(page Page)
 }
 
 type UpdateState uint8

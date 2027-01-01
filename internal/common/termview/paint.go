@@ -512,6 +512,31 @@ type cursorImage struct {
 	op  paint.ImageOp
 }
 
+func (view *View) CursorArea() (area image.Rectangle, visible bool) {
+	cur := view.frame.Cursor
+
+	if !cur.Visible || cur.Y >= view.frame.Rows || cur.X >= view.frame.Cols {
+		return image.Rectangle{}, false
+	}
+
+	shape := view.set.CursorStyle
+
+	if cur.Custom {
+		shape = cur.Style
+	}
+
+	area = image.Rect(0, 0, view.metrics.width, view.metrics.height)
+
+	switch shape {
+	case vt.CursorBar:
+		area.Max.X = cursorBarWidth
+	case vt.CursorUnderline:
+		area.Min.Y = area.Max.Y - cursorLineHeight
+	}
+
+	return area.Add(image.Pt(cur.X*view.metrics.width, cur.Y*view.metrics.height)).Add(view.gridOff), true
+}
+
 func (view *View) paintCursor(gtx layout.Context) {
 	cur := view.frame.Cursor
 

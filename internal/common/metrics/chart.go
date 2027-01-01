@@ -3,173 +3,155 @@ package metrics
 import (
 	"image"
 	"image/color"
+	"math"
 
 	"gioui.org/f32"
-	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
 
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/theme"
-	"github.com/windgatesh/windgate/internal/core/sshx"
 )
 
-const historyLen = 60
+const (
+	lineWidth  = unit.Dp(2)
+	sparkWidth = 1.5
+	fillInk    = 0.05
+	gridInk    = 0.09
+	markInk    = 0.35
+	markSize   = 8
+	fullDisk   = 0.85
+)
 
-type History struct {
-	CPU, Mem, Disk []float64
-	Rx, Tx         []float64
+var (
+	darkSeries  = [...]color.NRGBA{rgb(0x338ced), rgb(0xe76624), rgb(0x00a888)}
+	lightSeries = [...]color.NRGBA{rgb(0x257de0), rgb(0xf47230), rgb(0x00b894)}
+)
+
+type line struct {
+	name  string
+	color color.NRGBA
+	value func(sample) float64
 }
 
-func (history *History) Push(stats sshx.Stats) {
-	push := func(xs []float64, value float64) []float64 {
-		xs = append(xs, value)
-
-		if len(xs) > historyLen {
-			xs = xs[len(xs)-historyLen:]
-		}
-
-		return xs
-	}
-
-	if stats.CPU >= 0 {
-		history.CPU = push(history.CPU, stats.CPU)
-	}
-
-	history.Mem = push(history.Mem, ratio(stats.MemUsed, stats.MemTotal))
-	history.Disk = push(history.Disk, ratio(stats.DiskUsed, stats.DiskTotal))
-
-	if stats.RxRate >= 0 {
-		history.Rx = push(history.Rx, stats.RxRate)
-		history.Tx = push(history.Tx, stats.TxRate)
-	}
+type chart struct {
+	lines  []line
+	top    float64
+	format func(float64) string
 }
 
-func (history History) Clone() History {
-	cp := func(xs []float64) []float64 { return append([]float64(nil), xs...) }
-	return History{CPU: cp(history.CPU), Mem: cp(history.Mem), Disk: cp(history.Disk), Rx: cp(history.Rx), Tx: cp(history.Tx)}
+func rgb(hex uint32) color.NRGBA {
+	return color.NRGBA{R: uint8(hex >> 16), G: uint8(hex >> 8), B: uint8(hex), A: 0xff}
 }
 
-func level(th *theme.Theme, frac float64) color.NRGBA {
-	switch {
-	case frac > 0.85:
-		return th.Danger
-	case !th.Colorful():
-		return th.TextMuted
-	case frac > 0.6:
-		return th.Warning
+func seriesColor(th *theme.Theme, index int) color.NRGBA {
+	if th.Dark {
+		return darkSeries[index]
 	}
 
-	return th.Success
+	return lightSeries[index]
 }
 
-func peak(series ...[]float64) float64 {
-	middle := 0.0
+func niceTop(peak, unit float64) float64 {
+	if peak <= unit {
+		return unit
+	}
 
-	for _, xs := range series {
-		for _, value := range xs {
-			middle = max(middle, value)
+	for scale := unit; ; scale *= 10 {
+		for _, step := range [...]float64{1, 2, 5} {
+			if peak <= scale*step {
+				return scale * step
+			}
 		}
 	}
-
-	return middle
 }
 
-func points(series []float64, top float64, size image.Point) []f32.Point {
-	count := historyLen
+func niceBytes(peak float64) float64 {
+	const kilo = 1024
+	scale := float64(kilo)
 
-	if len(series) < 2 || top <= 0 {
-		return nil
+	for peak > scale*kilo && !math.IsInf(peak, 0) {
+		scale *= kilo
 	}
 
-	step := float32(size.X) / float32(count-1)
-	off := float32(count-len(series)) * step
-	out := make([]f32.Point, len(series))
-
-	for index, sample := range series {
-		fraction := float32(min(max(sample/top, 0), 1))
-		out[index] = f32.Pt(off+float32(index)*step, float32(size.Y)*(1-fraction))
+	if top := niceTop(peak, scale); top < 1000*scale {
+		return top
 	}
 
-	return out
+	return scale * kilo
 }
 
-func area(gtx Context, pts []f32.Point, height int, fill color.NRGBA) {
-	if len(pts) < 2 {
-		return
+func (chart chart) runs(history History, line line, size image.Point) [][]f32.Point {
+	var runs [][]f32.Point
+	var run []f32.Point
+
+	for index, sample := range history.samples {
+		value := line.value(sample)
+
+		if gap := index > 0 && sample.at.Sub(history.samples[index-1].at) > gapAfter; gap || value < 0 {
+			runs, run = append(runs, run), nil
+		}
+
+		if value >= 0 {
+			run = append(run, chart.point(history, index, value, size))
+		}
 	}
 
-	var outline clip.Path
-	outline.Begin(gtx.Ops)
-	outline.MoveTo(f32.Pt(pts[0].X, float32(height)))
-
-	for _, pt := range pts {
-		outline.LineTo(pt)
-	}
-
-	outline.LineTo(f32.Pt(pts[len(pts)-1].X, float32(height)))
-	outline.Close()
-	paint.FillShape(gtx.Ops, fill, clip.Outline{Path: outline.End()}.Op())
+	return append(runs, run)
 }
 
-func line(gtx Context, pts []f32.Point, width float32, col color.NRGBA) {
-	if len(pts) < 2 {
-		return
-	}
-
-	var outline clip.Path
-	outline.Begin(gtx.Ops)
-	outline.MoveTo(f32.Pt(pts[0].X, pts[0].Y-width/2))
-
-	for _, pt := range pts[1:] {
-		outline.LineTo(f32.Pt(pt.X, pt.Y-width/2))
-	}
-
-	for index := len(pts) - 1; index >= 0; index-- {
-		outline.LineTo(f32.Pt(pts[index].X, pts[index].Y+width/2))
-	}
-
-	outline.Close()
-	paint.FillShape(gtx.Ops, col, clip.Outline{Path: outline.End()}.Op())
+func (chart chart) point(history History, index int, value float64, size image.Point) f32.Point {
+	share := float32(min(value/chart.top, 1))
+	return f32.Pt(history.place(index)*float32(size.X), (1-share)*float32(size.Y))
 }
 
-type series struct {
-	values []float64
-	color  color.NRGBA
-	fill   bool
-}
-
-func chart(gtx Context, size image.Point, top float64, ss ...series) Dimensions {
+func (chart chart) draw(gtx Context, history History, size image.Point, width float32) {
+	inset := width / 2
+	inner := image.Pt(size.X, size.Y-int(2*inset))
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-	pad := gtx.Dp(1)
-	inner := image.Pt(size.X, size.Y-2*pad)
-	defer op.Offset(image.Pt(0, pad)).Push(gtx.Ops).Pop()
 
-	for _, series := range ss {
-		pts := points(series.values, top, inner)
+	for _, line := range chart.lines {
+		for _, run := range chart.runs(history, line, inner) {
+			if len(run) < 2 {
+				continue
+			}
 
-		if series.fill {
-			area(gtx, pts, inner.Y, kit.Fade(series.color, 0.22))
+			for index := range run {
+				run[index].Y += inset
+			}
+
+			if len(chart.lines) == 1 {
+				paint.FillShape(gtx.Ops, kit.Fade(line.color, fillInk), clip.Outline{Path: under(gtx, run, float32(size.Y))}.Op())
+			}
+
+			paint.FillShape(gtx.Ops, line.color, clip.Stroke{Path: along(gtx, run), Width: width}.Op())
 		}
-
-		line(gtx, pts, float32(gtx.Dp(1))*1.5, series.color)
 	}
-
-	return Dimensions{Size: size}
 }
 
-func netColor(th *theme.Theme) color.NRGBA {
-	if th.Colorful() {
-		return th.Accent
+func along(gtx Context, run []f32.Point) clip.PathSpec {
+	var path clip.Path
+	path.Begin(gtx.Ops)
+	path.MoveTo(run[0])
+
+	for _, point := range run[1:] {
+		path.LineTo(point)
 	}
 
-	return th.Text
+	return path.End()
 }
 
-func iconColor(th *theme.Theme, metric metric) color.NRGBA {
-	if !th.Colorful() || len(metric.chart) == 0 {
-		return th.TextMuted
+func under(gtx Context, run []f32.Point, floor float32) clip.PathSpec {
+	var path clip.Path
+	path.Begin(gtx.Ops)
+	path.MoveTo(f32.Pt(run[0].X, floor))
+
+	for _, point := range run {
+		path.LineTo(point)
 	}
 
-	return metric.chart[0].color
+	path.LineTo(f32.Pt(run[len(run)-1].X, floor))
+	path.Close()
+	return path.End()
 }

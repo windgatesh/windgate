@@ -4,11 +4,12 @@ import (
 	"image"
 
 	"gioui.org/widget"
+
 	"github.com/windgatesh/windgate/internal/common/kit"
 )
 
 const (
-	toolShortcutCount = 6
+	toolShortcutCount = 7
 	settingsShortcut  = "Ctrl+Alt+S"
 )
 

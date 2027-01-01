@@ -20,12 +20,14 @@ import (
 )
 
 const (
-	actionLog       = "log"
-	actionBroadcast = "broadcast"
-	actionCast      = "cast"
+	actionLog        = "log"
+	actionBroadcast  = "broadcast"
+	actionCast       = "cast"
+	actionFullscreen = "fullscreen"
 )
 
 func (app *App) paneExtras(pane *Pane) []termview.Extra {
+	full := termview.Extra{Action: actionFullscreen, Item: kit.MenuItem{Label: fullscreenLabel(app.immersive.on), Icon: icons.Fullscreen, Shortcut: fullscreenShortcut}}
 	log := termview.Extra{Action: actionLog, Item: kit.MenuItem{Label: "Log to file…", Icon: icons.File}}
 
 	if pane.sess.Logging() {
@@ -44,12 +46,12 @@ func (app *App) paneExtras(pane *Pane) []termview.Extra {
 			pick.Item.Label = "Include in broadcast"
 		}
 
-		return []termview.Extra{log, pick, cast}
+		return append([]termview.Extra{full, log, pick, cast}, app.pluginExtras()...)
 	case tab == nil || len(tab.root.panes(nil)) < 2:
 		cast.Item.Disabled = true
 	}
 
-	return []termview.Extra{log, cast}
+	return append([]termview.Extra{full, log, cast}, app.pluginExtras()...)
 }
 
 func (app *App) toggleLog(pane *Pane) {
@@ -291,11 +293,19 @@ func (app *App) askServerClip(serverClip serverClip) {
 		preview = string(letters[:clipPreview]) + "…"
 	}
 
-	msg := fmt.Sprintf("A program in %s wants to copy %d characters to your clipboard: “%s”", serverClip.from, len([]rune(serverClip.text)), preview)
-	app.Open(dialogs.NewConfirm(app.kit, "Allow clipboard access?", msg, "Copy", func() {
+	length := len([]rune(serverClip.text))
+	size := fmt.Sprintf("%d characters", length)
+
+	if length == 1 {
+		size = "1 character"
+	}
+
+	confirm := dialogs.NewConfirm(app.kit, "Copy from "+serverClip.from+"?", size+": “"+preview+"”", "Copy", func() {
 		app.allowedClip = &serverClip
 		app.Invalidate()
-	}))
+	})
+	confirm.Kind = kit.Primary
+	app.Open(confirm)
 }
 
 func (app *App) writeServerClip(gtx Context, serverClip serverClip) {

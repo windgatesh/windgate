@@ -7,7 +7,10 @@ import (
 	"time"
 
 	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 
+	"github.com/windgatesh/windgate/internal/common/block"
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/mark"
@@ -15,6 +18,8 @@ import (
 	"github.com/windgatesh/windgate/internal/desktop/base"
 	"github.com/windgatesh/windgate/internal/desktop/hosts"
 )
+
+const recentHeight = unit.Dp(34)
 
 type Screen struct {
 	shownAt time.Time
@@ -26,10 +31,30 @@ type Screen struct {
 	import_  kit.Row
 	commands kit.Row
 	recent   map[string]*kit.Row
+	logoAt   block.Shape
+	awaiting bool
+	landed   bool
 
 	hosts    []vault.Host
 	hostsRev uint64
 	hostsOK  bool
+}
+
+func (screen *Screen) LogoBlock() (shape block.Shape, ok bool) {
+	return screen.logoAt, screen.logoAt != block.Shape{}
+}
+
+func (screen *Screen) Await(awaiting bool) {
+	screen.landed = screen.landed || (screen.awaiting && !awaiting)
+	screen.awaiting = awaiting
+}
+
+func (screen *Screen) Rest(now time.Time) {
+	screen.shownAt, screen.landed = now.Add(-time.Minute), true
+}
+
+func (screen *Screen) Arrive(at time.Time) {
+	screen.shownAt, screen.landed, screen.awaiting = at, false, false
 }
 
 func (screen *Screen) recentHosts(store *vault.Vault) []vault.Host {
@@ -115,7 +140,7 @@ func (screen *Screen) Layout(gtx Context) Dimensions {
 			children = append(children, layout.Rigid(kit.Gap(18)))
 
 			for _, host := range recent {
-				children = append(children, layout.Rigid(func(gtx Context) Dimensions { return screen.recentRow(app, gtx, host) }))
+				children = append(children, layout.Rigid(func(gtx Context) Dimensions { return screen.recentRow(app, gtx, host, 0) }))
 			}
 		}
 
@@ -159,7 +184,7 @@ func (screen *Screen) action(app base.Host, gtx Context, row *kit.Row, ic *icons
 	})
 }
 
-func (screen *Screen) recentRow(app base.Host, gtx Context, host vault.Host) Dimensions {
+func (screen *Screen) recentRow(app base.Host, gtx Context, host vault.Host, inset unit.Dp) Dimensions {
 	ui := app.Kit()
 	th := app.Kit().Th
 
@@ -183,19 +208,19 @@ func (screen *Screen) recentRow(app base.Host, gtx Context, host vault.Host) Dim
 	return layout.Inset{Left: -12, Right: -12}.Layout(gtx, func(gtx Context) Dimensions {
 		hv := ui.Hover(gtx, kit.Key(row, 9), row.Hovered())
 		fg := kit.Lerp(th.TextMuted, th.Text, hv)
-		return ui.Row(gtx, row, kit.RowOpts{Height: 30}, func(gtx Context) Dimensions {
+		return ui.Row(gtx, row, kit.RowOpts{Height: recentHeight}, func(gtx Context) Dimensions {
+			gtx.Constraints.Max.X -= 2 * gtx.Dp(inset)
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			defer op.Offset(image.Pt(gtx.Dp(inset), 0)).Push(gtx.Ops).Pop()
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx Context) Dimensions {
 					return ic.Layout(gtx, 16, ui.IconTint(tint, kit.Lerp(th.TextFaint, th.Text, hv)))
 				}),
-				layout.Rigid(kit.Gap(10)),
-				layout.Rigid(func(gtx Context) Dimensions {
+				layout.Rigid(kit.Gap(12)),
+				layout.Flexed(1, func(gtx Context) Dimensions {
 					return ui.Label(gtx, kit.TextStyle{Color: kit.Lerp(fg, th.Text, 0.6)}, host.Title())
 				}),
 				layout.Rigid(kit.Gap(10)),
-				layout.Flexed(1, func(gtx Context) Dimensions {
-					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextFaint, MaxLines: 1}, host.Target())
-				}),
 				layout.Rigid(func(gtx Context) Dimensions {
 					if host.LastUsed.IsZero() {
 						return Dimensions{}

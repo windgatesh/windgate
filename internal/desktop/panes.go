@@ -9,25 +9,26 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+
 	"github.com/windgatesh/windgate/internal/common/kit"
 )
 
 func (workspace *workspace) layout(app *App, gtx Context) Dimensions {
-	if app.showingSettings() {
+	if tab := app.shownPage(); tab != nil {
 		workspace.releaseHidden(nil)
-		return app.settingsPage(gtx)
+		return app.layoutPage(gtx, tab)
 	}
 
-	leaving := app.settingsExit(gtx)
+	page, leaving := app.leavingPage(gtx)
 
-	if leaving <= 0 {
+	if page == nil {
 		return workspace.content(app, gtx)
 	}
 
 	entering := paint.PushOpacity(gtx.Ops, max(1-2*leaving, 0))
 	dims := workspace.content(app, gtx)
 	entering.Pop()
-	app.paintSettings(gtx.Disabled(), max(2*leaving-1, 0))
+	paintPage(gtx.Disabled(), page.page, max(2*leaving-1, 0))
 	return dims
 }
 
@@ -37,7 +38,6 @@ func (workspace *workspace) content(app *App, gtx Context) Dimensions {
 	workspace.releaseHidden(tab)
 
 	if tab == nil {
-		kit.Fill(gtx, th.Editor)
 		return app.welcome.Layout(gtx)
 	}
 
@@ -57,6 +57,11 @@ func (workspace *workspace) content(app *App, gtx Context) Dimensions {
 
 	if value < 1 {
 		defer paint.PushOpacity(gtx.Ops, max(value, 0.02)).Pop()
+	}
+
+	if app.immersive.on {
+		tab.root.arrange(tab.rects, image.Rectangle{Max: gtx.Constraints.Max})
+		return app.layoutPane(gtx, tab, tab.active, false)
 	}
 
 	return workspace.layoutNode(app, gtx, tab, tab.root, image.Point{})
@@ -116,7 +121,7 @@ func (workspace *workspace) update(app *App, gtx Context) {
 				break
 			}
 
-			if workspace.tabs[index].closing {
+			if workspace.tabs[index].closing || workspace.tabs[index] == app.chrome.renaming {
 				continue
 			}
 
@@ -140,25 +145,8 @@ func (workspace *workspace) layoutNode(app *App, gtx Context, tab *Tab, node *no
 	size := gtx.Constraints.Max
 
 	if node.leaf() {
-		gtx.Constraints = layout.Exact(size)
 		tab.rects[node.pane] = image.Rectangle{Min: origin, Max: origin.Add(size)}
-		dims := node.pane.view.Layout(gtx)
-		app.markShown(node.pane)
-
-		app.paneOverlay(gtx, node.pane)
-		app.protectedBorder(gtx, node.pane, size)
-
-		dim := app.kit.Animated(gtx, kit.Key(node.pane, 0), kit.B2F(tab.root != node && tab.active != node.pane), kit.Normal)
-
-		if dim > 0 {
-			kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(app.th().Dim, dim))
-		}
-
-		if tab.broadcast {
-			app.broadcastMark(gtx, node.pane, size)
-		}
-
-		return dims
+		return app.layoutPane(gtx, tab, node.pane, tab.root != node && tab.active != node.pane)
 	}
 
 	total := size.Y
@@ -229,6 +217,45 @@ func (workspace *workspace) layoutNode(app *App, gtx Context, tab *Tab, node *no
 	area.Pop()
 
 	return Dimensions{Size: size}
+}
+
+func (app *App) layoutPane(gtx Context, tab *Tab, pane *Pane, dimmed bool) Dimensions {
+	size := gtx.Constraints.Max
+	gtx.Constraints = layout.Exact(size)
+	dims := pane.view.Layout(gtx)
+	app.markShown(pane)
+	app.paneOverlay(gtx, pane)
+	app.protectedBorder(gtx, pane, size)
+
+	if dim := app.kit.Animated(gtx, kit.Key(pane, 0), kit.B2F(dimmed), kit.Normal); dim > 0 {
+		kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(app.th().Dim, dim))
+	}
+
+	if tab.broadcast {
+		app.broadcastMark(gtx, pane, size)
+	}
+
+	return dims
+}
+
+func (node *node) arrange(rects map[*Pane]image.Rectangle, area image.Rectangle) {
+	if node.leaf() {
+		rects[node.pane] = area
+		return
+	}
+
+	first, second := area, area
+
+	if node.vertical {
+		first.Max.X = area.Min.X + int(float32(area.Dx())*node.ratio)
+		second.Min.X = first.Max.X
+	} else {
+		first.Max.Y = area.Min.Y + int(float32(area.Dy())*node.ratio)
+		second.Min.Y = first.Max.Y
+	}
+
+	node.first.arrange(rects, first)
+	node.second.arrange(rects, second)
 }
 
 func (workspace *workspace) dragDivider(gtx Context, node *node, total int) {

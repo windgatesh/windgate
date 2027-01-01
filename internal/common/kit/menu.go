@@ -16,6 +16,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
+
 	"github.com/windgatesh/windgate/internal/common/icons"
 )
 
@@ -225,6 +226,7 @@ func (ui *Kit) menuCard(gtx Context, menu *Menu) Dimensions {
 	}
 
 	iconColumn := false
+	rowHeight := gtx.Dp(menuItemH)
 
 	for _, it := range menu.Items {
 		iconColumn = iconColumn || it.Icon != nil
@@ -234,7 +236,7 @@ func (ui *Kit) menuCard(gtx Context, menu *Menu) Dimensions {
 	dims := layout.UniformInset(6).Layout(gtx, func(gtx Context) Dimensions {
 		if menu.MaxHeight > 0 {
 			return menu.list.Layout(gtx, len(menu.Items), func(gtx Context, index int) Dimensions {
-				return ui.menuItem(gtx, &menu.clks[index], menu.Items[index], menu.active == index, iconColumn)
+				return ui.menuItem(gtx, &menu.clks[index], menu.Items[index], rowHeight, menu.active == index, iconColumn)
 			})
 		}
 
@@ -242,7 +244,7 @@ func (ui *Kit) menuCard(gtx Context, menu *Menu) Dimensions {
 
 		for index := range menu.Items {
 			children[index] = layout.Rigid(func(gtx Context) Dimensions {
-				return ui.menuItem(gtx, &menu.clks[index], menu.Items[index], menu.active == index, iconColumn)
+				return ui.menuItem(gtx, &menu.clks[index], menu.Items[index], rowHeight, menu.active == index, iconColumn)
 			})
 		}
 
@@ -262,7 +264,7 @@ func (ui *Kit) menuCard(gtx Context, menu *Menu) Dimensions {
 	return dims
 }
 
-func (ui *Kit) menuItem(gtx Context, clk *widget.Clickable, it MenuItem, active, iconColumn bool) Dimensions {
+func (ui *Kit) menuItem(gtx Context, clk *widget.Clickable, it MenuItem, height int, active, iconColumn bool) Dimensions {
 	th := ui.Th
 
 	if it.Label == "" {
@@ -272,7 +274,6 @@ func (ui *Kit) menuItem(gtx Context, clk *widget.Clickable, it MenuItem, active,
 	}
 
 	return clk.Layout(gtx, func(gtx Context) Dimensions {
-		height := gtx.Dp(menuItemH)
 		gtx.Constraints.Min.Y = height
 		fg := th.Text
 
@@ -332,7 +333,7 @@ func (ui *Kit) menuItem(gtx Context, clk *widget.Clickable, it MenuItem, active,
 					layout.Rigid(func(gtx Context) Dimensions {
 						if it.Checked {
 							return layout.Inset{Left: 12}.Layout(gtx, func(gtx Context) Dimensions {
-								return icons.Check.Layout(gtx, 16, th.Accent)
+								return Tick(gtx, 16, th.Accent, 1)
 							})
 						}
 

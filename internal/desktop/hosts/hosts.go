@@ -2,8 +2,7 @@ package hosts
 
 import (
 	"image"
-	"sort"
-	"strings"
+	"time"
 
 	"gioui.org/f32"
 	"gioui.org/layout"
@@ -23,12 +22,12 @@ const (
 
 const folderIndent = 16
 
-const dragThreshold = 6
-
 const (
 	actionButton  = 26
 	actionButtons = 3
 	moreMenuWidth = 240
+	headerGap     = 18
+	headerPad     = 4
 )
 
 const (
@@ -55,25 +54,32 @@ const (
 const (
 	moreNewHost = iota
 	moreNewFolder
+	moreSort
 	moreImport
 	moreImportBitvise
 	moreQuick
 )
 
 type Panel struct {
-	enter kit.Entrance
-	app   base.Host
+	app base.Host
 
 	sideList   kit.ScrollList
+	sideMoving kit.Rows
 	add        widget.Clickable
 	listHeight int
 	addFolder  widget.Clickable
 	more       widget.Clickable
 	moreMenu   kit.Menu
 	list       kit.ScrollList
+	moving     kit.Rows
 
-	hosts   []vault.Host
-	folders []string
+	hosts    []vault.Host
+	folders  []string
+	arranged bool
+	carried  *grab
+	scrolled int
+	scrollAt time.Time
+	scrollBy float32
 
 	rows      map[string]*kit.Row
 	drags     map[string]*widget.Draggable
@@ -82,8 +88,12 @@ type Panel struct {
 	collapsed map[string]bool
 	folding   map[string]*kit.Anim
 	foldShown map[string]float32
-	folds     int
-	selected  string
+	foldRows  map[string]int
+
+	heldFolder string
+	heldLift   float32
+	folds      int
+	selected   string
 
 	menu       kit.Menu
 	menuHost   vault.Host
@@ -92,13 +102,22 @@ type Panel struct {
 	folderMenu kit.Menu
 	menuFolder string
 
-	rootDrop bool
-	dragging bool
-	dragNow  bool
-	over     map[*bool]bool
-	moved    bool
-	pressAt  map[*widget.Draggable]*f32.Point
-	edit     folderEdit
+	rootDrop  bool
+	dragging  bool
+	dragNow   bool
+	over      map[*bool]bool
+	moved     bool
+	grabs     map[*widget.Draggable]*grab
+	live      *kit.Rows
+	space     slot
+	target    slot
+	aiming    bool
+	gaps      map[slot]*kit.Anim
+	opened    map[gapAt]opening
+	slotShown float32
+	edit      folderEdit
+	revealed  string
+	reveal    bool
 
 	gen      int
 	itemsKey itemsKey
@@ -110,6 +129,9 @@ type groupRow struct {
 	row  kit.Row
 	drag widget.Draggable
 	drop bool
+
+	enteredAt f32.Point
+	landing   landing
 }
 
 type itemsKey struct {
@@ -126,23 +148,32 @@ type hostItem struct {
 	newDir bool
 	full   bool
 	fold   string
+	place  int
 	host   *vault.Host
 }
 
-func (panel *Panel) Title() string     { return "Hosts" }
+func (panel *Panel) Title() string { return "Hosts" }
+
 func (panel *Panel) Icon() *icons.Icon { return icons.FolderOutline }
-func (panel *Panel) Side() base.Side   { return base.Left }
-func (panel *Panel) Shortcut() string  { return "Alt+1" }
+
+func (panel *Panel) Side() base.Side { return base.Left }
+
+func (panel *Panel) Shortcut() string { return "Alt+1" }
 
 func (panel *Panel) Refresh() {
 	app := panel.app
 	data := app.Vault().Snapshot()
 	panel.hosts = data.Hosts
 	panel.folders = data.AllFolders()
+	panel.collapsed = map[string]bool{}
+
+	for _, folder := range data.Collapsed {
+		panel.collapsed[folder] = true
+	}
+
 	panel.gen++
-	sort.Slice(panel.hosts, func(index, next int) bool {
-		return strings.ToLower(panel.hosts[index].Title()) < strings.ToLower(panel.hosts[next].Title())
-	})
+	panel.arranged = data.IsArranged()
+	vault.SortHosts(panel.hosts)
 }
 
 func (panel *Panel) ensure() {
@@ -154,11 +185,12 @@ func (panel *Panel) ensure() {
 	panel.drags = map[string]*widget.Draggable{}
 	panel.groups = map[string]*groupRow{}
 	panel.connect = map[string]*widget.Clickable{}
-	panel.collapsed = map[string]bool{}
 	panel.folding = map[string]*kit.Anim{}
 	panel.foldShown = map[string]float32{}
 	panel.over = map[*bool]bool{}
-	panel.pressAt = map[*widget.Draggable]*f32.Point{}
+	panel.grabs = map[*widget.Draggable]*grab{}
+	panel.gaps = map[slot]*kit.Anim{}
+	panel.opened = map[gapAt]opening{}
 }
 
 func (panel *Panel) Actions(gtx Context) Dimensions {
@@ -179,6 +211,7 @@ func (panel *Panel) Actions(gtx Context) Dimensions {
 		panel.moreMenu.Open([]kit.MenuItem{
 			moreNewHost:       {Label: "New host", Icon: icons.PlusOutline, Shortcut: "Ctrl+Shift+N"},
 			moreNewFolder:     {Label: "New folder…", Icon: icons.FolderOutline},
+			moreSort:          {Label: "Sort by name", Icon: icons.ArrowsOutline, Disabled: !panel.arranged},
 			moreImport:        {Label: "Import ~/.ssh/config", Icon: icons.DownloadOutline},
 			moreImportBitvise: {Label: "Import Bitvise profiles…", Icon: icons.DownloadOutline},
 			moreQuick:         {Label: "Quick connect…", Icon: icons.ArrowRight},
@@ -191,6 +224,8 @@ func (panel *Panel) Actions(gtx Context) Dimensions {
 			app.OpenDocked(base.Right, NewEditor(app, Defaults()))
 		case moreNewFolder:
 			panel.newFolder(app, "")
+		case moreSort:
+			app.Vault().SortByName()
 		case moreImport:
 			app.ImportSSHConfig()
 		case moreImportBitvise:
@@ -266,19 +301,34 @@ func (panel *Panel) buildItems() []hostItem {
 		}
 	}
 	walk("", 0, "")
+	panel.foldRows = map[string]int{}
+
+	for index := range out {
+		out[index].place = panel.foldRows[out[index].fold]
+		panel.foldRows[out[index].fold]++
+	}
+
 	return out
 }
 
 func (panel *Panel) Body(gtx Context) Dimensions {
-	defer panel.enter.Ready()
-
 	app := panel.app
 	panel.ensure()
+	panel.live = &panel.moving
 	panel.handleMenus(app, gtx)
 	panel.stepFolds(gtx)
+	panel.stepGaps(gtx)
 
-	items := kit.TrackGone(&panel.enter, panel.items(), hostItem.key, panel.removed)
-	dims := app.Kit().List(gtx, &panel.list, len(items), func(gtx Context, index int) Dimensions {
+	items := panel.items()
+	keys := make([]string, len(items))
+
+	for index, item := range items {
+		keys[index] = item.key()
+	}
+
+	panel.showFolder(&panel.list, items, 0)
+	panel.moving.Instant = panel.foldedKeys(items)
+	dims := panel.rowList(gtx, &panel.list, keys, func(gtx Context, index int) Dimensions {
 		return panel.item(app, gtx, items[index])
 	})
 	panel.invalidateIfStale(gtx)
@@ -295,11 +345,7 @@ func (panel *Panel) stepFolds(gtx Context) {
 	clear(panel.foldShown)
 
 	for folder, anim := range panel.folding {
-		shown := anim.Animate(gtx, 1, kit.Slow)
-
-		if panel.collapsed[folder] {
-			shown = anim.Leave(gtx, 0, kit.Normal)
-		}
+		shown := anim.Animate(gtx, kit.B2F(!panel.collapsed[folder]), kit.Slow)
 
 		if !anim.Running(gtx.Now) {
 			delete(panel.folding, folder)
@@ -310,6 +356,23 @@ func (panel *Panel) stepFolds(gtx Context) {
 	}
 
 	panel.folds = len(panel.foldShown)
+	panel.stepHeld(gtx)
+}
+
+func (panel *Panel) foldedKeys(items []hostItem) map[string]struct{} {
+	if len(panel.foldShown) == 0 {
+		return nil
+	}
+
+	folded := map[string]struct{}{}
+
+	for _, item := range items {
+		if item.fold != "" {
+			folded[item.key()] = struct{}{}
+		}
+	}
+
+	return folded
 }
 
 func (panel *Panel) toggleFolder(folder string) {
@@ -321,6 +384,7 @@ func (panel *Panel) toggleFolder(folder string) {
 
 	panel.collapsed[folder] = !panel.collapsed[folder]
 	panel.gen++
+	panel.app.Vault().CollapseFolder(folder, panel.collapsed[folder])
 }
 
 func (panel *Panel) beginFrame() {
@@ -335,18 +399,17 @@ type sideItem struct {
 }
 
 func (panel *Panel) Sidebar(gtx Context) Dimensions {
-	defer panel.enter.Ready()
-
 	app := panel.app
-	ui := app.Kit()
 	panel.ensure()
 	panel.beginFrame()
+	panel.live = &panel.sideMoving
 	panel.handleMenus(app, gtx)
 	panel.stepFolds(gtx)
+	panel.stepGaps(gtx)
 
 	var items []sideItem
 	items = append(items, sideItem{header: "Hosts"})
-	hosts := kit.TrackGone(&panel.enter, panel.items(), hostItem.key, panel.removed)
+	hosts := panel.items()
 
 	for _, it := range hosts {
 		items = append(items, sideItem{host: it})
@@ -356,9 +419,24 @@ func (panel *Panel) Sidebar(gtx Context) Dimensions {
 		items = append(items, sideItem{empty: true})
 	}
 	panel.listHeight = gtx.Constraints.Max.Y
+	keys := make([]string, len(items))
 
+	for index, item := range items {
+		keys[index] = "header " + item.header
+
+		if item.empty {
+			keys[index] = "empty"
+		}
+
+		if item.header == "" && !item.empty {
+			keys[index] = item.host.key()
+		}
+	}
+
+	panel.showFolder(&panel.sideList, hosts, 1)
+	panel.sideMoving.Instant = panel.foldedKeys(hosts)
 	dims := layout.Inset{Left: 8, Right: 8}.Layout(gtx, func(gtx Context) Dimensions {
-		return ui.List(gtx, &panel.sideList, len(items), func(gtx Context, index int) Dimensions {
+		return panel.rowList(gtx, &panel.sideList, keys, func(gtx Context, index int) Dimensions {
 			it := items[index]
 
 			switch {
@@ -379,10 +457,10 @@ func (panel *Panel) sectionHeader(app base.Host, gtx Context, title string, host
 	ui := app.Kit()
 
 	if hosts {
-		panel.acceptDrop(app, gtx, &panel.rootDrop, "")
+		panel.acceptDrop(app, gtx, &panel.rootDrop, "", nil)
 	}
 
-	dims := layout.Inset{Left: 12, Right: 4, Top: 18, Bottom: 4}.Layout(gtx, func(gtx Context) Dimensions {
+	dims := layout.Inset{Left: 12, Right: 4, Top: headerGap, Bottom: headerPad}.Layout(gtx, func(gtx Context) Dimensions {
 		gtx.Constraints.Min.Y = gtx.Dp(26)
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Flexed(1, func(gtx Context) Dimensions {
@@ -399,7 +477,8 @@ func (panel *Panel) sectionHeader(app base.Host, gtx Context, title string, host
 	})
 
 	if hosts {
-		panel.dropArea(app, gtx, &panel.rootDrop, dims.Size)
+		row := image.Rectangle{Min: image.Pt(0, gtx.Dp(headerGap-headerPad)), Max: dims.Size}
+		panel.dropArea(app, gtx, &panel.rootDrop, row, panel.receiving(&panel.rootDrop) && panel.isHeldNested())
 	}
 
 	return dims

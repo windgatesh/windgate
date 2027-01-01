@@ -30,6 +30,7 @@
 - Its own VT emulator: truecolor, alternate screen, scrollback and reflow on resize
 - GPU glyph rasterizer with color emoji and ligatures
 - Tabs you can drag to reorder, split panes, and both restored on launch
+- Full screen with F11, for a terminal on its own
 - Broadcast input, scrollback search, clickable links, mouse reporting, OSC 7, 8 and 52, session logs
 - A background image behind the terminal, with its own dim and opacity
 
@@ -44,6 +45,7 @@
 - Local, remote and SOCKS5 port forwarding
 - SFTP with a transfer queue, remote editing and drag and drop in both directions
 - Snippets with placeholders, server metrics and output triggers
+- Plugins that add themes, commands and automation, written in Lua, with permissions you accept and a [marketplace](https://github.com/windgatesh/marketplace)
 - An MCP server, off by default, so AI clients can use your hosts without ever seeing a secret
 
 ## <img src=".github/icons/image.svg" width="20" height="20" alt="" /> Screenshots
@@ -68,11 +70,12 @@
 - Its key is protected by the system (DPAPI, Keychain or Secret Service), by an Argon2id master password, or by both.
 - Windgate locks on demand, when idle or with your session, and unlocks with Windows Hello, Touch ID or a fingerprint reader.
 - Exports are encrypted `.windgate` files that leave secrets out unless you include them, and imports never delete data or replace trusted host keys.
+- Plugins run isolated, with only the permissions you accept, and never receive passwords or keys.
 - Option to hide IP addresses on screen, for streams and screenshots.
 
 ## <img src=".github/icons/layers.svg" width="20" height="20" alt="" /> Appearance
 
-Thirteen themes built on the same layout: Midnight, the default, plus Northlight, Carbon, Graphite, Paper, Catppuccin, Rosé Pine, Nord, Everforest, Gruvbox, Tokyo Night, Latte and Rosé Pine Dawn. Each one works with a solid background, Mica or Acrylic, and density, corners, tab style, accent color and a dark or light app icon can be changed in Settings with a live preview.
+Thirteen themes built on the same layout: Midnight, the default, plus Northlight, Carbon, Graphite, Paper, Catppuccin, Rosé Pine, Nord, Everforest, Gruvbox, Tokyo Night, Latte and Rosé Pine Dawn. Each one works with a solid background, Mica or Acrylic, and density, corners, tab style, accent color and a dark or light app icon can be changed in Settings with a live preview. Plugins and VS Code color themes add more.
 
 ## <img src=".github/icons/monitor.svg" width="20" height="20" alt="" /> Platforms
 
@@ -128,13 +131,15 @@ Run with `WINDGATE_DIAG=<folder>` to write the frame rate, memory stats and CPU 
 | UI | Gio 0.10 (Direct3D 11, Metal, Vulkan), Lucide and Phosphor icons, Geist and JetBrains Mono |
 | Terminal | `libs/vt` emulator, `libs/pty` (ConPTY, `/dev/ptmx`), `libs/glyphs` rasterizer |
 | SSH | `golang.org/x/crypto/ssh`, `pkg/sftp` |
+| Plugins | Lua through `gopher-lua`, see the [plugin guide](docs/plugins.md) |
 | Storage | XChaCha20-Poly1305 vault, key wrapped with DPAPI, Keychain or Secret Service, and/or Argon2id |
 
 ```
 windgate/
 ├── cmd/windgate/          # entry point
+├── cmd/pluginkit/         # checks and packs plugins
 ├── internal/
-│   ├── core/              # no UI: sessions, SSH, vault, tunnels, transfers, backup, updates
+│   ├── core/              # no UI: sessions, SSH, vault, tunnels, transfers, backup, plugins, updates
 │   ├── common/            # shared UI: kit, terminal view, themes, icons, fonts
 │   ├── desktop/           # the desktop app: sidebar, tabs, split panes and every panel
 │   ├── mcp/               # the Model Context Protocol server

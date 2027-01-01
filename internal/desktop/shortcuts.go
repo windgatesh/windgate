@@ -3,6 +3,7 @@ package desktop
 import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
+
 	"github.com/windgatesh/windgate/internal/common/keys"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/desktop/base"
@@ -20,6 +21,7 @@ func shortcutFilters() []event.Filter {
 	}
 
 	filters = append(filters,
+		key.Filter{Name: key.NameF11},
 		key.Filter{Name: key.NameTab, Required: key.ModCtrl, Optional: key.ModShift},
 		key.Filter{Name: key.NamePageDown, Required: key.ModCtrl},
 		key.Filter{Name: key.NamePageUp, Required: key.ModCtrl},
@@ -29,6 +31,7 @@ func shortcutFilters() []event.Filter {
 		key.Filter{Name: "4", Required: key.ModAlt},
 		key.Filter{Name: "5", Required: key.ModAlt},
 		key.Filter{Name: "6", Required: key.ModAlt},
+		key.Filter{Name: "7", Required: key.ModAlt},
 		key.Filter{Name: key.NameLeftArrow, Required: key.ModAlt},
 		key.Filter{Name: key.NameRightArrow, Required: key.ModAlt},
 		key.Filter{Name: key.NameUpArrow, Required: key.ModAlt},
@@ -92,6 +95,8 @@ func (app *App) shortcut(keyEvent key.Event) {
 		app.LockVault()
 	case "B":
 		app.toggleActiveBroadcast()
+	case key.NameF11:
+		app.toggleFullscreen()
 	case key.NameTab:
 		if shift {
 			app.ws.cycle(-1)
@@ -102,7 +107,7 @@ func (app *App) shortcut(keyEvent key.Event) {
 		app.ws.cycle(1)
 	case key.NamePageUp:
 		app.ws.cycle(-1)
-	case "1", "2", "3", "4", "5", "6":
+	case "1", "2", "3", "4", "5", "6", "7":
 		app.tools.toggleIndex(app, int(keyEvent.Name[0]-'1'))
 	case key.NameLeftArrow:
 		app.ws.moveFocus(-1, 0)

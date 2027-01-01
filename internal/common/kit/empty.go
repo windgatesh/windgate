@@ -22,6 +22,12 @@ const (
 )
 
 func (ui *Kit) EmptyState(gtx Context, ic *icons.Icon, title, hint string, actions ...layout.Widget) Dimensions {
+	return ui.Appear(gtx, emptyOwner(title), func(gtx Context) Dimensions { return ui.emptyState(gtx, ic, title, hint, actions) })
+}
+
+type emptyOwner string
+
+func (ui *Kit) emptyState(gtx Context, ic *icons.Icon, title, hint string, actions []layout.Widget) Dimensions {
 	th := ui.Th
 
 	if th.CenteredEmpty {

@@ -6,6 +6,7 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
+
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/common/mark"
@@ -20,12 +21,13 @@ type activityItem struct {
 
 func (tools *tools) activity() []activityItem {
 	return []activityItem{
-		{tools.indexOf(tools.hosts), icons.LucideServer},
+		{tools.indexOf(tools.hosts), icons.Hosts},
 		{tools.indexOf(tools.sftp), icons.LucideFolder},
 		{tools.indexOf(tools.snippets), icons.LucideCode},
 		{tools.indexOf(tools.keys), icons.LucideKey},
 		{tools.indexOf(tools.forwards), icons.LucideCable},
 		{tools.indexOf(tools.known), icons.LucideFingerprint},
+		{tools.indexOf(tools.market), icons.Store},
 	}
 }
 
@@ -56,17 +58,25 @@ func (chrome *chrome) activityBar(app *App, gtx Context) Dimensions {
 		layout.Rigid(kit.Gap(app.th().RailGroupGap)),
 		layout.Rigid(func(gtx Context) Dimensions {
 			var items []layout.FlexChild
+			slot := -1
 
-			for _, it := range app.tools.activity() {
+			for place, it := range app.tools.activity() {
 				index := it.index
 				tw := app.tools.list[index]
 				active := app.tools.open[base.Left] == index && app.docked[base.Left] == nil
+
+				if active {
+					slot = place
+				}
+
 				items = append(items, layout.Rigid(func(gtx Context) Dimensions {
 					return chrome.activityButton(app, gtx, &app.tools.rows[index], it.icon, tw.Title(), toolShortcut(index), active, false)
 				}))
 			}
 
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, items...)
+			dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx, items...)
+			chrome.railMarker(app, gtx, slot)
+			return dims
 		}),
 		layout.Flexed(1, func(gtx Context) Dimensions { return Dimensions{Size: image.Pt(0, gtx.Constraints.Min.Y)} }),
 		layout.Rigid(func(gtx Context) Dimensions {
@@ -84,6 +94,32 @@ func (chrome *chrome) activityBar(app *App, gtx Context) Dimensions {
 	)
 
 	return Dimensions{Size: size}
+}
+
+func (chrome *chrome) railMarker(app *App, gtx Context, slot int) {
+	th := app.th()
+
+	if !th.RailIndicator {
+		return
+	}
+
+	shown := chrome.railShown.Animate(gtx, kit.B2F(slot >= 0), kit.Normal)
+
+	if slot >= 0 {
+		chrome.railSlot = slot
+	}
+
+	height := gtx.Dp(th.RailItemHeight)
+	target := float32(chrome.railSlot * height)
+
+	if shown <= 0 {
+		chrome.railAt.Set(target)
+		return
+	}
+
+	bar := gtx.Dp(railIndicatorHeight)
+	top := int(chrome.railAt.Animate(gtx, target, kit.Slow)) + (height-bar)/2
+	kit.RRect(gtx, image.Rect(0, top, gtx.Dp(railIndicatorWidth), top+bar), gtx.Dp(railIndicatorWidth), kit.Fade(th.Text, shown))
 }
 
 func titleLine(gtx Context) int {
@@ -145,12 +181,6 @@ func (chrome *chrome) activityButton(app *App, gtx Context, row *kit.Row, ic *ic
 		box := gtx.Dp(36)
 		x, y := (width-box)/2, (height-box)/2
 		kit.RRect(gtx, image.Rect(x, y, x+box, y+box), gtx.Dp(th.Radius), bg)
-	}
-
-	if th.RailIndicator && on > 0 {
-		bar := gtx.Dp(railIndicatorHeight)
-		y := (height - bar) / 2
-		kit.RRect(gtx, image.Rect(0, y, gtx.Dp(railIndicatorWidth), y+bar), gtx.Dp(railIndicatorWidth), kit.Fade(th.Text, on))
 	}
 
 	px := gtx.Dp(20)

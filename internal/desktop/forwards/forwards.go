@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"gioui.org/font"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget"
 
@@ -28,12 +29,12 @@ const (
 )
 
 type Panel struct {
-	enter kit.Entrance
-	app   base.Host
+	app base.Host
 
 	add      widget.Clickable
 	emptyAdd widget.Clickable
 	list     kit.ScrollList
+	moving   kit.Rows
 	menu     kit.Menu
 	rows     map[string]*fwdRow
 	groups   map[string]*widget.Clickable
@@ -126,8 +127,6 @@ func (panel *Panel) Actions(gtx Context) Dimensions {
 }
 
 func (panel *Panel) Body(gtx Context) Dimensions {
-	defer panel.enter.Ready()
-
 	app := panel.app
 	ui := app.Kit()
 	th := app.Kit().Th
@@ -151,92 +150,99 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 		)
 	}
 
-	shown := kit.Track(&panel.enter, panel.items, item.key)
-	dims := ui.List(gtx, &panel.list, len(shown), func(gtx Context, index int) Dimensions {
-		return panel.enter.Layout(gtx, shown[index].key(), func(gtx Context) Dimensions {
-			if shown[index].rule == nil {
-				return panel.profileHeader(gtx, shown[index].profile)
+	keys := make([]string, len(panel.items))
+
+	for index, item := range panel.items {
+		keys[index] = "profile " + item.profile
+
+		if item.rule != nil {
+			keys[index] = item.rule.ID
+		}
+	}
+
+	dims := ui.RowList(gtx, &panel.list, &panel.moving, keys, func(gtx Context, index int) Dimensions {
+		if panel.items[index].rule == nil {
+			return panel.profileHeader(gtx, panel.items[index].profile)
+		}
+
+		forward := *panel.items[index].rule
+		fr := panel.rows[forward.ID]
+
+		if fr == nil {
+			fr = &fwdRow{}
+			panel.rows[forward.ID] = fr
+		}
+
+		st, running := app.Tunnels().State(forward.ID)
+		fr.toggle.Value = running && (st.Tunnel != nil || st.Starting)
+
+		if fr.toggle.Update(gtx) {
+			if fr.toggle.Value {
+				app.Tunnels().Start(forward)
+			} else {
+				app.Tunnels().Stop(forward.ID)
+			}
+		}
+
+		if ev := fr.row.Update(gtx); ev.Context {
+			panel.pick = forward
+			toggle := "Start"
+
+			if running {
+				toggle = "Stop"
 			}
 
-			forward := *shown[index].rule
-			fr := panel.rows[forward.ID]
+			panel.menu.Open([]kit.MenuItem{
+				fwdMenuToggle: {Label: toggle, Icon: icons.Play},
+				fwdMenuEdit:   {Label: "Edit…", Icon: icons.Edit},
+				fwdMenuSep:    kit.Separator(),
+				fwdMenuDelete: {Label: "Delete", Icon: icons.Delete, Danger: true},
+			}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
+		}
 
-			if fr == nil {
-				fr = &fwdRow{}
-				panel.rows[forward.ID] = fr
-			}
+		host := panel.hosts[forward.HostID].Title()
+		status, color := "Stopped", th.TextFaint
 
-			st, running := app.Tunnels().State(forward.ID)
-			fr.toggle.Value = running && (st.Tunnel != nil || st.Starting)
+		switch {
+		case st.Starting:
+			status, color = "Connecting…", th.TextMuted
+		case st.Tunnel != nil:
+			status, color = "Active", th.Accent
+		}
 
-			if fr.toggle.Update(gtx) {
-				if fr.toggle.Value {
-					app.Tunnels().Start(forward)
-				} else {
-					app.Tunnels().Stop(forward.ID)
-				}
-			}
-
-			if ev := fr.row.Update(gtx); ev.Context {
-				panel.pick = forward
-				toggle := "Start"
-
-				if running {
-					toggle = "Stop"
-				}
-
-				panel.menu.Open([]kit.MenuItem{
-					fwdMenuToggle: {Label: toggle, Icon: icons.Play},
-					fwdMenuEdit:   {Label: "Edit…", Icon: icons.Edit},
-					fwdMenuSep:    kit.Separator(),
-					fwdMenuDelete: {Label: "Delete", Icon: icons.Delete, Danger: true},
-				}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
-			}
-
-			host := panel.hosts[forward.HostID].Title()
-			status, color := "Stopped", th.TextFaint
-
-			switch {
-			case st.Starting:
-				status, color = "Connecting…", th.TextMuted
-			case st.Tunnel != nil:
-				status, color = "Active", th.Accent
-			}
-
-			return ui.Row(gtx, &fr.row, kit.RowOpts{Height: 74}, func(gtx Context) Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, func(gtx Context) Dimensions {
-						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(func(gtx Context) Dimensions {
-								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-									layout.Flexed(1, func(gtx Context) Dimensions {
-										return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, MaxLines: 1}, tunnel.Label(forward))
-									}),
-									layout.Rigid(func(gtx Context) Dimensions {
-										return layout.Inset{Left: 8}.Layout(gtx, func(gtx Context) Dimensions { return ui.Badge(gtx, kindLabels[forward.Kind], th.TextMuted) })
-									}),
-								)
-							}),
-							layout.Rigid(kit.Gap(4)),
-							layout.Rigid(func(gtx Context) Dimensions {
-								return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall - 1, Color: th.TextFaint, Mono: true, MaxLines: 1}, route(forward))
-							}),
-							layout.Rigid(kit.Gap(4)),
-							layout.Rigid(func(gtx Context) Dimensions {
-								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-									layout.Rigid(func(gtx Context) Dimensions { return kit.Dot(gtx, color, 6) }),
-									layout.Rigid(kit.Gap(6)),
-									layout.Rigid(func(gtx Context) Dimensions {
-										return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall - 1, Color: th.TextMuted, MaxLines: 1}, status+" · via "+host)
-									}),
-								)
-							}),
-						)
-					}),
-					layout.Rigid(kit.Gap(12)),
-					layout.Rigid(func(gtx Context) Dimensions { return ui.Toggle(gtx, &fr.toggle) }),
-				)
-			})
+		return ui.Row(gtx, &fr.row, kit.RowOpts{Height: 74}, func(gtx Context) Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx Context) Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx Context) Dimensions {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Flexed(1, func(gtx Context) Dimensions {
+									return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, MaxLines: 1}, tunnel.Label(forward))
+								}),
+								layout.Rigid(func(gtx Context) Dimensions {
+									return layout.Inset{Left: 8}.Layout(gtx, func(gtx Context) Dimensions { return ui.Badge(gtx, kindLabels[forward.Kind], th.TextMuted) })
+								}),
+							)
+						}),
+						layout.Rigid(kit.Gap(4)),
+						layout.Rigid(func(gtx Context) Dimensions {
+							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall - 1, Color: th.TextFaint, Mono: true, MaxLines: 1}, route(forward))
+						}),
+						layout.Rigid(kit.Gap(4)),
+						layout.Rigid(func(gtx Context) Dimensions {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Rigid(func(gtx Context) Dimensions { return kit.Dot(gtx, color, 6) }),
+								layout.Rigid(kit.Gap(6)),
+								layout.Rigid(func(gtx Context) Dimensions {
+									return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall - 1, Color: th.TextMuted, MaxLines: 1}, status+" · via "+host)
+								}),
+							)
+						}),
+					)
+				}),
+				layout.Rigid(kit.Gap(12)),
+				layout.Rigid(func(gtx Context) Dimensions { return ui.Toggle(gtx, &fr.toggle) }),
+			)
 		})
 	})
 
@@ -394,8 +400,53 @@ func NewEditor(app base.Host, forward vault.Forward) *Editor {
 	return editor
 }
 
-func (editor *Editor) submit(app base.Host) bool {
+func (editor *Editor) problem(ed *widget.Editor) string {
+	text := strings.TrimSpace(ed.Text())
+
+	switch {
+	case ed == &editor.destHost && text == "":
+		return "Enter the destination"
+	case ed != &editor.destHost && !dialogs.ValidPort(text):
+		return "Use a port from 1 to 65535"
+	}
+
+	return ""
+}
+
+func (editor *Editor) missing() *widget.Editor {
+	needed := []*widget.Editor{&editor.bindPort}
+
+	if forwardKinds[editor.kind.Value] != vault.ForwardDynamic {
+		needed = append(needed, &editor.destHost, &editor.destPort)
+	}
+
+	for _, ed := range needed {
+		if editor.problem(ed) != "" {
+			return ed
+		}
+	}
+
+	return nil
+}
+
+func (editor *Editor) fieldOpts(ed *widget.Editor, hint string) kit.FieldOpts {
+	if !editor.invalid {
+		return kit.FieldOpts{Hint: hint}
+	}
+
+	problem := editor.problem(ed)
+	opts := kit.FieldOpts{Hint: hint, Invalid: problem != ""}
+
+	if editor.missing() == ed {
+		opts.Problem = problem
+	}
+
+	return opts
+}
+
+func (editor *Editor) submit(app base.Host, gtx Context) bool {
 	if len(editor.hostIDs) == 0 {
+		editor.invalid = true
 		return false
 	}
 
@@ -410,8 +461,9 @@ func (editor *Editor) submit(app base.Host) bool {
 	forward.Profile = strings.TrimSpace(editor.profile.Text())
 	forward.OnStart = editor.onStart.Value
 
-	if forward.BindPort <= 0 || (forward.Kind != vault.ForwardDynamic && (forward.DestHost == "" || forward.DestPort <= 0)) {
+	if ed := editor.missing(); ed != nil {
 		editor.invalid = true
+		gtx.Execute(key.FocusCmd{Tag: ed})
 		return false
 	}
 
@@ -428,7 +480,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 	ui := app.Kit()
 	th := app.Kit().Th
 
-	if editor.save.Clicked(gtx) && editor.submit(app) {
+	if editor.save.Clicked(gtx) && editor.submit(app, gtx) {
 		return true
 	}
 
@@ -460,7 +512,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 		return func(gtx Context) Dimensions {
 			gtx.Constraints.Min.X = gtx.Dp(90)
 			gtx.Constraints.Max.X = gtx.Dp(90)
-			return ui.Field(gtx, ed, kit.FieldOpts{Hint: hint, Invalid: editor.invalid && ed.Text() == ""})
+			return ui.Field(gtx, ed, editor.fieldOpts(ed, hint))
 		}
 	}
 
@@ -481,7 +533,13 @@ func (editor *Editor) Layout(gtx Context) bool {
 		}),
 		row("Host", func(gtx Context) Dimensions {
 			if len(editor.names) == 0 {
-				return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextMuted, MaxLines: 2}, "No saved hosts yet. Save one first, then add the rule here.")
+				tint := th.TextMuted
+
+				if editor.invalid {
+					tint = th.Danger
+				}
+
+				return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: tint, MaxLines: 2}, "No saved hosts yet. Save one first, then add the rule here.")
 			}
 
 			return ui.Select(gtx, &editor.host, editor.names)
@@ -511,7 +569,7 @@ func (editor *Editor) Layout(gtx Context) bool {
 		children = append(children, row("Destination", func(gtx Context) Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx Context) Dimensions {
-					return ui.Field(gtx, &editor.destHost, kit.FieldOpts{Hint: "localhost", Invalid: editor.invalid && editor.destHost.Text() == ""})
+					return ui.Field(gtx, &editor.destHost, editor.fieldOpts(&editor.destHost, "localhost"))
 				}),
 				layout.Rigid(kit.Gap(8)),
 				layout.Rigid(func(gtx Context) Dimensions { return ui.Muted(gtx, ":") }),
@@ -578,11 +636,3 @@ func route(forward vault.Forward) string {
 }
 
 const defaultBind = "127.0.0.1"
-
-func (it item) key() string {
-	if it.rule != nil {
-		return it.rule.ID
-	}
-
-	return "profile:" + it.profile
-}

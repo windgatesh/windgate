@@ -73,6 +73,7 @@ func (app *App) newPane(sess *session.Session) *Pane {
 	pane.view.Expand = func(word string) (string, bool) { return app.expandTrigger(pane, word) }
 	pane.view.Extras = func() []termview.Extra { return app.paneExtras(pane) }
 	pane.view.OnPaste = func(text string) bool { return app.guardPaste(pane, text) }
+	app.plugged.track(sess)
 	app.applyTriggersTo(pane)
 	return pane
 }
@@ -91,8 +92,12 @@ func (app *App) paneAction(pane *Pane, action string) {
 		app.toggleLog(pane)
 	case actionBroadcast:
 		app.toggleBroadcast(pane)
+	case actionFullscreen:
+		app.toggleFullscreen()
 	case actionCast:
 		app.toggleCast(pane)
+	default:
+		app.runPluginAction(pane, action)
 	}
 }
 
@@ -126,6 +131,7 @@ func (app *App) newLocalPaneIn(pr shell.Profile, dir string) *Pane {
 	})
 	pane := app.newPane(sess)
 	pane.shownAt = shownAt
+	pane.view.ConPTY = pane.view.ConPTY && !pr.Readline()
 	pane.origin = origin{Profile: pr.ID, Command: pr.Command, Title: pr.Name}
 	return pane
 }
@@ -173,17 +179,18 @@ func (app *App) newSSHPaneIn(host vault.Host, dir string) *Pane {
 	pane := app.newPane(sess)
 	pane.asker = asker
 	pane.shownAt = shownAt
-	pane.icon = icons.Server
-	pane.color = app.th().TextMuted
-	pane.origin = origin{HostID: host.ID}
-
-	if host.ID == "" {
-		quick := host
-		quick.Password = ""
-		pane.origin = origin{Host: &quick}
-	}
+	pane.origin = hostOrigin(host)
 
 	return pane
+}
+
+func hostOrigin(host vault.Host) origin {
+	if host.ID != "" {
+		return origin{HostID: host.ID}
+	}
+
+	host.Password = ""
+	return origin{Host: &host}
 }
 
 func (app *App) detectOS(hostID string, client *sshx.Client) {
@@ -209,7 +216,7 @@ func (app *App) Connect(host vault.Host) {
 
 func (app *App) sftpOnConnect(host vault.Host) {
 	if host.OpensSFTP(app.settings.SFTPOnConnect) {
-		app.tools.show(app, app.tools.sftp)
+		app.tools.reveal(app, app.tools.sftp)
 	}
 }
 

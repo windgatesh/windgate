@@ -5,7 +5,6 @@ import (
 	"image/color"
 	"io"
 	"math"
-	"slices"
 	"strings"
 
 	"gioui.org/f32"
@@ -15,6 +14,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
+
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/core/vault"
@@ -22,39 +22,45 @@ import (
 )
 
 func (panel *Panel) item(app base.Host, gtx Context, it hostItem) Dimensions {
-	if it.fold != "" {
-		panel.enter.Skip(it.key())
+	if !panel.inHeldFolder(it) {
+		return panel.spaced(gtx, it, func(gtx Context) Dimensions { return panel.foldingItem(app, gtx, it) })
 	}
 
-	return panel.enter.Layout(gtx, it.key(), func(gtx Context) Dimensions { return panel.foldedItem(app, gtx, it) })
+	return kit.Unfold(gtx, 1-panel.heldLift, func(gtx Context) Dimensions { return panel.foldingItem(app, gtx, it) })
 }
 
-func (it hostItem) key() string {
-	switch {
-	case it.host != nil:
-		return "host:" + it.host.ID
-	case it.newDir:
-		return "new:" + it.folder
-	}
-
-	return "folder:" + it.folder
-}
-
-func (panel *Panel) foldedItem(app base.Host, gtx Context, it hostItem) Dimensions {
+func (panel *Panel) foldingItem(app base.Host, gtx Context, it hostItem) Dimensions {
 	shown, folding := panel.foldShown[it.fold]
 
 	if !folding || shown >= 1 {
 		return panel.itemRow(app, gtx, it)
 	}
 
+	tall := float32(gtx.Dp(app.Kit().Th.RowHeight))
+	height := int(min(tall*(shown*float32(panel.foldRows[it.fold])-float32(it.place)), tall))
+
+	if height <= 0 {
+		return Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
+	}
+
 	macro := op.Record(gtx.Ops)
 	dims := panel.itemRow(app, gtx, it)
 	call := macro.Stop()
-	height := int(float32(dims.Size.Y) * shown)
 	defer clip.Rect{Max: image.Pt(dims.Size.X, height)}.Push(gtx.Ops).Pop()
-	defer paint.PushOpacity(gtx.Ops, shown).Pop()
+	defer paint.PushOpacity(gtx.Ops, float32(height)/tall).Pop()
 	call.Add(gtx.Ops)
 	return Dimensions{Size: image.Pt(dims.Size.X, height)}
+}
+
+func (item hostItem) key() string {
+	switch {
+	case item.newDir:
+		return newFolderKey
+	case item.host != nil:
+		return item.host.ID
+	}
+
+	return folderKey(item.folder)
 }
 
 func chevron(gtx Context, openness float32, fg color.NRGBA) Dimensions {
@@ -89,11 +95,13 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 
 	ev := group.row.Update(gtx)
 
-	if ev.Click {
+	editing := panel.edit.active && panel.edit.path == it.folder
+
+	if ev.Click && !editing {
 		panel.toggleFolder(it.folder)
 	}
 
-	if ev.Context {
+	if ev.Context && !editing {
 		panel.menuFolder = it.folder
 		panel.folderMenu.Width = 230
 		panel.folderMenu.Open([]kit.MenuItem{
@@ -109,34 +117,26 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 		group.drag.Offer(gtx, mime, io.NopCloser(strings.NewReader(it.folder)))
 	}
 
-	panel.acceptDrop(app, gtx, &group.drop, it.folder)
+	panel.acceptDrop(app, gtx, &group.drop, it.folder, group)
 
 	hv := ui.Hover(gtx, kit.Key(group, 9), group.row.Hovered())
 	fg := kit.Lerp(th.TextMuted, th.Text, hv)
+	indent := panel.indent(gtx, group, unit.Dp(it.depth*folderIndent))
 	row := func(gtx Context) Dimensions {
-		return ui.Row(gtx, &group.row, kit.RowOpts{Indent: unit.Dp(it.depth * folderIndent)}, func(gtx Context) Dimensions {
+		return ui.Row(gtx, &group.row, kit.RowOpts{Selected: editing || panel.receiving(&group.drop), Focused: true, Indent: indent}, func(gtx Context) Dimensions {
 			openness := kit.B2F(!panel.collapsed[it.folder])
 
 			if shown, folding := panel.foldShown[it.folder]; folding {
 				openness = shown
 			}
 
-			folder := icons.FolderOutline
-
-			switch {
-			case it.full && panel.collapsed[it.folder]:
-				folder = icons.FolderFilled
-			case it.full:
-				folder = icons.FolderOpen
-			}
-
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx Context) Dimensions { return chevron(gtx, openness, th.TextFaint) }),
 				layout.Rigid(kit.Gap(6)),
-				layout.Rigid(func(gtx Context) Dimensions { return folder.Layout(gtx, 18, fg) }),
+				layout.Rigid(func(gtx Context) Dimensions { return folderIcon(gtx, it.full, openness, fg) }),
 				layout.Rigid(kit.Gap(10)),
 				layout.Flexed(1, func(gtx Context) Dimensions {
-					if panel.edit.active && panel.edit.path == it.folder {
+					if editing {
 						return panel.editField(app, gtx)
 					}
 
@@ -146,8 +146,13 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 		})
 	}
 
-	dims := panel.draggable(app, gtx, &group.drag, row, vault.FolderName(it.folder), icons.FolderOutline)
-	panel.dropArea(app, gtx, &group.drop, dims.Size)
+	if editing {
+		return row(gtx)
+	}
+
+	dims := panel.draggable(gtx, &group.drag, row, ghost{key: it.key(), label: vault.FolderName(it.folder), icon: icons.FolderOutline, tint: th.TextMuted, indent: indent + folderIconAt})
+	panel.dropArea(app, gtx, &group.drop, image.Rectangle{Max: dims.Size}, panel.receiving(&group.drop))
+	panel.land(gtx, group, image.Pt(gtx.Dp(rowInset+indent+folderIconAt), dims.Size.Y/2))
 
 	if panel.menuFolder == it.folder {
 		ui.Menu(gtx, &panel.folderMenu)
@@ -207,7 +212,7 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 			hostMenuEdit:      {Label: "Edit…", Icon: icons.Edit},
 			hostMenuDuplicate: {Label: "Duplicate", Icon: icons.Copy},
 			hostMenuMove:      {Label: "Move to folder…", Icon: icons.FolderOutline},
-			hostMenuCopy:      {Label: "Copy ssh command"},
+			hostMenuCopy:      {Label: "Copy ssh command", Icon: icons.Terminal},
 			hostMenuSep2:      kit.Separator(),
 			hostMenuDelete:    {Label: "Delete", Icon: icons.Delete, Danger: true},
 		}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
@@ -218,13 +223,8 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 	}
 
 	selected := panel.selected == host.ID
-	indent := unit.Dp(depth*folderIndent + 22)
 	ic, tint := base.HostIcon(app.Settings(), host.OS)
-
-	if len(panel.folders) == 0 {
-		indent = 0
-	}
-
+	indent := panel.indent(gtx, line, panel.hostIndent(depth))
 	row := func(gtx Context) Dimensions {
 		hv := ui.Hover(gtx, kit.Key(line, 9), line.Hovered())
 		fg := kit.Lerp(kit.Lerp(th.TextMuted, th.Text, hv), th.Text, kit.B2F(selected))
@@ -246,7 +246,7 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 		})
 	}
 
-	dims := panel.draggable(app, gtx, drag, row, host.Title(), ic)
+	dims := panel.draggable(gtx, drag, row, ghost{key: host.ID, label: host.Title(), icon: ic, tint: ui.IconTint(tint, th.TextMuted), indent: indent})
 
 	if panel.menuHost.ID == host.ID {
 		ui.Menu(gtx, &panel.menu)
@@ -256,19 +256,21 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 	return dims
 }
 
-func (panel *Panel) removed(it hostItem) bool {
-	switch {
-	case it.newDir:
-		return true
-	case it.host != nil:
-		for index := range panel.hosts {
-			if panel.hosts[index].ID == it.host.ID {
-				return false
-			}
-		}
+func (panel *Panel) receiving(tag *bool) bool {
+	return panel.dragging && panel.over[tag] && panel.target.row == ""
+}
 
-		return true
+func (panel *Panel) isHeldNested() bool {
+	if panel.carried == nil {
+		return false
 	}
 
-	return !slices.Contains(panel.folders, it.folder)
+	key := panel.carried.ghost.key
+
+	if folder, ok := strings.CutPrefix(key, folderKeyPrefix); ok {
+		return vault.FolderParent(folder) != ""
+	}
+
+	host, ok := panel.app.Vault().Host(key)
+	return ok && vault.CleanFolder(host.Group) != ""
 }

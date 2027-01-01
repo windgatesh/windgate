@@ -11,7 +11,6 @@ import (
 
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
-	"github.com/windgatesh/windgate/internal/common/mark"
 )
 
 func (app *App) stepList(gtx Context, pane *Pane, live bool) Dimensions {
@@ -88,7 +87,7 @@ func (app *App) stepList(gtx Context, pane *Pane, live bool) Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 }
 
-func (app *App) brandStage(gtx Context, opacity float32, live bool, title string, titleColor color.NRGBA, steps, extra layout.Widget) {
+func (app *App) brandStage(gtx Context, opacity float32, title string, titleColor color.NRGBA, figure, steps, extra layout.Widget) (figureAt image.Point) {
 	ui := app.kit
 	th := app.th()
 	size := gtx.Constraints.Max
@@ -103,10 +102,11 @@ func (app *App) brandStage(gtx Context, opacity float32, live bool, title string
 	layout.Center.Layout(nested, func(gtx Context) Dimensions {
 		width := min(gtx.Constraints.Max.X-gtx.Dp(48), gtx.Dp(380))
 		gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, gtx.Constraints.Max.Y)}
-		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx Context) Dimensions { return mark.Paint(gtx, th.Name, 30, kit.Fade(th.TextFaint, 0.55)) }),
+		dims := layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(figure),
 			layout.Rigid(kit.Gap(28)),
 			layout.Rigid(func(gtx Context) Dimensions {
+				gtx.Constraints.Min.X = 0
 				return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeLarge, Weight: font.Medium, Color: titleColor, MaxLines: 2}, title)
 			}),
 			layout.Rigid(kit.Gap(22)),
@@ -115,7 +115,14 @@ func (app *App) brandStage(gtx Context, opacity float32, live bool, title string
 				return steps(gtx)
 			}),
 			layout.Rigid(kit.Gap(12)),
-			layout.Rigid(extra),
+			layout.Rigid(func(gtx Context) Dimensions {
+				gtx.Constraints.Min.X = 0
+				return extra(gtx)
+			}),
 		)
+		figureAt = image.Pt(size.X/2, (size.Y-dims.Size.Y)/2)
+		return dims
 	})
+
+	return figureAt
 }

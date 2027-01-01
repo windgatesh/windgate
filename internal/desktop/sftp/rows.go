@@ -92,6 +92,10 @@ func (panel *Panel) entryRow(app base.Host, gtx Context, conn *sftpConn, cwd str
 
 	ev := row.Update(gtx)
 
+	if panel.naming.renames(entry.Name) {
+		return panel.fileRow(app, gtx, row, entry, flight, th.RowHeight)
+	}
+
 	if ev.Click {
 		panel.sel.click(entries, entry.Name, ev.Modifiers)
 		gtx.Execute(key.FocusCmd{Tag: panel})
@@ -157,6 +161,10 @@ func (panel *Panel) fileRow(app base.Host, gtx Context, line *kit.Row, entry ssh
 			layout.Rigid(func(gtx Context) Dimensions { return row.Icon(gtx, th, icon, tint) }),
 			layout.Rigid(kit.Gap(10)),
 			layout.Flexed(1, func(gtx Context) Dimensions {
+				if panel.naming.renames(entry.Name) {
+					return panel.nameField(app, gtx)
+				}
+
 				if row.Done {
 					return entryName(ui, gtx, entry)
 				}

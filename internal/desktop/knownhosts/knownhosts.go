@@ -17,10 +17,10 @@ import (
 )
 
 type Panel struct {
-	enter kit.Entrance
-	app   base.Host
+	app base.Host
 
 	list   kit.ScrollList
+	moving kit.Rows
 	menu   kit.Menu
 	rows   map[string]*kit.Row
 	known  []vault.KnownHost
@@ -43,8 +43,6 @@ func (panel *Panel) Actions(gtx Context) Dimensions {
 }
 
 func (panel *Panel) Body(gtx Context) Dimensions {
-	defer panel.enter.Ready()
-
 	app := panel.app
 	ui := app.Kit()
 	th := app.Kit().Th
@@ -65,69 +63,72 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 			"Servers show up here once you accept their fingerprint.")
 	}
 
-	shown := kit.Track(&panel.enter, panel.known, func(known vault.KnownHost) string { return known.Host })
-	dims := ui.List(gtx, &panel.list, len(shown), func(gtx Context, index int) Dimensions {
-		return panel.enter.Layout(gtx, shown[index].Host, func(gtx Context) Dimensions {
-			kh := shown[index]
-			row := panel.rows[kh.Host]
+	keys := make([]string, len(panel.known))
 
-			if row == nil {
-				row = &kit.Row{}
-				panel.rows[kh.Host] = row
-			}
+	for index, known := range panel.known {
+		keys[index] = known.Host
+	}
 
-			if ev := row.Update(gtx); ev.Context {
-				panel.pick = kh
-				panel.menu.Open([]kit.MenuItem{{Label: "Forget", Icon: icons.Delete, Danger: true}}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
-			}
+	dims := ui.RowList(gtx, &panel.list, &panel.moving, keys, func(gtx Context, index int) Dimensions {
+		kh := panel.known[index]
+		row := panel.rows[kh.Host]
 
-			if panel.forget == nil {
-				panel.forget = map[string]*widget.Clickable{}
-			}
+		if row == nil {
+			row = &kit.Row{}
+			panel.rows[kh.Host] = row
+		}
 
-			fg := panel.forget[kh.Host]
+		if ev := row.Update(gtx); ev.Context {
+			panel.pick = kh
+			panel.menu.Open([]kit.MenuItem{{Label: "Forget", Icon: icons.Delete, Danger: true}}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
+		}
 
-			if fg == nil {
-				fg = &widget.Clickable{}
-				panel.forget[kh.Host] = fg
-			}
+		if panel.forget == nil {
+			panel.forget = map[string]*widget.Clickable{}
+		}
 
-			if fg.Clicked(gtx) {
-				host := kh.Host
-				app.Open(dialogs.NewConfirm(app.Kit(), "Forget this host?", "You'll be asked to confirm again the next time you connect to "+host+".", "Forget", func() {
-					app.Vault().ForgetHost(host)
-				}))
-			}
+		fg := panel.forget[kh.Host]
 
-			return ui.Row(gtx, row, kit.RowOpts{Height: 62}, func(gtx Context) Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx Context) Dimensions { return icons.Shield.Layout(gtx, 18, th.TextMuted) }),
-					layout.Rigid(kit.Gap(10)),
-					layout.Flexed(1, func(gtx Context) Dimensions {
-						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(func(gtx Context) Dimensions {
-								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-									layout.Flexed(1, func(gtx Context) Dimensions { return hostLabel(ui, gtx, kh.Host) }),
-									layout.Rigid(func(gtx Context) Dimensions {
-										return layout.Inset{Left: 8}.Layout(gtx, func(gtx Context) Dimensions { return ui.Badge(gtx, keyTypeLabel(kh.KeyType), th.TextMuted) })
-									}),
-								)
-							}),
-							layout.Rigid(kit.Gap(4)),
-							layout.Rigid(func(gtx Context) Dimensions {
-								return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall - 1, Color: th.TextFaint, Mono: true, MaxLines: 1}, kh.Fingerprint)
-							}),
-						)
-					}),
-					layout.Rigid(func(gtx Context) Dimensions {
-						if !(row.Hovered() || fg.Hovered()) {
-							return Dimensions{}
-						}
+		if fg == nil {
+			fg = &widget.Clickable{}
+			panel.forget[kh.Host] = fg
+		}
 
-						return ui.IconButtonSized(gtx, fg, icons.Delete, false, 26, 15, th.TextMuted)
-					}),
-				)
-			})
+		if fg.Clicked(gtx) {
+			host := kh.Host
+			app.Open(dialogs.NewConfirm(app.Kit(), "Forget this host?", "You'll be asked to confirm again the next time you connect to "+host+".", "Forget", func() {
+				app.Vault().ForgetHost(host)
+			}))
+		}
+
+		return ui.Row(gtx, row, kit.RowOpts{Height: 62}, func(gtx Context) Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx Context) Dimensions { return icons.Shield.Layout(gtx, 18, th.TextMuted) }),
+				layout.Rigid(kit.Gap(10)),
+				layout.Flexed(1, func(gtx Context) Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx Context) Dimensions {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Flexed(1, func(gtx Context) Dimensions { return hostLabel(ui, gtx, kh.Host) }),
+								layout.Rigid(func(gtx Context) Dimensions {
+									return layout.Inset{Left: 8}.Layout(gtx, func(gtx Context) Dimensions { return ui.Badge(gtx, keyTypeLabel(kh.KeyType), th.TextMuted) })
+								}),
+							)
+						}),
+						layout.Rigid(kit.Gap(4)),
+						layout.Rigid(func(gtx Context) Dimensions {
+							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall - 1, Color: th.TextFaint, Mono: true, MaxLines: 1}, kh.Fingerprint)
+						}),
+					)
+				}),
+				layout.Rigid(func(gtx Context) Dimensions {
+					if !(row.Hovered() || fg.Hovered()) {
+						return Dimensions{}
+					}
+
+					return ui.IconButtonSized(gtx, fg, icons.Delete, false, 26, 15, th.TextMuted)
+				}),
+			)
 		})
 	})
 

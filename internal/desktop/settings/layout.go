@@ -66,7 +66,7 @@ func (page page) card(gtx Context, rows []layout.Widget) Dimensions {
 	for index, content := range rows {
 		if index > 0 {
 			items = append(items, layout.Rigid(func(gtx Context) Dimensions {
-				return layout.Inset{Left: rowPadX}.Layout(gtx, func(gtx Context) Dimensions {
+				return layout.Inset{Left: rowPadX, Right: rowPadX}.Layout(gtx, func(gtx Context) Dimensions {
 					size := image.Pt(gtx.Constraints.Max.X, max(gtx.Dp(1)/2, 1))
 					kit.Rect(gtx, image.Rectangle{Max: size}, kit.Fade(th.FieldLine, dividerAlpha))
 					return Dimensions{Size: size}
@@ -102,6 +102,7 @@ func (page page) itemColor(title, desc string, descColor color.NRGBA, control la
 	th := ui.Th
 
 	text := func(gtx Context) Dimensions {
+		gtx.Constraints.Min.Y = 0
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx Context) Dimensions { return ui.Label(gtx, kit.TextStyle{MaxLines: 2}, title) }),
 			layout.Rigid(func(gtx Context) Dimensions {

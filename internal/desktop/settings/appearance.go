@@ -30,7 +30,7 @@ func index(list []string, value string) int {
 func (dialog *Dialog) swatches(app base.Host, gtx Context) Dimensions {
 	ui := app.Kit()
 	th := ui.Th
-	base := theme.New(theme.Names[dialog.theme.Value]).Accent
+	base := theme.New(dialog.theme).Accent
 	children := make([]layout.FlexChild, 0, len(theme.Accents)*2)
 
 	for index, sw := range theme.Accents {
@@ -41,7 +41,7 @@ func (dialog *Dialog) swatches(app base.Host, gtx Context) Dimensions {
 		tint := base
 
 		if sw.Value != "" {
-			tint = theme.Build(theme.Names[dialog.theme.Value], theme.Options{Accent: sw.Value}).Accent
+			tint = theme.Build(dialog.theme, theme.Options{Accent: sw.Value}).Accent
 		}
 
 		on := dialog.accent == sw.Value

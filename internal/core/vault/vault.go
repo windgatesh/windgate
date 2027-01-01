@@ -56,6 +56,7 @@ type Host struct {
 	OS             string    `json:"os,omitempty"`
 	SFTP           string    `json:"sftp,omitempty"`
 	SFTPDir        string    `json:"sftpDir,omitempty"`
+	Position       int       `json:"position,omitempty"`
 	Created        time.Time `json:"created"`
 	LastUsed       time.Time `json:"lastUsed,omitzero"`
 }
@@ -177,6 +178,8 @@ type Data struct {
 	Triggers   []Trigger   `json:"triggers,omitempty"`
 	KnownHosts []KnownHost `json:"knownHosts"`
 	Folders    []string    `json:"folders,omitempty"`
+	Collapsed  []string    `json:"collapsed,omitempty"`
+	Arranged   []string    `json:"arranged,omitempty"`
 	MCP        MCPPolicy   `json:"mcp,omitzero"`
 	Sync       SyncState   `json:"sync,omitzero"`
 }
@@ -226,6 +229,8 @@ func (vault *Vault) Snapshot() Data {
 		Triggers:   slices.Clone(vault.data.Triggers),
 		KnownHosts: slices.Clone(vault.data.KnownHosts),
 		Folders:    slices.Clone(vault.data.Folders),
+		Collapsed:  slices.Clone(vault.data.Collapsed),
+		Arranged:   slices.Clone(vault.data.Arranged),
 	}
 }
 
@@ -273,6 +278,14 @@ func (vault *Vault) SaveHost(host Host) (Host, error) {
 
 	if host.Port == 0 {
 		host.Port = 22
+	}
+
+	if saved, ok := vault.Host(host.ID); ok {
+		host.Position = saved.Position
+
+		if CleanFolder(saved.Group) != CleanFolder(host.Group) {
+			host.Position = 0
+		}
 	}
 
 	err := vault.update(func(data *Data) {

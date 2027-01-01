@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
@@ -34,6 +35,7 @@ const (
 	spotlightFooter  = unit.Dp(38)
 	spotlightHintGap = unit.Dp(18)
 	selectedRowLift  = 0.09
+	paletteScale     = 0.97
 )
 
 type Entry struct {
@@ -62,6 +64,10 @@ type Palette struct {
 	scrim   bool
 	hover   int
 	appear  kit.Anim
+	grow    kit.Anim
+	lit     kit.Anim
+	header  int
+	fresh   bool
 }
 
 func (palette *Palette) Show() {
@@ -73,6 +79,7 @@ func (palette *Palette) Show() {
 	palette.query = "\x00"
 	palette.sel = 0
 	palette.hover = -1
+	palette.fresh = true
 }
 
 func (palette *Palette) Close() {
@@ -99,7 +106,7 @@ func (palette *Palette) search(query string) {
 		palette.results = append(palette.results, entry)
 	}
 
-	order := map[string]int{"Quick connect": 0, "Hosts": 1, "Snippets": 2, "Actions": 3}
+	order := map[string]int{"Quick connect": 0, "Hosts": 1, "Snippets": 2, "Plugins": 3, "Actions": 4}
 	sort.SliceStable(palette.results, func(index, next int) bool {
 		first, second := palette.results[index], palette.results[next]
 
@@ -115,6 +122,7 @@ func (palette *Palette) search(query string) {
 	}
 
 	palette.sel = 0
+	palette.lit.Set(0)
 }
 
 func (palette *Palette) runSelected() {
@@ -230,6 +238,8 @@ func (palette *Palette) Layout(gtx Context) {
 	y := box.Min.Y + box.Dy()/6 - int(float32(gtx.Dp(8))*(1-ap))
 	defer op.Offset(image.Pt(x, y)).Push(gtx.Ops).Pop()
 	defer paint.PushOpacity(gtx.Ops, ap).Pop()
+	scale := paletteScale + (1-paletteScale)*ap
+	defer op.Affine(f32.AffineId().Scale(f32.Pt(float32(width)/2, 0), f32.Pt(scale, scale))).Push(gtx.Ops).Pop()
 
 	gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, size.Y-y-gtx.Dp(40))}
 
@@ -245,20 +255,7 @@ func (palette *Palette) Layout(gtx Context) {
 				return ui.Field(gtx, &palette.editor, kit.FieldOpts{Hint: paletteHint, Icon: icons.Search})
 			})
 		}),
-		layout.Rigid(func(gtx Context) Dimensions {
-			if len(palette.results) == 0 {
-				return layout.UniformInset(16).Layout(gtx, func(gtx Context) Dimensions { return ui.Muted(gtx, "No results") })
-			}
-
-			rowH := gtx.Dp(palette.rowHeight())
-			gtx.Constraints.Max.Y = min(gtx.Constraints.Max.Y, rowH*paletteMaxRows+gtx.Dp(40))
-			palette.list.Axis = layout.Vertical
-			return layout.Inset{Top: 4, Bottom: 6}.Layout(gtx, func(gtx Context) Dimensions {
-				return palette.list.Layout(gtx, len(palette.results), func(gtx Context, index int) Dimensions {
-					return palette.row(gtx, index)
-				})
-			})
-		}),
+		layout.Rigid(func(gtx Context) Dimensions { return palette.resize(gtx, palette.found) }),
 		layout.Rigid(func(gtx Context) Dimensions {
 			if !spotlight {
 				return Dimensions{}
@@ -280,22 +277,88 @@ func (palette *Palette) Layout(gtx Context) {
 	call.Add(gtx.Ops)
 }
 
+func (palette *Palette) resize(gtx Context, content layout.Widget) Dimensions {
+	macro := op.Record(gtx.Ops)
+	dims := content(gtx)
+	call := macro.Stop()
+
+	if palette.fresh {
+		palette.grow.Set(float32(dims.Size.Y))
+		palette.fresh = false
+	}
+
+	dims.Size.Y = int(palette.grow.Animate(gtx, float32(dims.Size.Y), kit.Normal))
+	defer clip.Rect{Max: dims.Size}.Push(gtx.Ops).Pop()
+	call.Add(gtx.Ops)
+	return dims
+}
+
+func (palette *Palette) found(gtx Context) Dimensions {
+	if len(palette.results) == 0 {
+		return layout.UniformInset(16).Layout(gtx, func(gtx Context) Dimensions { return palette.ui.Muted(gtx, "No results") })
+	}
+
+	gtx.Constraints.Max.Y = min(gtx.Constraints.Max.Y, gtx.Dp(palette.rowHeight())*paletteMaxRows+gtx.Dp(40))
+	palette.list.Axis = layout.Vertical
+
+	return layout.Inset{Top: 4, Bottom: 6}.Layout(gtx, func(gtx Context) Dimensions {
+		macro := op.Record(gtx.Ops)
+		dims := palette.list.Layout(gtx, len(palette.results), palette.row)
+		call := macro.Stop()
+		defer clip.Rect{Max: dims.Size}.Push(gtx.Ops).Pop()
+		palette.highlight(gtx, dims.Size.X)
+		call.Add(gtx.Ops)
+		return dims
+	})
+}
+
+func (palette *Palette) highlight(gtx Context, width int) {
+	th := palette.ui.Th
+	height, inset := gtx.Dp(palette.rowHeight()), gtx.Dp(6)
+	position := palette.list.Position
+	above := palette.place(position.First, height) - palette.headerAt(position.First) + position.Offset
+	top := int(palette.lit.Animate(gtx, float32(palette.place(palette.sel, height)), kit.Fast)) - above
+	kit.RRect(gtx, image.Rect(inset, top, width-inset, top+height), gtx.Dp(th.RadiusSmall), kit.Lerp(th.Popup, th.Text, selectedRowLift))
+}
+
+func (palette *Palette) place(index, height int) int {
+	top := index * height
+
+	for before := range index + 1 {
+		top += palette.headerAt(before)
+	}
+
+	return top
+}
+
+func (palette *Palette) headerAt(index int) int {
+	if !palette.opensSection(index) {
+		return 0
+	}
+
+	return palette.header
+}
+
+func (palette *Palette) opensSection(index int) bool {
+	return index == 0 || palette.results[index-1].Section != palette.results[index].Section
+}
+
 func (palette *Palette) row(gtx Context, index int) Dimensions {
 	ui := palette.ui
 	th := ui.Th
 	entry := palette.results[index]
 
-	header := index == 0 || palette.results[index-1].Section != entry.Section
-
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx Context) Dimensions {
-			if !header {
+			if !palette.opensSection(index) {
 				return Dimensions{}
 			}
 
-			return layout.Inset{Left: 16, Top: 8, Bottom: 4}.Layout(gtx, func(gtx Context) Dimensions {
+			dims := layout.Inset{Left: 16, Top: 8, Bottom: 4}.Layout(gtx, func(gtx Context) Dimensions {
 				return ui.SectionTitle(gtx, entry.Section)
 			})
+			palette.header = dims.Size.Y
+			return dims
 		}),
 		layout.Rigid(func(gtx Context) Dimensions {
 			if hv := palette.rows[index].Hovered(); hv && palette.hover != index {
@@ -307,10 +370,6 @@ func (palette *Palette) row(gtx Context, index int) Dimensions {
 			return palette.rows[index].Layout(gtx, func(gtx Context) Dimensions {
 				height := gtx.Dp(palette.rowHeight())
 				size := image.Pt(gtx.Constraints.Max.X, height)
-
-				if index == palette.sel {
-					kit.RRect(gtx, image.Rect(gtx.Dp(6), 0, size.X-gtx.Dp(6), height), gtx.Dp(th.RadiusSmall), kit.Lerp(th.Popup, th.Text, selectedRowLift))
-				}
 
 				gtx.Constraints = layout.Exact(size)
 				layout.Inset{Left: 16, Right: 16}.Layout(gtx, func(gtx Context) Dimensions {

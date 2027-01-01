@@ -15,7 +15,7 @@ func (ui *Kit) Raised(gtx Context, content Widget) Dimensions {
 	call := macro.Stop()
 	box := image.Rectangle{Max: dims.Size}
 	radius := gtx.Dp(th.Radius)
-	RRect(gtx, box, radius, Lerp(th.Editor, th.Text, RaisedLift))
+	RRect(gtx, box, radius, th.Raised(RaisedLift))
 	call.Add(gtx.Ops)
 	Border(gtx, box, radius, 1, th.Border)
 	return dims

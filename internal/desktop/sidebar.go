@@ -9,6 +9,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
+
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/desktop/base"
@@ -29,8 +30,7 @@ func (chrome *chrome) sidebar(app *App, gtx Context) Dimensions {
 		full = gtx.Dp(sidebarFormWidth)
 	}
 
-	room := gtx.Constraints.Max.X - gtx.Dp(minMainWidth)
-	full = min(full, room)
+	full = max(min(full, gtx.Constraints.Max.X-app.tools.mainRoom(app, gtx)), gtx.Dp(minPanelWidth))
 
 	if index := app.tools.open[base.Left]; index >= 0 {
 		app.tools.shown[base.Left] = index
@@ -200,7 +200,7 @@ func (chrome *chrome) formIsland(app *App, gtx Context, body layout.Widget) Dime
 	gap := gtx.Dp(formSheetGap)
 	radius := gtx.Dp(th.RadiusLarge)
 	sheet := clip.RRect{Rect: image.Rect(gap, 0, full.X+radius, full.Y+radius), NW: radius}
-	paint.FillShape(gtx.Ops, th.Editor, sheet.Op(gtx.Ops))
+	paint.FillShape(gtx.Ops, th.Sheet, sheet.Op(gtx.Ops))
 	content := sheet.Push(gtx.Ops)
 	offset := op.Offset(image.Pt(gap, 0)).Push(gtx.Ops)
 	gtx.Constraints = layout.Exact(image.Pt(full.X-gap, full.Y))

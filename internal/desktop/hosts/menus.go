@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"gioui.org/io/clipboard"
+
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/core/vault"
@@ -42,7 +43,7 @@ func (panel *Panel) hostAction(app base.Host, gtx Context, index int) {
 		app.OpenDocked(base.Right, NewEditor(app, host))
 	case hostMenuDuplicate:
 		host.ID = ""
-		host.Label += " (copy)"
+		host.Label = host.Title() + " (copy)"
 		app.Vault().SaveHost(host)
 	case hostMenuMove:
 		panel.openMoveMenu(gtx, host)

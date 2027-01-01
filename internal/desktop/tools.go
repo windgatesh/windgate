@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"image"
+	"slices"
 
 	"gioui.org/gesture"
 	"gioui.org/io/pointer"
@@ -18,6 +19,7 @@ import (
 	"github.com/windgatesh/windgate/internal/desktop/hosts"
 	"github.com/windgatesh/windgate/internal/desktop/keychain"
 	"github.com/windgatesh/windgate/internal/desktop/knownhosts"
+	"github.com/windgatesh/windgate/internal/desktop/settings"
 	"github.com/windgatesh/windgate/internal/desktop/sftp"
 	"github.com/windgatesh/windgate/internal/desktop/snippets"
 )
@@ -25,12 +27,14 @@ import (
 const (
 	panelHeaderHeight = unit.Dp(40)
 	minPanelWidth     = unit.Dp(200)
-	minMainWidth      = unit.Dp(420)
 	maxPanelWidth     = unit.Dp(560)
+	minMainWidth      = unit.Dp(240)
 	rightPanelWidth   = unit.Dp(340)
 	resizeGrab        = unit.Dp(6)
 	sidebarHidden     = "none"
 )
+
+var sidebarNames = []string{"hosts", "keychain", "forwards", "snippets", "knownhosts", "sftp", "marketplace"}
 
 type tools struct {
 	list     []base.Tool
@@ -51,6 +55,7 @@ type tools struct {
 	snippets *snippets.Panel
 	known    *knownhosts.Panel
 	sftp     *sftp.Panel
+	market   *settings.Market
 }
 
 func (tools *tools) init(app *App) {
@@ -60,15 +65,16 @@ func (tools *tools) init(app *App) {
 	tools.snippets = snippets.New(app)
 	tools.known = knownhosts.New(app)
 	tools.sftp = sftp.New(app)
+	tools.market = settings.NewMarket(app)
 
-	tools.list = []base.Tool{tools.hosts, tools.keys, tools.forwards, tools.snippets, tools.known, tools.sftp}
+	tools.list = []base.Tool{tools.hosts, tools.keys, tools.forwards, tools.snippets, tools.known, tools.sftp, tools.market}
 	tools.rows = make([]kit.Row, len(tools.list))
 	tools.open = [2]int{-1, -1}
 	tools.shown = [2]int{-1, -1}
 	tools.width = [2]unit.Dp{unit.Dp(app.settings.SidebarWidth), rightPanelWidth}
 
 	if app.settings.SidebarOpen != sidebarHidden {
-		tools.open[base.Left] = 0
+		tools.open[base.Left] = max(slices.Index(sidebarNames, app.settings.SidebarOpen), 0)
 	}
 
 	tools.refresh(app)
@@ -85,6 +91,11 @@ func (tools *tools) toggleIndex(app *App, index int) {
 		return
 	}
 
+	if app.immersive.on {
+		tools.show(app, tools.list[index])
+		return
+	}
+
 	left := base.Left
 
 	if tools.open[left] == index {
@@ -98,6 +109,11 @@ func (tools *tools) toggleIndex(app *App, index int) {
 }
 
 func (tools *tools) show(app *App, tool base.Tool) {
+	app.leaveFullscreen()
+	tools.reveal(app, tool)
+}
+
+func (tools *tools) reveal(app *App, tool base.Tool) {
 	for index, candidate := range tools.list {
 		if candidate == tool {
 			tools.open[base.Left] = index
@@ -108,10 +124,10 @@ func (tools *tools) show(app *App, tool base.Tool) {
 }
 
 func (tools *tools) saveOpen(app *App) {
-	app.settings.SidebarOpen = "hosts"
+	app.settings.SidebarOpen = sidebarHidden
 
-	if tools.open[base.Left] < 0 {
-		app.settings.SidebarOpen = sidebarHidden
+	if index := tools.open[base.Left]; index >= 0 {
+		app.settings.SidebarOpen = sidebarNames[index]
 	}
 }
 
@@ -142,6 +158,14 @@ func (tools *tools) toggleSide(app *App, side base.Side) {
 	tools.saveOpen(app)
 }
 
+func (tools *tools) mainRoom(app *App, gtx Context) int {
+	if app.docked[base.Right] == nil || tools.open[base.Right] < 0 {
+		return gtx.Dp(minMainWidth)
+	}
+
+	return gtx.Dp(tools.width[base.Right])
+}
+
 func (tools *tools) panel(app *App, gtx Context, side base.Side) Dimensions {
 	th := app.th()
 	ui := app.kit
@@ -165,12 +189,7 @@ func (tools *tools) panel(app *App, gtx Context, side base.Side) Dimensions {
 		tools.shown[side] = index
 	}
 
-	full := gtx.Dp(tools.width[side])
-
-	if gtx.Constraints.Max.X-full < gtx.Dp(minMainWidth) {
-		full = gtx.Constraints.Max.X
-	}
-
+	full := min(gtx.Dp(tools.width[side]), gtx.Constraints.Max.X)
 	target := float32(0)
 
 	if tools.open[side] >= 0 {
@@ -200,6 +219,7 @@ func (tools *tools) panel(app *App, gtx Context, side base.Side) Dimensions {
 	if progress := float32(width) / float32(full); progress < 1 {
 		defer paint.PushOpacity(gtx.Ops, progress*progress).Pop()
 	}
+
 	panel := image.Rect(0, 0, full, height)
 
 	header := func(gtx Context) Dimensions {
@@ -331,7 +351,9 @@ func (app *App) OpenDocked(side base.Side, modal base.Modal) {
 	}
 
 	app.palette.Close()
+	app.leaveFullscreen()
 	docker.Dialog().Docked = true
+
 	app.docked[side] = modal
 
 	if app.tools.open[side] >= 0 {

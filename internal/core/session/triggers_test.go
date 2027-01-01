@@ -88,3 +88,54 @@ func TestTriggersOffWithoutRules(t *testing.T) {
 		t.Fatal("with no rules nothing should be parsed")
 	}
 }
+
+func newListener(t *testing.T) (*lineMatcher, *[]string) {
+	t.Helper()
+	matcher := &lineMatcher{}
+	var got []string
+	matcher.listen(func(line string) { got = append(got, line) })
+	return matcher, &got
+}
+
+func TestListenersGetWholeLinesWithoutColors(t *testing.T) {
+	matcher, got := newListener(t)
+
+	matcher.feed([]byte("\x1b[32mone\x1b[0m\r\n\r\ntw"))
+	matcher.feed([]byte("o\r\nthree"))
+	matcher.listen(nil)
+	matcher.feed([]byte("\r\nfour\r\n"))
+
+	if want := []string{"one", "two"}; !slices.Equal(*got, want) {
+		t.Fatalf("got %q, want %q", *got, want)
+	}
+}
+
+func TestListenersSplitLinesPlacedWithTheCursor(t *testing.T) {
+	matcher, got := newListener(t)
+
+	matcher.feed([]byte("one\x1b[2;1Htwo\x1b[2;9H three\x1b[Hfour\r\n"))
+
+	if want := []string{"one", "two three", "four"}; !slices.Equal(*got, want) {
+		t.Fatalf("got %q, want %q", *got, want)
+	}
+}
+
+func TestListenersSkipFullScreenPrograms(t *testing.T) {
+	matcher, got := newListener(t)
+
+	matcher.feed([]byte("\x1b[?1049hmenu\r\n\x1b[1;1Hmenu\r\n\x1b[?1049lback\r\n"))
+
+	if want := []string{"back"}; !slices.Equal(*got, want) {
+		t.Fatalf("got %q, want %q", *got, want)
+	}
+}
+
+func TestRedrawsDoNotRepeatATrigger(t *testing.T) {
+	matcher, got := newMatcher(t, "ERROR")
+
+	matcher.feed([]byte("\x1b[1;1HERROR\x1b[1;1HERROR\x1b[1;1HERROR"))
+
+	if len(*got) != 1 {
+		t.Fatalf("got %q, want one hit", *got)
+	}
+}

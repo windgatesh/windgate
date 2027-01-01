@@ -27,14 +27,14 @@ const (
 )
 
 type Panel struct {
-	enter kit.Entrance
-	app   base.Host
+	app base.Host
 
 	generate widget.Clickable
 	imp      widget.Clickable
 	emptyGen widget.Clickable
 	emptyImp widget.Clickable
 	list     kit.ScrollList
+	moving   kit.Rows
 	menu     kit.Menu
 	rows     map[string]*kit.Row
 	keys     []vault.Key
@@ -61,10 +61,13 @@ func (panel *Panel) commitRename(app base.Host, key vault.Key) {
 	}
 }
 
-func (panel *Panel) Title() string     { return "Keychain" }
+func (panel *Panel) Title() string { return "Keychain" }
+
 func (panel *Panel) Icon() *icons.Icon { return icons.KeyOutline }
-func (panel *Panel) Side() base.Side   { return base.Right }
-func (panel *Panel) Shortcut() string  { return "Alt+2" }
+
+func (panel *Panel) Side() base.Side { return base.Right }
+
+func (panel *Panel) Shortcut() string { return "Alt+2" }
 
 func (panel *Panel) Refresh() {
 	app := panel.app
@@ -95,8 +98,6 @@ func (panel *Panel) Actions(gtx Context) Dimensions {
 }
 
 func (panel *Panel) Body(gtx Context) Dimensions {
-	defer panel.enter.Ready()
-
 	app := panel.app
 	ui := app.Kit()
 	th := app.Kit().Th
@@ -127,119 +128,126 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 		)
 	}
 
-	shown := kit.Track(&panel.enter, panel.keys, func(key vault.Key) string { return key.ID })
-	dims := ui.List(gtx, &panel.list, len(shown), func(gtx Context, index int) Dimensions {
-		return panel.enter.Layout(gtx, shown[index].ID, func(gtx Context) Dimensions {
-			key := shown[index]
-			row := panel.rows[key.ID]
+	keys := make([]string, len(panel.keys))
 
-			if row == nil {
-				row = &kit.Row{}
-				panel.rows[key.ID] = row
-			}
+	for index, key := range panel.keys {
+		keys[index] = key.ID
+	}
 
-			ev := row.Update(gtx)
+	dims := ui.RowList(gtx, &panel.list, &panel.moving, keys, func(gtx Context, index int) Dimensions {
+		key := panel.keys[index]
+		row := panel.rows[key.ID]
 
-			if ev.Click {
-				panel.selected = key.ID
-				app.OpenDocked(base.Right, NewKeyDetail(app, key))
-			}
+		if row == nil {
+			row = &kit.Row{}
+			panel.rows[key.ID] = row
+		}
 
-			if ev.DoubleClick {
-				panel.startRename(app, key)
-			}
+		ev := row.Update(gtx)
 
-			if panel.copyBtn == nil {
-				panel.copyBtn, panel.edit = map[string]*widget.Clickable{}, map[string]*widget.Clickable{}
-			}
+		if panel.renaming == key.ID {
+			ev = kit.RowEvents{}
+		}
 
-			cp, ed := panel.copyBtn[key.ID], panel.edit[key.ID]
+		if ev.Click {
+			panel.selected = key.ID
+			app.OpenDocked(base.Right, NewKeyDetail(app, key))
+		}
 
-			if cp == nil {
-				cp, ed = &widget.Clickable{}, &widget.Clickable{}
-				panel.copyBtn[key.ID], panel.edit[key.ID] = cp, ed
-			}
+		if ev.DoubleClick {
+			panel.startRename(app, key)
+		}
 
-			if cp.Clicked(gtx) {
-				panel.copyPublic(app, gtx, key)
-			}
+		if panel.copyBtn == nil {
+			panel.copyBtn, panel.edit = map[string]*widget.Clickable{}, map[string]*widget.Clickable{}
+		}
 
-			if ed.Clicked(gtx) {
-				panel.startRename(app, key)
-			}
+		cp, ed := panel.copyBtn[key.ID], panel.edit[key.ID]
 
-			if ev.Context {
-				panel.selected = key.ID
-				panel.menuKey = key
-				panel.menu.Open([]kit.MenuItem{
-					keyMenuCopy:   {Label: "Copy public key", Icon: icons.Copy},
-					keyMenuRename: {Label: "Rename…", Icon: icons.Edit},
-					keyMenuCert:   certItem(key),
-					keyMenuSep:    kit.Separator(),
-					keyMenuDelete: {Label: "Delete", Icon: icons.Delete, Danger: true},
-				}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
-			}
+		if cp == nil {
+			cp, ed = &widget.Clickable{}, &widget.Clickable{}
+			panel.copyBtn[key.ID], panel.edit[key.ID] = cp, ed
+		}
 
-			return ui.Row(gtx, row, kit.RowOpts{Selected: panel.selected == key.ID, Focused: true, Height: 62}, func(gtx Context) Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx Context) Dimensions { return icons.Key.Layout(gtx, 18, th.TextMuted) }),
-					layout.Rigid(kit.Gap(10)),
-					layout.Flexed(1, func(gtx Context) Dimensions {
-						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(func(gtx Context) Dimensions {
-								if panel.renaming == key.ID {
-									dims, res := panel.rename.Layout(gtx, app.Kit(), "Key name")
+		if cp.Clicked(gtx) {
+			panel.copyPublic(app, gtx, key)
+		}
 
-									switch res {
-									case kit.EditCommit:
-										panel.commitRename(app, key)
-									case kit.EditCancel:
-										panel.renaming = ""
-									}
+		if ed.Clicked(gtx) {
+			panel.startRename(app, key)
+		}
 
-									return dims
+		if ev.Context {
+			panel.selected = key.ID
+			panel.menuKey = key
+			panel.menu.Open([]kit.MenuItem{
+				keyMenuCopy:   {Label: "Copy public key", Icon: icons.Copy},
+				keyMenuRename: {Label: "Rename…", Icon: icons.Edit},
+				keyMenuCert:   certItem(key),
+				keyMenuSep:    kit.Separator(),
+				keyMenuDelete: {Label: "Delete", Icon: icons.Delete, Danger: true},
+			}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
+		}
+
+		return ui.Row(gtx, row, kit.RowOpts{Selected: panel.selected == key.ID, Focused: true, Height: 62}, func(gtx Context) Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx Context) Dimensions { return icons.Key.Layout(gtx, 18, th.TextMuted) }),
+				layout.Rigid(kit.Gap(10)),
+				layout.Flexed(1, func(gtx Context) Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx Context) Dimensions {
+							if panel.renaming == key.ID {
+								dims, res := panel.rename.Layout(gtx, app.Kit(), "Key name")
+
+								switch res {
+								case kit.EditCommit:
+									panel.commitRename(app, key)
+								case kit.EditCancel:
+									panel.renaming = ""
 								}
 
-								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-									layout.Rigid(func(gtx Context) Dimensions {
-										gtx.Constraints.Max.X = max(gtx.Constraints.Max.X-gtx.Dp(78), 0)
-										return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, MaxLines: 1}, key.Label)
-									}),
-									layout.Rigid(kit.Gap(6)),
-									layout.Rigid(func(gtx Context) Dimensions {
-										return ui.Badge(gtx, strings.ToUpper(strings.TrimPrefix(key.Type, "ssh-")), th.TextMuted)
-									}),
-									layout.Rigid(func(gtx Context) Dimensions {
-										if key.Certificate == "" {
-											return Dimensions{}
-										}
+								return dims
+							}
 
-										return layout.Inset{Left: 6}.Layout(gtx, func(gtx Context) Dimensions { return ui.Badge(gtx, "CERT", th.TextMuted) })
-									}),
-								)
-							}),
-							layout.Rigid(kit.Gap(4)),
-							layout.Rigid(func(gtx Context) Dimensions {
-								return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall - 1, Color: th.TextFaint, Mono: true}, sshx.Fingerprint(key.Public))
-							}),
-						)
-					}),
-					layout.Rigid(func(gtx Context) Dimensions {
-						if panel.renaming == key.ID || !(row.Hovered() || cp.Hovered() || ed.Hovered()) {
-							return Dimensions{}
-						}
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Rigid(func(gtx Context) Dimensions {
+									gtx.Constraints.Max.X = max(gtx.Constraints.Max.X-gtx.Dp(78), 0)
+									return ui.Label(gtx, kit.TextStyle{Weight: font.Medium, MaxLines: 1}, key.Label)
+								}),
+								layout.Rigid(kit.Gap(6)),
+								layout.Rigid(func(gtx Context) Dimensions {
+									return ui.Badge(gtx, strings.ToUpper(strings.TrimPrefix(key.Type, "ssh-")), th.TextMuted)
+								}),
+								layout.Rigid(func(gtx Context) Dimensions {
+									if key.Certificate == "" {
+										return Dimensions{}
+									}
 
-						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-							layout.Rigid(func(gtx Context) Dimensions {
-								return ui.IconButtonSized(gtx, ed, icons.Edit, false, 26, 15, th.TextMuted)
-							}),
-							layout.Rigid(func(gtx Context) Dimensions {
-								return ui.IconButtonSized(gtx, cp, icons.Copy, false, 26, 15, th.TextMuted)
-							}),
-						)
-					}),
-				)
-			})
+									return layout.Inset{Left: 6}.Layout(gtx, func(gtx Context) Dimensions { return ui.Badge(gtx, "CERT", th.TextMuted) })
+								}),
+							)
+						}),
+						layout.Rigid(kit.Gap(4)),
+						layout.Rigid(func(gtx Context) Dimensions {
+							return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall - 1, Color: th.TextFaint, Mono: true}, sshx.Fingerprint(key.Public))
+						}),
+					)
+				}),
+				layout.Rigid(func(gtx Context) Dimensions {
+					if panel.renaming == key.ID || !(row.Hovered() || cp.Hovered() || ed.Hovered()) {
+						return Dimensions{}
+					}
+
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx Context) Dimensions {
+							return ui.IconButtonSized(gtx, ed, icons.Edit, false, 26, 15, th.TextMuted)
+						}),
+						layout.Rigid(func(gtx Context) Dimensions {
+							return ui.IconButtonSized(gtx, cp, icons.Copy, false, 26, 15, th.TextMuted)
+						}),
+					)
+				}),
+			)
 		})
 	})
 

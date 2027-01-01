@@ -19,11 +19,13 @@ import (
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/core/session"
+	"github.com/windgatesh/windgate/internal/desktop/base"
 )
 
 const (
 	tabHeight       = unit.Dp(36)
 	tabInfoW        = unit.Dp(320)
+	dividerHeight   = unit.Dp(16)
 	stripScrollStep = unit.Dp(48)
 	stripScrollMax  = 1 << 20
 )
@@ -36,6 +38,8 @@ type tabStrip struct {
 	held     int
 	width    int
 	seen     *Tab
+	order    []stripChip
+	front    image.Rectangle
 }
 
 func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
@@ -61,8 +65,7 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 	avail := gtx.Constraints.Max.X - plus
 	minW, maxW := gtx.Dp(tabMinWidth), gtx.Dp(tabMaxWidth)
 
-	chipW := app.settingsChipWidth(gtx, maxW)
-	avail -= chipW
+	avail -= app.pageWidths(gtx, avail, minW, maxW)
 
 	count := len(tabs)
 	fit := count
@@ -104,26 +107,26 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 		}
 	}
 
-	if current := app.ws.current(); current != nil {
-		chrome.tabEvents(app, gtx, current, width)
+	for _, index := range visible {
+		chrome.tabEvents(app, gtx, tabs[index])
 	}
 
-	chrome.settingsEvents(app, gtx, chipW)
-	slot := app.settingsSlot()
-	chipX := -1
-	x := 0
+	for _, page := range app.pageTabs() {
+		chrome.pageEvents(app, gtx, page)
+	}
+
+	tabs = app.ws.tabs
+	chrome.strip.order = chrome.strip.order[:0]
+	x, passed := 0, 0
 	pos := map[int][2]int{}
 
 	for _, index := range visible {
-		if chipW > 0 && chipX < 0 && index >= slot {
-			chipX, x = x, x+chipW
-		}
-
+		x, passed = app.placePages(x, passed, index+1), index+1
 		tab := tabs[index]
 		value := tab.appear.Animate(gtx, 1, kit.Slow)
 
 		if tab.closing {
-			if value = tab.vanish.Leave(gtx, 0, kit.Slow); value <= 0.001 {
+			if value = tab.vanish.Leave(gtx, 0, kit.Fast); value <= 0.001 {
 				tab.vanished = true
 				continue
 			}
@@ -131,54 +134,51 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 
 		pos[index] = [2]int{x, int(float32(width) * value)}
 		x += pos[index][1]
+		chrome.strip.order = append(chrome.strip.order, stripChip{tab: tab, width: pos[index][1]})
 	}
 
-	if chipW > 0 && chipX < 0 {
-		chipX, x = x, x+chipW
-	}
-
+	x = app.placePages(x, passed, count+1)
 	chrome.stripSpan = x
-	chrome.settingsX, chrome.settingsW = chipX, chipW
-	chrome.tabPos = map[*Tab][2]int{}
-
-	for index, place := range pos {
-		chrome.tabPos[tabs[index]] = place
-	}
+	chrome.strip.front = chrome.frontChip(app, gtx)
 
 	place, ok := pos[app.activeTerminalTab()]
 
-	if app.showingSettings() {
-		place, ok = [2]int{chrome.slideX(app, gtx, &app.settingsTab.track, chipX, chipW), chipW}, true
+	front := app.shownPage()
+
+	if front != nil {
+		place, ok = [2]int{front.x, front.width}, true
 	}
 
 	follow := kit.Normal
 
-	if !ok && chipW > 0 && app.settingsTab.closing && app.settingsTab.lit {
-		place, ok = [2]int{chipX, chipW}, true
-		follow = 0
+	for _, page := range app.pageTabs() {
+		if !ok && page.width > 0 && page.closing && page.lit {
+			place, ok = [2]int{page.x, page.width}, true
+			follow = 0
+		}
 	}
 
 	if ok {
-		ax := int(ui.Animated(gtx, kit.Key(&chrome.tabPos, 0), float32(place[0]), follow))
+		ax := int(ui.Animated(gtx, kit.Key(&chrome.strip.order, 0), float32(place[0]), follow))
 
-		if current := app.ws.current(); !app.showingSettings() && current != nil && current.track.dragging {
+		if current := app.ws.current(); front == nil && current != nil && current.track.dragging {
 			ax = chrome.tabX(app, gtx, current, place[0], place[1])
-			ui.Animated(gtx, kit.Key(&chrome.tabPos, 0), float32(ax), 0)
+			ui.Animated(gtx, kit.Key(&chrome.strip.order, 0), float32(ax), 0)
 		}
 
-		if app.showingSettings() && app.settingsTab.track.dragging {
-			ax = place[0]
-			ui.Animated(gtx, kit.Key(&chrome.tabPos, 0), float32(ax), 0)
+		if front != nil && front.track.dragging {
+			ax = chrome.slideX(app, gtx, &front.track, front.x, front.width)
+			ui.Animated(gtx, kit.Key(&chrome.strip.order, 0), float32(ax), 0)
 		}
 
-		aw := int(ui.Animated(gtx, kit.Key(&chrome.tabPos, 1), float32(place[1]), follow))
+		aw := int(ui.Animated(gtx, kit.Key(&chrome.strip.order, 1), float32(place[1]), follow))
 		th0 := gtx.Dp(tabHeight)
 		st := op.Offset(image.Pt(ax, height-th0)).Push(gtx.Ops)
 		chrome.activeTab(app, gtx, ax, aw, th0)
 		st.Pop()
 	}
 
-	for index, position := range visible {
+	for _, position := range visible {
 		place, ok := pos[position]
 
 		if !ok || position == app.activeTerminalTab() {
@@ -186,24 +186,17 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 		}
 
 		chrome.tab(app, gtx, position, place[0], place[1], false)
-		next := -1
-
-		if index+1 < len(visible) {
-			next = visible[index+1]
-		}
-
-		if next != app.activeTerminalTab() && !tabs[position].row.Hovered() && (next < 0 || !tabs[next].row.Hovered()) {
-			lh := gtx.Dp(16)
-			top := height - gtx.Dp(tabHeight) + (gtx.Dp(tabHeight)-lh)/2
-			kit.Rect(gtx, image.Rect(place[0]+place[1]-1, top, place[0]+place[1], top+lh), th.Divider)
-		}
 	}
 
 	if place, ok := pos[app.activeTerminalTab()]; ok {
 		chrome.tab(app, gtx, app.ws.active, place[0], place[1], true)
 	}
 
-	chrome.settingsTabChip(app, gtx, chrome.slideX(app, gtx, &app.settingsTab.track, chipX, chipW), chipW)
+	for _, page := range app.pageTabs() {
+		chrome.pageChip(app, gtx, page)
+	}
+
+	chrome.tabDividers(app, gtx)
 
 	top := height - gtx.Dp(tabHeight) + (gtx.Dp(tabHeight)-gtx.Dp(28))/2
 
@@ -212,13 +205,8 @@ func (chrome *chrome) tabStrip(app *App, gtx Context) Dimensions {
 			items := make([]kit.MenuItem, len(chrome.hiddenTabs))
 
 			for next, hiddenTab := range chrome.hiddenTabs {
-				ic := icons.Terminal
-
-				if tabs[hiddenTab].active.sess.Kind == session.SSH {
-					ic = icons.Server
-				}
-
-				items[next] = kit.MenuItem{Label: tabs[hiddenTab].title(), Icon: ic}
+				icon, _ := app.paneIcon(tabs[hiddenTab].active)
+				items[next] = kit.MenuItem{Label: tabs[hiddenTab].title(), Icon: icon}
 			}
 
 			chrome.tabMenu.Width = 240
@@ -375,7 +363,6 @@ func (chrome *chrome) tab(app *App, gtx Context, index, x, width int, active boo
 	ui := app.kit
 	th := app.th()
 	tab := app.ws.tabs[index]
-	chrome.tabEvents(app, gtx, tab, width)
 	x = chrome.tabX(app, gtx, tab, x, width)
 
 	th0 := gtx.Dp(tabHeight)
@@ -388,14 +375,20 @@ func (chrome *chrome) tab(app *App, gtx Context, index, x, width int, active boo
 	value := tab.appear.Animate(gtx, 1, kit.Slow)
 
 	if tab.closing {
-		value = min(value, tab.vanish.Leave(gtx, 0, kit.Slow))
+		value = min(value, tab.vanish.Leave(gtx, 0, kit.Fast))
 	}
 
 	if value <= 0.01 {
 		return
 	}
 
-	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	area := image.Rectangle{Max: size}
+
+	if !active {
+		area = chrome.besideFront(x, size)
+	}
+
+	defer clip.Rect(area).Push(gtx.Ops).Pop()
 
 	switch {
 	case !active && hv > 0:
@@ -464,7 +457,7 @@ func (chrome *chrome) tabIcon(app *App, gtx Context, tab *Tab, fg color.NRGBA) D
 	px := gtx.Dp(16)
 	sz := image.Pt(px, px)
 	st, _ := tab.active.sess.State()
-	ssh := tab.active.sess.Kind == session.SSH
+	remote := tab.active.remote()
 
 	if app.waiting(tab) {
 		pulse := 0.55 + 0.45*float32(math.Cos(float64(gtx.Now.UnixMilli()%1400)/1400*2*math.Pi))
@@ -473,11 +466,17 @@ func (chrome *chrome) tabIcon(app *App, gtx Context, tab *Tab, fg color.NRGBA) D
 	}
 
 	switch {
-	case ssh && st == session.Connecting:
+	case remote && st == session.Connecting:
 		spinner(gtx, px, fg, gtx.Now)
 		gtx.Execute(op.InvalidateCmd{})
 		return Dimensions{Size: sz}
-	case ssh && st == session.Failed:
+	case remote && st == session.Failed:
+		if icon, tint, ok := app.osIcon(tab.active); ok && app.settings.TabIcons {
+			shown := app.kit.IconTint(tint, fg)
+			shown.A = fg.A
+			return app.osAlert(gtx, icon, 16, shown)
+		}
+
 		gtx.Constraints = layout.Exact(sz)
 		layout.Center.Layout(gtx, func(gtx Context) Dimensions { return kit.Dot(gtx, th.Danger, 8) })
 		return Dimensions{Size: sz}
@@ -487,11 +486,20 @@ func (chrome *chrome) tabIcon(app *App, gtx Context, tab *Tab, fg color.NRGBA) D
 		return Dimensions{}
 	}
 
-	if tab.active.sess.Kind == session.SSH {
-		return icons.Server.Layout(gtx, 16, fg)
+	icon, tint := app.paneIcon(tab.active)
+	shown := app.kit.IconTint(tint, fg)
+	shown.A = fg.A
+	return icon.Layout(gtx, 16, shown)
+}
+
+func (app *App) paneIcon(pane *Pane) (*icons.Icon, color.NRGBA) {
+	host, ok := app.vault.Host(pane.origin.HostID)
+
+	if !ok {
+		return pane.icon, color.NRGBA{}
 	}
 
-	return icons.Terminal.Layout(gtx, 16, fg)
+	return base.HostIcon(app.settings, host.OS)
 }
 
 func (app *App) waiting(tab *Tab) bool {
@@ -506,7 +514,7 @@ func (app *App) waiting(tab *Tab) bool {
 
 func (chrome *chrome) tabBusy(tab *Tab) bool {
 	st, _ := tab.active.sess.State()
-	return tab.active.sess.Kind == session.SSH && (st == session.Connecting || st == session.Failed)
+	return tab.active.remote() && (st == session.Connecting || st == session.Failed)
 }
 
 func (chrome *chrome) activeTab(app *App, gtx Context, x, width, height int) {
@@ -526,9 +534,10 @@ func (chrome *chrome) activeTab(app *App, gtx Context, x, width, height int) {
 		kit.RRect(gtx, image.Rect(pad, height-bar-gtx.Dp(2), width-pad, height-gtx.Dp(2)), bar/2, th.Accent)
 	default:
 		if th.Chrome.Docked {
-			radius := gtx.Dp(th.Radius)
+			radius, line := gtx.Dp(th.Radius), gtx.Dp(dockLine)
+			chrome.openTab = image.Rect(chrome.stripX+x+line, -line, chrome.stripX+x+width-line, line)
 			tab := clip.RRect{Rect: image.Rect(0, 0, width, height+gtx.Dp(dockLine)), NW: radius, NE: radius}
-			fill := th.Editor
+			fill := th.Sheet
 
 			if app.showingTerminal() {
 				fill = th.Background

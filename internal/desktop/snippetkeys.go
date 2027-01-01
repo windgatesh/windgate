@@ -6,30 +6,34 @@ import (
 	"gioui.org/io/event"
 
 	"github.com/windgatesh/windgate/internal/core/placeholder"
+	"github.com/windgatesh/windgate/internal/core/plugin"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/desktop/snippets"
 )
 
 type snippetKeys struct {
 	rev      uint64
+	plugins  uint64
 	built    bool
 	filters  []event.Filter
 	bindings map[string]vault.Snippet
 	triggers map[string]vault.Snippet
+	commands map[string]plugin.Command
 }
 
 func (app *App) snippetKeys() *snippetKeys {
 	snippetKeys := &app.snipKeys
-	rev := app.vault.Revision()
+	rev, plugins := app.vault.Revision(), app.plugged.revision.Load()
 
-	if snippetKeys.built && snippetKeys.rev == rev {
+	if snippetKeys.built && snippetKeys.rev == rev && snippetKeys.plugins == plugins {
 		return snippetKeys
 	}
 
-	snippetKeys.rev, snippetKeys.built = rev, true
+	snippetKeys.rev, snippetKeys.plugins, snippetKeys.built = rev, plugins, true
 	snippetKeys.filters = slices.Clone(shortcuts)
 	snippetKeys.bindings = map[string]vault.Snippet{}
 	snippetKeys.triggers = map[string]vault.Snippet{}
+	snippetKeys.commands = map[string]plugin.Command{}
 
 	if app.vault.Locked() {
 		return snippetKeys
@@ -54,14 +58,34 @@ func (app *App) snippetKeys() *snippetKeys {
 		snippetKeys.filters = append(snippetKeys.filters, binding.Filter())
 	}
 
+	for _, command := range app.plugged.manager.Commands() {
+		binding, err := snippets.ParseShortcut(command.Shortcut)
+
+		if err != nil {
+			continue
+		}
+
+		if _, taken := snippetKeys.commands[binding.String()]; taken {
+			continue
+		}
+
+		snippetKeys.commands[binding.String()] = command
+		snippetKeys.filters = append(snippetKeys.filters, binding.Filter())
+	}
+
 	return snippetKeys
 }
 
 func (app *App) runSnippetKey(name string) bool {
-	snippet, ok := app.snippetKeys().bindings[name]
+	if snippet, ok := app.snippetKeys().bindings[name]; ok {
+		app.RunSnippet(snippet, false)
+		return true
+	}
+
+	command, ok := app.snippetKeys().commands[name]
 
 	if ok {
-		app.RunSnippet(snippet, false)
+		app.runPluginCommand(command, app.ws.activePane())
 	}
 
 	return ok
