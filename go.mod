@@ -47,7 +47,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/windgatesh/glyphs v0.0.0
 	github.com/windgatesh/pty v0.0.0
-	github.com/windgatesh/server v0.0.0-20270101211722-50e4bf4dae73
+	github.com/windgatesh/server v0.0.0-20270101225603-7b6e20b79df8
 	github.com/windgatesh/tlpconv v0.1.1
 	github.com/windgatesh/vt v0.0.0
 	github.com/yuin/goldmark v1.8.8
