@@ -35,6 +35,7 @@ type Status struct {
 }
 
 type Syncer struct {
+	Device   string
 	vault    *vault.Vault
 	onChange func()
 	connect  func(ctx context.Context) (cloudsync.Store, error)
@@ -59,7 +60,7 @@ type bearer struct {
 }
 
 func New(store *vault.Vault, onChange func()) *Syncer {
-	syncer := &Syncer{vault: store, onChange: onChange, kick: make(chan struct{}, 1)}
+	syncer := &Syncer{Device: DeviceName(), vault: store, onChange: onChange, kick: make(chan struct{}, 1)}
 	syncer.connect = syncer.openStore
 	return syncer
 }
@@ -210,7 +211,7 @@ func (syncer *Syncer) once(ctx context.Context, choices cloudsync.Choices) (clou
 	}
 
 	revision := syncer.vault.Revision()
-	result, err := cloudsync.Run(ctx, store, cloudsync.KeyOf(state), DeviceName(), syncer.vault.Snapshot(), state, choices)
+	result, err := cloudsync.Run(ctx, store, cloudsync.KeyOf(state), syncer.Device, syncer.vault.Snapshot(), state, choices)
 
 	if err != nil {
 		return cloudsync.Result{}, sessionError(err)

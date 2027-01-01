@@ -2,6 +2,7 @@ package accountsync
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"html"
 	"io"
@@ -23,6 +24,7 @@ import (
 	"github.com/windgatesh/windgate/internal/core/signin"
 	"github.com/windgatesh/windgate/internal/core/sso"
 	"github.com/windgatesh/windgate/internal/core/vault"
+	"github.com/windgatesh/windgate/internal/core/version"
 )
 
 const (
@@ -43,7 +45,7 @@ func testServer(t *testing.T) (string, sso.Provider) {
 	address := os.Getenv(envLiveServer)
 
 	if address == "" {
-		address = localServer(t)
+		address, _ = localServer(t)
 	}
 
 	providers, err := sso.Providers(t.Context(), address)
@@ -62,7 +64,7 @@ func testServer(t *testing.T) (string, sso.Provider) {
 	return "", sso.Provider{}
 }
 
-func localServer(t *testing.T) string {
+func localServer(t *testing.T) (string, *sql.DB) {
 	t.Helper()
 
 	pool, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "sync.db"))
@@ -92,7 +94,7 @@ func localServer(t *testing.T) string {
 	listening.Config.Handler = vaults.Handler()
 	listening.Start()
 	t.Cleanup(listening.Close)
-	return address
+	return address, pool
 }
 
 func (person person) browser(t *testing.T) signin.Browser {
@@ -169,7 +171,7 @@ func (person person) device(t *testing.T, address string, provider sso.Provider)
 func (person person) signInTo(t *testing.T, store *vault.Vault, address string, provider sso.Provider) {
 	t.Helper()
 
-	account, err := sso.SignIn(t.Context(), address, provider, person.browser(t))
+	account, err := sso.SignIn(t.Context(), address, provider, sso.Device{}, person.browser(t))
 
 	if err != nil {
 		t.Fatal(err)
@@ -424,5 +426,37 @@ func TestAccountsSayWhoseServerTheyUse(t *testing.T) {
 
 	if got := StoreName(*store.Sync().Account); got != "Company · Acme" {
 		t.Fatalf("got %q, want the company", got)
+	}
+}
+
+func TestTheServerKnowsTheDevice(t *testing.T) {
+	address, pool := localServer(t)
+	providers, err := sso.Providers(t.Context(), address)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := vault.OpenAt(filepath.Join(t.TempDir(), vault.FileName))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	syncer := New(store, nil)
+	syncer.Device = "Ana's laptop"
+
+	if err := syncer.SignInServer(t.Context(), address, providers[0], person{"ana"}.browser(t)); err != nil {
+		t.Fatal(err)
+	}
+
+	var got sso.Device
+
+	if err := pool.QueryRowContext(t.Context(), "SELECT device, system, version FROM sessions").Scan(&got.Name, &got.System, &got.Version); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := (sso.Device{Name: "Ana's laptop", System: systemName, Version: version.Version}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

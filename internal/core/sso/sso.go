@@ -22,6 +22,9 @@ const (
 	requestTimeout = 30 * time.Second
 	scopeProfile   = "profile"
 	scopeEmail     = "email"
+	paramDevice    = "device_name"
+	paramSystem    = "device_system"
+	paramVersion   = "device_version"
 )
 
 var (
@@ -36,6 +39,12 @@ type Provider struct {
 	ClientID string `json:"clientId"`
 	Mode     string `json:"mode,omitempty"`
 	Company  string `json:"company,omitempty"`
+}
+
+type Device struct {
+	Name    string
+	System  string
+	Version string
 }
 
 type Token struct {
@@ -98,7 +107,7 @@ func connect(ctx context.Context, issuer, clientID string) (connection, error) {
 	}, nil
 }
 
-func SignIn(ctx context.Context, server string, provider Provider, browser signin.Browser) (vault.Account, error) {
+func SignIn(ctx context.Context, server string, provider Provider, device Device, browser signin.Browser) (vault.Account, error) {
 	ctx = withClient(ctx)
 	conn, err := connect(ctx, provider.Issuer, provider.ClientID)
 
@@ -133,7 +142,8 @@ func SignIn(ctx context.Context, server string, provider Provider, browser signi
 		return vault.Account{}, errOther
 	}
 
-	token, err := conn.config.Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	options := append(device.describe(server, provider), oauth2.VerifierOption(verifier))
+	token, err := conn.config.Exchange(ctx, code, options...)
 
 	if err != nil {
 		return vault.Account{}, fmt.Errorf("sso: exchange: %w", err)
@@ -171,6 +181,18 @@ func SignIn(ctx context.Context, server string, provider Provider, browser signi
 		Mode:     provider.Mode,
 		Company:  provider.Company,
 	}, nil
+}
+
+func (device Device) describe(server string, provider Provider) []oauth2.AuthCodeOption {
+	if HostOf(provider.Issuer) != HostOf(server) {
+		return nil
+	}
+
+	return []oauth2.AuthCodeOption{
+		oauth2.SetAuthURLParam(paramDevice, device.Name),
+		oauth2.SetAuthURLParam(paramSystem, device.System),
+		oauth2.SetAuthURLParam(paramVersion, device.Version),
+	}
 }
 
 func Refresh(ctx context.Context, account vault.Account) (Token, error) {
