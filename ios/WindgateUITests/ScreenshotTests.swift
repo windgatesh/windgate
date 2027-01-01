@@ -71,7 +71,7 @@ final class ScreenshotTests: XCTestCase {
         let command = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == 'sudo systemctl status nginx'"))
         fill(command.firstMatch, "sudo systemctl restart nginx")
         capture("18-new-snippet")
-        confirm("New Snippet")
+        press(app.buttons["Save"])
         sleep(1)
         capture("19-snippets")
         press(app.navigationBars.buttons.firstMatch)
@@ -92,9 +92,9 @@ final class ScreenshotTests: XCTestCase {
 
         for name in ["web-01", "web-02", "postgres", "backup", "Customer portal staging in Frankfurt"] {
             press(app.buttons["Add Host"])
-            fill(app.textFields["server.example.com"], "10.0.4.12")
-            fill(app.textFields["Optional"], name)
-            confirm("New Host")
+            fill(app.textFields["Address"], "10.0.4.12")
+            fill(app.textFields["Name (optional)"], name)
+            press(app.buttons["Save"])
             sleep(1)
         }
 
@@ -115,7 +115,7 @@ final class ScreenshotTests: XCTestCase {
         fill(app.secureTextFields["New Password"], password)
         fill(app.secureTextFields["Repeat It"], password)
         capture("24-master-password")
-        confirm("Master Password")
+        press(app.buttons["Save"])
         dismissPasswordOffer()
         sleep(2)
         capture("25-settings-with-password")
@@ -134,17 +134,20 @@ final class ScreenshotTests: XCTestCase {
 
     private func addHost(name: String, folder: String, port: String = "2222") {
         press(app.buttons["Add Host"])
-        fill(app.textFields["server.example.com"], "127.0.0.1")
-        fill(app.textFields["Optional"], name)
-        fill(app.textFields["22"], port)
-        fill(app.textFields["root"], "demo")
+        fill(app.textFields["Address"], "127.0.0.1")
+        fill(app.textFields["Name (optional)"], name)
+        fill(app.textFields["Port"], port)
+        fill(app.textFields["Username"], "demo")
         fill(app.secureTextFields.firstMatch, "demo")
 
         if folder == "Work" { capture("02-new-host") }
 
-        app.swipeUp()
-        fill(app.textFields["None"], folder)
-        confirm("New Host")
+        press(app.buttons["More Options"])
+        fill(app.textFields["Folder"], folder)
+
+        if folder == "Work" { capture("34-new-host-options") }
+
+        press(app.buttons["Save"])
         dismissPasswordOffer()
         XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 10), app.debugDescription)
     }
@@ -209,8 +212,9 @@ final class ScreenshotTests: XCTestCase {
     private func addKey() {
         press(tab("Keys"))
         press(app.buttons["Generate a Key"])
-        fill(app.textFields["iPhone key"], "iPhone")
-        confirm("New Key")
+        fill(app.textFields["Name"], "iPhone")
+        capture("35-new-key")
+        press(app.buttons["Save"])
         sleep(2)
         capture("10-keys")
     }
@@ -244,11 +248,6 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(target.waitForExistence(timeout: 10), app.debugDescription)
         target.tap()
         target.typeText(text)
-    }
-
-    private func confirm(_ title: String) {
-        let buttons = app.navigationBars[title].buttons
-        buttons.element(boundBy: buttons.count - 1).tap()
     }
 
     private func dismissPasswordOffer() {
