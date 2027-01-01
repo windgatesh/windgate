@@ -149,11 +149,17 @@ func (list *List) row(gtx Context, host vault.Host) Dimensions {
 }
 
 func (list *List) menu(host vault.Host) *ui.Sheet {
+	connect := ui.SheetItem{Icon: icons.Terminal, Label: "Connect", Do: func() { list.app.Connect(host) }}
+
+	if !list.app.Data().CanEdit(host) {
+		return &ui.Sheet{Title: host.Title(), Subtitle: Target(host), Items: []ui.SheetItem{connect}}
+	}
+
 	return &ui.Sheet{
 		Title:    host.Title(),
 		Subtitle: Target(host),
 		Items: []ui.SheetItem{
-			{Icon: icons.Terminal, Label: "Connect", Do: func() { list.app.Connect(host) }},
+			connect,
 			{Icon: icons.Edit, Label: "Edit", Do: func() { list.app.Push(NewEditor(list.app, host)) }},
 			{Icon: icons.Copy, Label: "Duplicate", Do: func() {
 				candidate := host
@@ -177,9 +183,15 @@ func (list *List) state(id string) *rowState {
 }
 
 func confirmDelete(app ui.Host, host vault.Host, done func()) {
+	message := "The host and its saved password are removed from this device. Keys stay in Keys."
+
+	if team := app.Data().TeamName(host.Team); team != "" {
+		message = "It will be removed for everyone in " + team + "."
+	}
+
 	app.Ask(&ui.Dialog{
 		Title:   "Delete " + host.Title() + "?",
-		Message: "The host and its saved password are removed from this device. Keys stay in Keys.",
+		Message: message,
 		Confirm: "Delete",
 		Cancel:  "Cancel",
 		Danger:  true,

@@ -14,6 +14,7 @@ import (
 
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/core/config"
+	"github.com/windgatesh/windgate/internal/core/sharing"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/mobile/keys"
 	"github.com/windgatesh/windgate/internal/mobile/ui"
@@ -24,7 +25,10 @@ const (
 	authKey
 )
 
-const portWidth = unit.Dp(96)
+const (
+	portWidth = unit.Dp(96)
+	noTeam    = "Only me"
+)
 
 var authLabels = []string{"Password", "SSH key"}
 
@@ -47,6 +51,7 @@ type Editor struct {
 	authSet   bool
 	keyID     string
 	pick      widget.Clickable
+	pickTeam  widget.Clickable
 	more      ui.Disclosure
 	reveal    widget.Clickable
 	shown     bool
@@ -205,6 +210,7 @@ func (editor *Editor) Layout(gtx Context) Dimensions {
 	children = append(children, func(gtx Context) Dimensions {
 		return editor.more.Layout(gtx, toolkit, "More options", func(gtx Context) Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(editor.teamField),
 				layout.Rigid(entry(&editor.folder, ui.FormOpts{Hint: "Folder"})),
 				layout.Rigid(ui.Gap(10)),
 				layout.Rigid(entry(&editor.startup, ui.FormOpts{Hint: "Command on connect", Mono: true})),
@@ -302,12 +308,77 @@ func (editor *Editor) submit() {
 
 	host.Auth, host.KeyID, host.Password = authFor(editor.keepsAgent(), editor.auth.Value, editor.keyID, editor.password.Text())
 
-	if _, err := editor.app.Vault().SaveHost(host); err != nil {
+	_, err := editor.app.Vault().SaveHost(host)
+
+	if question, asks := sharing.Ask(editor.app.Data(), host, err); asks {
+		editor.ask(host, question)
+		return
+	}
+
+	editor.finish(err)
+}
+
+func (editor *Editor) ask(host vault.Host, question sharing.Question) {
+	editor.app.Ask(&ui.Dialog{
+		Title:   question.Title,
+		Message: question.Message,
+		Confirm: question.Action,
+		Cancel:  "Cancel",
+		Danger:  question.Danger,
+		Reply: func(ok bool, _ string) {
+			if !ok {
+				return
+			}
+
+			_, err := editor.app.Vault().ShareHost(host)
+			editor.finish(err)
+		},
+	})
+}
+
+func (editor *Editor) finish(err error) {
+	if err != nil {
 		editor.app.Notify("Couldn't save the host", ui.Sentence(err))
 		return
 	}
 
 	editor.app.Pop()
+}
+
+func (editor *Editor) teamField(gtx Context) Dimensions {
+	teams := editor.app.Data().EditableTeams()
+
+	if len(teams) == 0 {
+		return Dimensions{}
+	}
+
+	if editor.pickTeam.Clicked(gtx) {
+		editor.app.ShowSheet(editor.teamSheet(teams))
+	}
+
+	return layout.Inset{Bottom: 10}.Layout(gtx, func(gtx Context) Dimensions {
+		name := noTeam
+
+		if team, shared := editor.app.Data().TeamAt(editor.folder.Text()); shared {
+			name = team.Name
+		}
+
+		return ui.Pick(gtx, editor.app.Kit(), &editor.pickTeam, "Team", name, false)
+	})
+}
+
+func (editor *Editor) teamSheet(teams []vault.Team) *ui.Sheet {
+	items := []ui.SheetItem{{Icon: icons.LucideUser, Label: noTeam, Do: func() {
+		if _, shared := editor.app.Data().TeamAt(editor.folder.Text()); shared {
+			editor.folder.SetText("")
+		}
+	}}}
+
+	for _, team := range teams {
+		items = append(items, ui.SheetItem{Icon: icons.LucideUsers, Label: team.Name, Do: func() { editor.folder.SetText(team.Folder) }})
+	}
+
+	return &ui.Sheet{Title: "Team", Items: items}
 }
 
 func Icon(settings config.Settings, host vault.Host) (*icons.Icon, color.NRGBA) {
