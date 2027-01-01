@@ -21,6 +21,7 @@ var hiddenFields = map[string]struct{}{
 	"created":  {},
 	"lastUsed": {},
 	"added":    {},
+	"position": {},
 }
 
 var secretFields = map[string]struct{}{

@@ -39,7 +39,7 @@ type kind[T any] struct {
 
 var (
 	hostKind = kind[vault.Host]{name: KindHost, id: func(host vault.Host) string { return host.ID }, title: vault.Host.Title, identity: func(host vault.Host) vault.Host {
-		host.LastUsed = time.Time{}
+		host.LastUsed, host.Position = time.Time{}, 0
 		return host
 	}}
 	keyKind       = kind[vault.Key]{name: KindKey, id: func(key vault.Key) string { return key.ID }, title: func(key vault.Key) string { return key.Label }}
@@ -61,6 +61,11 @@ func Merge(base, local, remote vault.Data, device string) (vault.Data, []Conflic
 	merged.KnownHosts, conflicts = mergeKind(knownHostKind, base.KnownHosts, local.KnownHosts, remote.KnownHosts, device, conflicts)
 	merged.Folders = mergeSet(base.Folders, local.Folders, remote.Folders)
 	merged.Hosts = keepLatestUse(merged.Hosts, local.Hosts, remote.Hosts)
+	merged.Hosts = mergePositions(merged.Hosts, base.Hosts, local.Hosts, remote.Hosts)
+
+	if slices.Equal(local.Arranged, base.Arranged) {
+		merged.Arranged = remote.Arranged
+	}
 
 	return merged, conflicts
 }
@@ -223,6 +228,23 @@ func mergeSet(base, local, remote []string) []string {
 	for _, entry := range remote {
 		if !slices.Contains(local, entry) && !slices.Contains(base, entry) {
 			merged = append(merged, entry)
+		}
+	}
+
+	return merged
+}
+
+func mergePositions(merged, base, local, remote []vault.Host) []vault.Host {
+	before, here, there := index(hostKind, base), index(hostKind, local), index(hostKind, remote)
+
+	for position := range merged {
+		id := merged[position].ID
+		localHost, inLocal := here[id]
+		remoteHost, inRemote := there[id]
+		merged[position].Position = localHost.Position
+
+		if !inLocal || (inRemote && localHost.Position == before[id].Position) {
+			merged[position].Position = remoteHost.Position
 		}
 	}
 

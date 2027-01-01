@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -223,5 +224,36 @@ func TestRunAppliesChoices(t *testing.T) {
 
 	if got := addresses(remote.Data)["a"]; got != "local" {
 		t.Fatalf("got %q uploaded, want local", got)
+	}
+}
+
+func placed(id string, position int) vault.Host {
+	moved := host(id, id)
+	moved.Position = position
+	return moved
+}
+
+func TestMergeKeepsTheOrderWithoutConflicts(t *testing.T) {
+	base := data(placed("a", 1), placed("b", 2), placed("c", 3))
+	local := data(placed("a", 1), placed("b", 3), placed("c", 3))
+	remote := data(placed("a", 2), placed("b", 1), placed("c", 3))
+	remote.Arranged = []string{"Work", "Home"}
+
+	merged, conflicts := Merge(base, local, remote, "laptop")
+
+	if len(conflicts) != 0 {
+		t.Fatalf("got %d conflicts, want 0", len(conflicts))
+	}
+
+	want := map[string]int{"a": 2, "b": 3, "c": 3}
+
+	for _, saved := range merged.Hosts {
+		if saved.Position != want[saved.ID] {
+			t.Errorf("host %s: got position %d, want %d", saved.ID, saved.Position, want[saved.ID])
+		}
+	}
+
+	if !slices.Equal(merged.Arranged, remote.Arranged) {
+		t.Errorf("got folders %v, want %v", merged.Arranged, remote.Arranged)
 	}
 }

@@ -83,6 +83,7 @@ func (vault *Vault) ApplySynced(merged Data, state SyncState, revision uint64) e
 		data.Triggers = merged.Triggers
 		data.KnownHosts = merged.KnownHosts
 		data.Folders = merged.Folders
+		data.Arranged = merged.Arranged
 		data.Sync = state
 	})
 }
