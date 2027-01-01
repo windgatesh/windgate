@@ -8,7 +8,7 @@ Plugins add themes and functions to Windgate, any pane can fill the whole screen
 
 ### Sync
 - Keep hosts, keys and snippets on every device. Everything is encrypted with a key only you know before it leaves the device.
-- Sync through [your own server](docs/sync.md), which runs in one small Docker container. Sign in with an account of that server, or with Keycloak or any other OpenID Connect provider.
+- Sync through [your own server](https://github.com/windgatesh/keep), which runs in one small Docker container. Sign in with an account of that server, or with your SSO: Microsoft, Google, Okta, Keycloak or any other OpenID Connect provider.
 - Sign in with Google also works, and keeps the encrypted vault in a private Drive folder.
 - When the same item changed on two devices, Windgate asks which version to keep and uploads nothing until you choose.
 - Your profile picture, or a generated avatar, sits above Settings in the activity bar.
