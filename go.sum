@@ -57,8 +57,8 @@ github.com/segmentio/encoding v0.5.4 h1:OW1VRern8Nw6ITAtwSZ7Idrl3MXCFwXHPgqESYfv
 github.com/segmentio/encoding v0.5.4/go.mod h1:HS1ZKa3kSN32ZHVZ7ZLPLXWvOVIiZtyJnO1gPH1sKt0=
 github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
-github.com/windgatesh/server v0.0.0-20270101211722-50e4bf4dae73 h1:K3GSh/kcQLL1H1y/ECOYZDa9nWo3EshKwhWRi393uzg=
-github.com/windgatesh/server v0.0.0-20270101211722-50e4bf4dae73/go.mod h1:7wyy8ncNDSJQi/T/G472UP9goTNzQBf/18+n19ySKs8=
+github.com/windgatesh/server v0.0.0-20270101225603-7b6e20b79df8 h1:U7x13EQO1hyqV9a3B3tO5iDq8Ry9Xvfc9VnQvpiCV7U=
+github.com/windgatesh/server v0.0.0-20270101225603-7b6e20b79df8/go.mod h1:7wyy8ncNDSJQi/T/G472UP9goTNzQBf/18+n19ySKs8=
 github.com/windgatesh/tlpconv v0.1.1 h1:7ZWhKT1jM8RpwuoBbVEiYHXiou/m6mzl/l2B0BlVM3w=
 github.com/windgatesh/tlpconv v0.1.1/go.mod h1:VYNJH/7uZj33gT0RabFxt/RUbFTsKLAFQWBqhAfU1dQ=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
