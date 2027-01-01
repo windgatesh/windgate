@@ -241,7 +241,7 @@ func group(hosts []vault.Host, folders []string) []hostGroup {
 }
 
 func Target(host vault.Host) string {
-	text := sshx.User(host) + "@" + host.Address
+	text := sshx.Login(host)
 
 	if host.Port != 0 && host.Port != 22 {
 		text += ":" + strconv.Itoa(host.Port)
