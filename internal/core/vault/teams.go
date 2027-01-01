@@ -88,6 +88,10 @@ func (data Data) CanAddTo(path string) bool {
 	return !shared || team.Editable()
 }
 
+func (data Data) EditableTeams() []Team {
+	return slices.DeleteFunc(slices.Clone(data.Teams), func(team Team) bool { return !team.Editable() })
+}
+
 func (data Data) TeamName(id string) string {
 	team, _ := data.team(id)
 	return team.Name

@@ -99,6 +99,7 @@ func (list *List) Layout(gtx Context) Dimensions {
 				Lead:     ui.TileFor(toolkit, icons.LucideKey, color.NRGBA{}),
 				Title:    kk.Label,
 				Subtitle: describe(kk),
+				Value:    list.app.Data().TeamName(kk.Team),
 				Chevron:  true,
 			})
 		}
@@ -333,12 +334,20 @@ func (detail *Detail) Layout(gtx Context) Dimensions {
 		detail.confirmDelete(kk)
 	}
 
+	data := detail.app.Data()
+	facts := []ui.Widget{func(gtx Context) Dimensions {
+		return ui.Row(gtx, toolkit, nil, ui.RowOpts{Title: "Type", Value: KeyType(kk)})
+	}}
+
+	if team := data.TeamName(kk.Team); team != "" {
+		facts = append(facts, func(gtx Context) Dimensions {
+			return ui.Row(gtx, toolkit, nil, ui.RowOpts{Title: "Team", Value: team})
+		})
+	}
+
 	return ui.Page(gtx, &detail.list,
 		func(gtx Context) Dimensions {
-			return ui.Section(gtx, toolkit, "",
-				func(gtx Context) Dimensions {
-					return ui.Row(gtx, toolkit, nil, ui.RowOpts{Title: "Type", Value: KeyType(kk)})
-				},
+			return ui.Section(gtx, toolkit, "", append(facts,
 				func(gtx Context) Dimensions {
 					return ui.Row(gtx, toolkit, nil, ui.RowOpts{Title: "Fingerprint", Subtitle: sshx.Fingerprint(kk.Public), Mono: true})
 				},
@@ -350,7 +359,7 @@ func (detail *Detail) Layout(gtx Context) Dimensions {
 					}
 
 					return ui.Row(gtx, toolkit, nil, ui.RowOpts{Title: "Passphrase", Value: value})
-				},
+				})...,
 			)
 		},
 		func(gtx Context) Dimensions {
@@ -367,6 +376,10 @@ func (detail *Detail) Layout(gtx Context) Dimensions {
 			)
 		},
 		func(gtx Context) Dimensions {
+			if !data.CanEditKey(kk) {
+				return Dimensions{}
+			}
+
 			return ui.Section(gtx, toolkit, "",
 				func(gtx Context) Dimensions {
 					return ui.ActionRow(gtx, toolkit, &detail.remove, icons.Delete, "Delete key", ui.Destructive)
@@ -389,6 +402,10 @@ func (detail *Detail) confirmDelete(kk vault.Key) {
 
 	if used > 0 {
 		msg = hostsUsing(used) + " this key and will ask for a password instead. " + msg
+	}
+
+	if team := detail.app.Data().TeamName(kk.Team); team != "" {
+		msg = "It will be removed for everyone in " + team + ". " + msg
 	}
 
 	detail.app.Ask(&ui.Dialog{

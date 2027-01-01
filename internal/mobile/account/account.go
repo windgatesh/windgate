@@ -15,6 +15,7 @@ import (
 	"github.com/windgatesh/windgate/internal/core/accountsync"
 	"github.com/windgatesh/windgate/internal/core/cloudsync"
 	"github.com/windgatesh/windgate/internal/core/secure"
+	"github.com/windgatesh/windgate/internal/core/sharing"
 	"github.com/windgatesh/windgate/internal/core/signin"
 	"github.com/windgatesh/windgate/internal/core/sso"
 	"github.com/windgatesh/windgate/internal/core/vault"
@@ -380,7 +381,7 @@ func (screen *Screen) synced(gtx Context, state vault.SyncState) Dimensions {
 			return ui.Section(gtx, toolkit, "", func(gtx Context) Dimensions {
 				return ui.Row(gtx, toolkit, &screen.review, ui.RowOpts{
 					Title:    "Needs your review",
-					Subtitle: changedItems(len(status.Conflicts)) + " here and on " + status.Conflicts[0].Device,
+					Subtitle: changedItems(len(status.Conflicts)) + " · " + status.Conflicts[0].Device,
 					Chevron:  true,
 				})
 			})
@@ -397,7 +398,26 @@ func (screen *Screen) synced(gtx Context, state vault.SyncState) Dimensions {
 		return ui.Row(gtx, toolkit, nil, ui.RowOpts{Title: "Last sync", Value: last})
 	}, main}
 
-	return ui.Page(gtx, &screen.list, append(children, screen.actions(rows...), screen.leaveSection())...)
+	return ui.Page(gtx, &screen.list, append(children, screen.actions(rows...), screen.teams(), screen.leaveSection())...)
+}
+
+func (screen *Screen) teams() ui.Widget {
+	toolkit, data := screen.app.Kit(), screen.app.Data()
+	rows := make([]ui.Widget, len(data.Teams))
+
+	for index, team := range data.Teams {
+		rows[index] = func(gtx Context) Dimensions {
+			return ui.Row(gtx, toolkit, nil, ui.RowOpts{Title: team.Name, Subtitle: sharing.About(data, team), Value: sharing.Access(team)})
+		}
+	}
+
+	return func(gtx Context) Dimensions {
+		if len(rows) == 0 {
+			return Dimensions{}
+		}
+
+		return ui.Section(gtx, toolkit, "Teams", rows...)
+	}
 }
 
 func changedItems(count int) string {
@@ -413,9 +433,15 @@ func (screen *Screen) leaveIfAsked(gtx Context) {
 		return
 	}
 
+	message := "Your hosts stay on this device and stop syncing."
+
+	if len(screen.app.Data().Teams) > 0 {
+		message = "Your own hosts stay on this device. Your teams' don't."
+	}
+
 	screen.app.Ask(&ui.Dialog{
 		Title:   "Sign out?",
-		Message: "Your hosts stay on this device and stop syncing.",
+		Message: message,
 		Confirm: "Sign out",
 		Cancel:  "Cancel",
 		Danger:  true,
