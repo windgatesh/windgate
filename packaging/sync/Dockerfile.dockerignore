@@ -3,4 +3,5 @@
 !go.sum
 !libs
 !cmd/windgate-sync
+!internal/core/signin
 !internal/syncserver

@@ -3,6 +3,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 COPY libs ./libs
 COPY cmd/windgate-sync ./cmd/windgate-sync
+COPY internal/core/signin ./internal/core/signin
 COPY internal/syncserver ./internal/syncserver
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/windgate-sync ./cmd/windgate-sync && mkdir /out/data
 
