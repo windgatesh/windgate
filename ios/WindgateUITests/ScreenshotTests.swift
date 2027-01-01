@@ -247,8 +247,18 @@ final class ScreenshotTests: XCTestCase {
     private func fill(_ field: XCUIElement, _ text: String) {
         let target = field.firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 10), app.debugDescription)
-        target.tap()
+
+        for _ in 1...5 {
+            target.tap()
+            guard !waitForFocus(target) else { break }
+        }
+
         target.typeText(text)
+    }
+
+    private func waitForFocus(_ field: XCUIElement) -> Bool {
+        let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+        return XCTWaiter.wait(for: [focused], timeout: 3) == .completed
     }
 
     private func dismissPasswordOffer() {
