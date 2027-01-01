@@ -27,6 +27,7 @@ Plugins add themes and functions to Windgate, any pane can fill the whole screen
 ### iPhone
 - A native iPhone app for iOS 27, not built or tested on a device yet. It has hosts, keys, snippets, several sessions, themes and a master password with Face ID.
 - Its tabs, menus and key bar use Liquid Glass, and open sessions stay one tap away above the tab bar.
+- Sync with your own server from Settings › Sync. It signs in with the browser of the system and shows conflicts to choose from.
 - Sessions that drop while Windgate is in the background reconnect when you come back.
 
 ### Plugins

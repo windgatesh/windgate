@@ -16,7 +16,7 @@ and Xcode 27.
 | `ios/Windgate/Core` | The Swift side of the bridge. It only uses Foundation. |
 | `ios/Windgate/App` | The store, the tabs, the prompts and the window that covers the app. |
 | `ios/Windgate/Terminal` | The terminal view (UIKit and Core Text) and its key bar. |
-| `ios/Windgate/Hosts`, `Sessions`, `Keys`, `Settings`, `Lock` | One folder per feature. |
+| `ios/Windgate/Hosts`, `Sessions`, `Keys`, `Settings`, `Sync`, `Lock` | One folder per feature. |
 | `ios/project.yml` | The project, for XcodeGen. `Windgate.xcodeproj` is generated from it. |
 
 ## How the two halves talk
@@ -28,6 +28,8 @@ and Xcode 27.
 - `WindgateFrame` returns the screen of a session as bytes, with the colors already resolved.
   `WindgatePreview` does the same for the cards, always in dark colors.
 - Passwords, passphrases and private keys go into the bridge and never come back out.
+- To sign in to sync, `sync.begin` returns a link, Swift opens it with the system's web sign-in and
+  hands the answer to `sync.finish`. The tokens never reach Swift.
 
 ## Navigation
 
