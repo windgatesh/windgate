@@ -34,6 +34,8 @@ type Provider struct {
 	Name     string `json:"name"`
 	Issuer   string `json:"issuer"`
 	ClientID string `json:"clientId"`
+	Mode     string `json:"mode,omitempty"`
+	Company  string `json:"company,omitempty"`
 }
 
 type Token struct {
@@ -166,6 +168,8 @@ func SignIn(ctx context.Context, server string, provider Provider, browser signi
 		Issuer:   provider.Issuer,
 		ClientID: provider.ClientID,
 		Subject:  identity.Subject,
+		Mode:     provider.Mode,
+		Company:  provider.Company,
 	}, nil
 }
 

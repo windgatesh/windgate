@@ -19,6 +19,9 @@ const (
 	maxInfo     = 64 << 10
 	maxVault    = 64 << 20
 	anyVersion  = "*"
+
+	modePersonal = "personal"
+	modeBusiness = "business"
 )
 
 var (
@@ -26,6 +29,21 @@ var (
 	ErrNoProvider = errors.New("sso: that server has no way to sign in")
 	ErrTooLarge   = errors.New("sso: the vault is too large for that server")
 )
+
+func Place(server, mode, company string) string {
+	host := HostOf(server)
+
+	switch {
+	case mode == modePersonal:
+		return "Personal · " + host
+	case mode == modeBusiness && company != "":
+		return "Company · " + company
+	case mode == modeBusiness:
+		return "Company · " + host
+	}
+
+	return host
+}
 
 type TokenSource func(ctx context.Context, renew bool) (string, error)
 
@@ -53,6 +71,8 @@ func Providers(ctx context.Context, server string) ([]Provider, error) {
 
 	var info struct {
 		Service   string     `json:"service"`
+		Mode      string     `json:"mode"`
+		Company   string     `json:"organization"`
 		Providers []Provider `json:"providers"`
 	}
 
@@ -64,6 +84,10 @@ func Providers(ctx context.Context, server string) ([]Provider, error) {
 
 	if len(info.Providers) == 0 {
 		return nil, ErrNoProvider
+	}
+
+	for index := range info.Providers {
+		info.Providers[index].Mode, info.Providers[index].Company = info.Mode, info.Company
 	}
 
 	return info.Providers, nil
