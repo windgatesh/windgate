@@ -7,8 +7,10 @@ All notable changes to Windgate (formerly Boreal) are listed here. Versions foll
 Plugins add themes and functions to Windgate, any pane can fill the whole screen, and Windgate opens and connects with motion of its own.
 
 ### Sync
-- Sign in with Google to keep hosts, keys and snippets on every computer. Everything is encrypted with a key only you know before it reaches a private Drive folder.
-- When the same item changed on two computers, Windgate asks which version to keep and uploads nothing until you choose.
+- Keep hosts, keys and snippets on every device. Everything is encrypted with a key only you know before it leaves the device.
+- Sync through [your own server](docs/sync.md), which runs in one small Docker container. Sign in with an account of that server, or with Keycloak or any other OpenID Connect provider.
+- Sign in with Google also works, and keeps the encrypted vault in a private Drive folder.
+- When the same item changed on two devices, Windgate asks which version to keep and uploads nothing until you choose.
 - Your profile picture, or a generated avatar, sits above Settings in the activity bar.
 
 ### Plugins
