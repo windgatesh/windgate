@@ -54,6 +54,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(page.textFields.firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         capture("31-sync-sign-in")
         fill(page.textFields.firstMatch, ProcessInfo.processInfo.environment["APPEARANCE"] ?? "light")
+        press(app.buttons["Next"])
         fill(page.secureTextFields.firstMatch, password)
         press(page.buttons["Sign in"])
 
