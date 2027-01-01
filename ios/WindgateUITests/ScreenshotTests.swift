@@ -41,6 +41,7 @@ final class ScreenshotTests: XCTestCase {
         app.launch()
         press(tab("Settings"))
         press(app.staticTexts["Sync"])
+        sleep(2)
         capture("29-sync")
         fill(app.textFields["sync.example.com"], "http://localhost:8090")
         press(app.buttons["Continue"])
