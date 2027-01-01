@@ -96,6 +96,7 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 	ev := group.row.Update(gtx)
 
 	editing := panel.edit.active && panel.edit.path == it.folder
+	team, isTeam := panel.teams[it.folder]
 
 	if ev.Click && !editing {
 		panel.toggleFolder(it.folder)
@@ -105,11 +106,11 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 		panel.menuFolder = it.folder
 		panel.folderMenu.Width = 230
 		panel.folderMenu.Open([]kit.MenuItem{
-			folderMenuNewHost:   {Label: "New host here", Icon: icons.PlusOutline},
-			folderMenuNewFolder: {Label: "New subfolder…", Icon: icons.NewFolderOutline},
-			folderMenuRename:    {Label: "Rename…", Icon: icons.Edit},
+			folderMenuNewHost:   {Label: "New host here", Icon: icons.PlusOutline, Disabled: !panel.shared.CanAddTo(it.folder)},
+			folderMenuNewFolder: {Label: "New subfolder…", Icon: icons.NewFolderOutline, Disabled: !panel.shared.CanAddTo(it.folder)},
+			folderMenuRename:    {Label: "Rename…", Icon: icons.Edit, Disabled: !panel.shared.CanEditFolder(it.folder)},
 			folderMenuSep:       kit.Separator(),
-			folderMenuDelete:    {Label: "Delete folder", Icon: icons.Delete, Danger: true},
+			folderMenuDelete:    {Label: "Delete folder", Icon: icons.Delete, Danger: true, Disabled: !panel.shared.CanEditFolder(it.folder)},
 		}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
 	}
 
@@ -133,7 +134,13 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx Context) Dimensions { return chevron(gtx, openness, th.TextFaint) }),
 				layout.Rigid(kit.Gap(6)),
-				layout.Rigid(func(gtx Context) Dimensions { return folderIcon(gtx, it.full, openness, fg) }),
+				layout.Rigid(func(gtx Context) Dimensions {
+					if isTeam {
+						return icons.LucideUsers.Layout(gtx, 18, fg)
+					}
+
+					return folderIcon(gtx, it.full, openness, fg)
+				}),
 				layout.Rigid(kit.Gap(10)),
 				layout.Flexed(1, func(gtx Context) Dimensions {
 					if editing {
@@ -141,6 +148,13 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 					}
 
 					return ui.Label(gtx, kit.TextStyle{Color: fg}, vault.FolderName(it.folder))
+				}),
+				layout.Rigid(func(gtx Context) Dimensions {
+					if !isTeam || team.Ready() {
+						return Dimensions{}
+					}
+
+					return ui.Label(gtx, kit.TextStyle{Size: th.TextSizeSmall, Color: th.TextFaint}, "Waiting")
 				}),
 			)
 		})
@@ -150,7 +164,7 @@ func (panel *Panel) groupHeader(app base.Host, gtx Context, it hostItem) Dimensi
 		return row(gtx)
 	}
 
-	dims := panel.draggable(gtx, &group.drag, row, ghost{key: it.key(), label: vault.FolderName(it.folder), icon: icons.FolderOutline, tint: th.TextMuted, indent: indent + folderIconAt})
+	dims := panel.draggable(gtx, &group.drag, row, ghost{key: it.key(), label: vault.FolderName(it.folder), icon: panel.folderGlyph(it.folder), tint: th.TextMuted, indent: indent + folderIconAt})
 	panel.dropArea(app, gtx, &group.drop, image.Rectangle{Max: dims.Size}, panel.receiving(&group.drop))
 	panel.land(gtx, group, image.Pt(gtx.Dp(rowInset+indent+folderIconAt), dims.Size.Y/2))
 
@@ -204,17 +218,18 @@ func (panel *Panel) hostRow(app base.Host, gtx Context, host *vault.Host, depth 
 		panel.selected = host.ID
 		panel.menuHost = *host
 		panel.menu.Width = 250
+		locked := !panel.shared.CanEdit(*host)
 		panel.menu.Open([]kit.MenuItem{
 			hostMenuConnect:   {Label: "Connect", Icon: icons.Play, Shortcut: "Double-click"},
 			hostMenuSplit:     {Label: "Connect in split pane", Icon: icons.SplitRight},
 			hostMenuSFTP:      {Label: "Open SFTP", Icon: icons.FolderOutline},
 			hostMenuSep1:      kit.Separator(),
-			hostMenuEdit:      {Label: "Edit…", Icon: icons.Edit},
-			hostMenuDuplicate: {Label: "Duplicate", Icon: icons.Copy},
-			hostMenuMove:      {Label: "Move to folder…", Icon: icons.FolderOutline},
+			hostMenuEdit:      {Label: "Edit…", Icon: icons.Edit, Disabled: locked},
+			hostMenuDuplicate: {Label: "Duplicate", Icon: icons.Copy, Disabled: locked},
+			hostMenuMove:      {Label: "Move to folder…", Icon: icons.FolderOutline, Disabled: locked},
 			hostMenuCopy:      {Label: "Copy ssh command", Icon: icons.Terminal},
 			hostMenuSep2:      kit.Separator(),
-			hostMenuDelete:    {Label: "Delete", Icon: icons.Delete, Danger: true},
+			hostMenuDelete:    {Label: "Delete", Icon: icons.Delete, Danger: true, Disabled: locked},
 		}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
 	}
 

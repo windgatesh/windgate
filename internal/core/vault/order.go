@@ -111,7 +111,7 @@ func reordered(listed []string, moved, beside string, after bool) []string {
 }
 
 func (vault *Vault) PlaceHost(id, beside string, after bool) error {
-	host, known := vault.Host(id)
+	_, known := vault.Host(id)
 	neighbour, found := vault.Host(beside)
 
 	if !known || !found || id == beside {
@@ -119,6 +119,15 @@ func (vault *Vault) PlaceHost(id, beside string, after bool) error {
 	}
 
 	folder := CleanFolder(neighbour.Group)
+
+	placed, err := vault.moveHost(id, folder)
+
+	if err != nil {
+		return err
+	}
+
+	id = placed.ID
+
 	var listed []Host
 
 	for _, saved := range vault.Snapshot().Hosts {
@@ -138,10 +147,6 @@ func (vault *Vault) PlaceHost(id, beside string, after bool) error {
 	return vault.update(func(data *Data) {
 		for index := range data.Hosts {
 			saved := &data.Hosts[index]
-
-			if saved.ID == host.ID {
-				saved.Group = folder
-			}
 
 			if place := slices.Index(order, saved.ID); place >= 0 {
 				saved.Position = place + 1

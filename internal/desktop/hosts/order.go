@@ -272,7 +272,12 @@ func (panel *Panel) place(held string) {
 	folder, isFolder := strings.CutPrefix(held, folderKeyPrefix)
 
 	if !isFolder {
-		store.PlaceHost(held, target.beside, target.behind)
+		neighbour, _ := store.Host(target.beside)
+
+		if err := store.PlaceHost(held, target.beside, target.behind); err != nil {
+			settle(panel.app, held, neighbour.Group, err)
+		}
+
 		return
 	}
 

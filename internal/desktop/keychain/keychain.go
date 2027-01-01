@@ -15,7 +15,6 @@ import (
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/desktop/base"
-	"github.com/windgatesh/windgate/internal/desktop/dialogs"
 )
 
 const (
@@ -37,6 +36,7 @@ type Panel struct {
 	moving   kit.Rows
 	menu     kit.Menu
 	rows     map[string]*kit.Row
+	data     vault.Data
 	keys     []vault.Key
 	selected string
 	menuKey  vault.Key
@@ -48,6 +48,10 @@ type Panel struct {
 }
 
 func (panel *Panel) startRename(app base.Host, key vault.Key) {
+	if !panel.data.CanEditKey(key) {
+		return
+	}
+
 	panel.renaming = key.ID
 	panel.rename.Start(app.Kit(), key.Label)
 }
@@ -57,7 +61,7 @@ func (panel *Panel) commitRename(app base.Host, key vault.Key) {
 
 	if name := strings.TrimSpace(panel.rename.Text()); name != "" && name != key.Label {
 		key.Label = name
-		app.Vault().SaveKey(key)
+		save(app, key)
 	}
 }
 
@@ -71,7 +75,8 @@ func (panel *Panel) Shortcut() string { return "Alt+2" }
 
 func (panel *Panel) Refresh() {
 	app := panel.app
-	panel.keys = app.Vault().Snapshot().Keys
+	panel.data = app.Vault().Snapshot()
+	panel.keys = panel.data.Keys
 }
 
 func (panel *Panel) Actions(gtx Context) Dimensions {
@@ -182,10 +187,10 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 			panel.menuKey = key
 			panel.menu.Open([]kit.MenuItem{
 				keyMenuCopy:   {Label: "Copy public key", Icon: icons.Copy},
-				keyMenuRename: {Label: "Rename…", Icon: icons.Edit},
-				keyMenuCert:   certItem(key),
+				keyMenuRename: {Label: "Rename…", Icon: icons.Edit, Disabled: !panel.data.CanEditKey(key)},
+				keyMenuCert:   certItem(key, !panel.data.CanEditKey(key)),
 				keyMenuSep:    kit.Separator(),
-				keyMenuDelete: {Label: "Delete", Icon: icons.Delete, Danger: true},
+				keyMenuDelete: {Label: "Delete", Icon: icons.Delete, Danger: true, Disabled: !panel.data.CanEditKey(key)},
 			}, ev.At.Add(image.Pt(0, gtx.Dp(4))))
 		}
 
@@ -225,6 +230,13 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 
 									return layout.Inset{Left: 6}.Layout(gtx, func(gtx Context) Dimensions { return ui.Badge(gtx, "CERT", th.TextMuted) })
 								}),
+								layout.Rigid(func(gtx Context) Dimensions {
+									if key.Team == "" {
+										return Dimensions{}
+									}
+
+									return layout.Inset{Left: 6}.Layout(gtx, func(gtx Context) Dimensions { return ui.Badge(gtx, panel.data.TeamName(key.Team), th.TextMuted) })
+								}),
 							)
 						}),
 						layout.Rigid(kit.Gap(4)),
@@ -240,6 +252,10 @@ func (panel *Panel) Body(gtx Context) Dimensions {
 
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx Context) Dimensions {
+							if !panel.data.CanEditKey(key) {
+								return Dimensions{}
+							}
+
 							return ui.IconButtonSized(gtx, ed, icons.Edit, false, 26, 15, th.TextMuted)
 						}),
 						layout.Rigid(func(gtx Context) Dimensions {
@@ -276,17 +292,13 @@ func (panel *Panel) handleMenu(app base.Host, gtx Context) {
 		panel.startRename(app, key)
 	case keyMenuCert:
 		if key.Certificate != "" {
-			key.Certificate = ""
-			app.Vault().SaveKey(key)
-			app.Toasts().Info("Certificate removed", key.Label)
+			removeCertificate(app, key)
 			return
 		}
 
 		go attachCertificate(app, key)
 	case keyMenuDelete:
-		app.Open(dialogs.NewConfirm(app.Kit(), "Delete this key?", "“"+key.Label+"” will be removed from the vault. Hosts that use it will sign in with the agent instead.", "Delete", func() {
-			app.Vault().DeleteKey(key.ID)
-		}))
+		confirmDelete(app, key)
 	}
 }
 
@@ -311,10 +323,10 @@ func (panel *Panel) RenameEditor() *widget.Editor {
 	return panel.rename.Editor()
 }
 
-func certItem(key vault.Key) kit.MenuItem {
+func certItem(key vault.Key, locked bool) kit.MenuItem {
 	if key.Certificate != "" {
-		return kit.MenuItem{Label: "Remove certificate", Icon: icons.Shield}
+		return kit.MenuItem{Label: "Remove certificate", Icon: icons.Shield, Disabled: locked}
 	}
 
-	return kit.MenuItem{Label: "Attach certificate…", Icon: icons.Shield}
+	return kit.MenuItem{Label: "Attach certificate…", Icon: icons.Shield, Disabled: locked}
 }

@@ -69,6 +69,25 @@ func (vault *Vault) SyncAccount() (Account, bool) {
 	return *vault.data.Sync.Account, true
 }
 
+func pick[T any](list []T, keep func(T) bool) []T {
+	var kept []T
+
+	for _, item := range list {
+		if keep(item) {
+			kept = append(kept, item)
+		}
+	}
+
+	return kept
+}
+
+func (vault *Vault) SignOut() error {
+	return vault.update(func(data *Data) {
+		data.placeTeams(nil)
+		data.Sync = SyncState{}
+	})
+}
+
 func (vault *Vault) SetSync(state SyncState) error {
 	return vault.update(func(data *Data) {
 		data.Sync = state
@@ -82,6 +101,7 @@ func (vault *Vault) SignIn(account Account) error {
 			return
 		}
 
+		data.placeTeams(nil)
 		data.Sync = SyncState{Account: &account}
 	})
 }
@@ -110,14 +130,23 @@ func (vault *Vault) ApplySynced(merged Data, state SyncState, revision uint64) e
 	}
 
 	return vault.update(func(data *Data) {
-		data.Hosts = slices.Clone(merged.Hosts)
-		data.Keys = slices.Clone(merged.Keys)
+		shared := func(path string) bool {
+			_, found := data.TeamAt(path)
+			return found
+		}
+
+		data.Hosts = append(slices.Clone(merged.Hosts), pick(data.Hosts, func(host Host) bool { return host.Team != "" })...)
+		data.Keys = append(slices.Clone(merged.Keys), pick(data.Keys, func(key Key) bool { return key.Team != "" })...)
 		data.Forwards = slices.Clone(merged.Forwards)
 		data.Snippets = slices.Clone(merged.Snippets)
 		data.Triggers = slices.Clone(merged.Triggers)
 		data.KnownHosts = slices.Clone(merged.KnownHosts)
-		data.Folders = slices.Clone(merged.Folders)
-		data.Arranged = slices.Clone(merged.Arranged)
+		data.Folders = append(slices.Clone(merged.Folders), pick(data.Folders, shared)...)
+
+		if !slices.Equal(pick(data.Arranged, func(path string) bool { return !shared(path) }), merged.Arranged) {
+			data.Arranged = append(slices.Clone(merged.Arranged), pick(data.Arranged, shared)...)
+		}
+
 		data.Sync = state
 	})
 }

@@ -140,6 +140,10 @@ func (store *Store) Save(ctx context.Context, sealed []byte) error {
 }
 
 func (store *Store) send(ctx context.Context, method string, body []byte) (*http.Response, error) {
+	return store.request(ctx, method, vaultPath, body, store.condition)
+}
+
+func (store *Store) request(ctx context.Context, method, path string, body []byte, prepare func(*http.Request)) (*http.Response, error) {
 	for _, renew := range []bool{false, true} {
 		token, err := store.token(ctx, renew)
 
@@ -147,14 +151,18 @@ func (store *Store) send(ctx context.Context, method string, body []byte) (*http
 			return nil, err
 		}
 
-		request, err := http.NewRequestWithContext(ctx, method, store.server+vaultPath, bytes.NewReader(body))
+		request, err := http.NewRequestWithContext(ctx, method, store.server+path, bytes.NewReader(body))
 
 		if err != nil {
 			return nil, err
 		}
 
 		request.Header.Set("Authorization", "Bearer "+token)
-		store.condition(request)
+
+		if prepare != nil {
+			prepare(request)
+		}
+
 		response, err := store.client.Do(request)
 
 		if err != nil {
