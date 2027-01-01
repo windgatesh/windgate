@@ -131,7 +131,7 @@ Run with `WINDGATE_DIAG=<folder>` to write the frame rate, memory stats and CPU 
 | UI | Gio 0.10 (Direct3D 11, Metal, Vulkan), Lucide and Phosphor icons, Geist and JetBrains Mono |
 | Terminal | `libs/vt` emulator, `libs/pty` (ConPTY, `/dev/ptmx`), `libs/glyphs` rasterizer |
 | SSH | `golang.org/x/crypto/ssh`, `pkg/sftp` |
-| Sync | End-to-end encrypted, through [your own server](docs/sync.md) or Google Drive |
+| Sync | End-to-end encrypted, through [your own server](https://github.com/windgatesh/keep) or Google Drive |
 | Plugins | Lua through `gopher-lua`, see the [plugin guide](docs/plugins.md) |
 | Storage | XChaCha20-Poly1305 vault, key wrapped with DPAPI, Keychain or Secret Service, and/or Argon2id |
 

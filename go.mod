@@ -19,6 +19,7 @@ require (
 	gioui.org/shader v1.0.9 // indirect
 	git.wow.st/gmp/jni v0.0.0-20210610011705-34026c7e22d0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.9 // indirect
 	github.com/go-ole/go-ole v1.2.6 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/uuid v1.6.0 // indirect
@@ -37,22 +38,21 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
+	modernc.org/sqlite v1.64.0 // indirect
 )
 
 require (
 	github.com/coreos/go-oidc/v3 v3.22.0
-	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/windgatesh/glyphs v0.0.0
+	github.com/windgatesh/keep v0.0.0-20270101125821-92f3f3e1fa89
 	github.com/windgatesh/pty v0.0.0
 	github.com/windgatesh/tlpconv v0.1.1
 	github.com/windgatesh/vt v0.0.0
 	github.com/yuin/goldmark v1.8.8
 	github.com/yuin/gopher-lua v1.1.2
 	golang.org/x/oauth2 v0.36.0
-	golang.org/x/term v0.49.0
 	gopkg.in/yaml.v3 v3.0.1
-	modernc.org/sqlite v1.64.0
 )
 
 // The libraries live in libs/ until they are published under github.com/windgatesh.
