@@ -36,20 +36,24 @@ func Run(ctx context.Context, store Store, key Key, device string, local vault.D
 		base = *state.Base
 	}
 
-	merged, conflicts := Merge(base, local, remote.Data, remote.Device)
-	merged, conflicts, err = applyChoices(merged, conflicts, choices)
+	result, changed, err := Combine(base, local, remote.Data, remote.Device, choices)
+
+	if err != nil || !changed {
+		return result, err
+	}
+
+	return result, push(ctx, store, key, device, result.Merged)
+}
+
+func Combine(base, local, remote vault.Data, device string, choices Choices) (Result, bool, error) {
+	merged, conflicts := Merge(base, local, remote, device)
+	merged, conflicts, err := applyChoices(merged, conflicts, choices)
 
 	if err != nil {
-		return Result{}, err
+		return Result{}, false, err
 	}
 
-	result := Result{Merged: merged, Conflicts: conflicts}
-
-	if len(conflicts) > 0 || sameContent(merged, remote.Data) {
-		return result, nil
-	}
-
-	return result, push(ctx, store, key, device, merged)
+	return Result{Merged: merged, Conflicts: conflicts}, len(conflicts) == 0 && !sameContent(merged, remote), nil
 }
 
 func push(ctx context.Context, store Store, key Key, device string, data vault.Data) error {
