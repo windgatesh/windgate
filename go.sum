@@ -57,8 +57,8 @@ github.com/segmentio/encoding v0.5.4 h1:OW1VRern8Nw6ITAtwSZ7Idrl3MXCFwXHPgqESYfv
 github.com/segmentio/encoding v0.5.4/go.mod h1:HS1ZKa3kSN32ZHVZ7ZLPLXWvOVIiZtyJnO1gPH1sKt0=
 github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu7U=
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
-github.com/windgatesh/keep v0.0.0-20270101131204-6b4fd53db229 h1:9RPtpHAq2VQ4wZOXyQIkblKjUcuMucXk+4kcuwYNUxI=
-github.com/windgatesh/keep v0.0.0-20270101131204-6b4fd53db229/go.mod h1:qS8rBvSgE4JLShXppEfXRDgYKyL+V1gUsuG308mik/I=
+github.com/windgatesh/server v0.0.0-20270101211722-50e4bf4dae73 h1:K3GSh/kcQLL1H1y/ECOYZDa9nWo3EshKwhWRi393uzg=
+github.com/windgatesh/server v0.0.0-20270101211722-50e4bf4dae73/go.mod h1:7wyy8ncNDSJQi/T/G472UP9goTNzQBf/18+n19ySKs8=
 github.com/windgatesh/tlpconv v0.1.1 h1:7ZWhKT1jM8RpwuoBbVEiYHXiou/m6mzl/l2B0BlVM3w=
 github.com/windgatesh/tlpconv v0.1.1/go.mod h1:VYNJH/7uZj33gT0RabFxt/RUbFTsKLAFQWBqhAfU1dQ=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
@@ -126,3 +126,5 @@ modernc.org/strutil v1.2.1 h1:UneZBkQA+DX2Rp35KcM69cSsNES9ly8mQWD71HKlOA0=
 modernc.org/strutil v1.2.1/go.mod h1:EHkiggD70koQxjVdSBM3JKM7k6L0FbGE5eymy9i3B9A=
 modernc.org/token v1.1.0 h1:Xl7Ap9dKaEs5kLoOQeQmPWevfnk/DM5qcLcYlA8ys6Y=
 modernc.org/token v1.1.0/go.mod h1:UGzOrNV1mAFSEB63lOFHIpNRUVMvYTc6yu1SMY/XTDM=
+rsc.io/qr v0.2.0 h1:6vBLea5/NRMVTz8V66gipeLycZMl/+UlFmk8DvqQ6WY=
+rsc.io/qr v0.2.0/go.mod h1:IF+uZjkb9fqyeF/4tlBoynqmQxUoPfWEKh921coOuXs=

@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/windgatesh/keep/server"
-	"github.com/windgatesh/keep/server/db"
+	"github.com/windgatesh/server/server"
+	"github.com/windgatesh/server/server/db"
 	"github.com/windgatesh/windgate/internal/core/cloudsync"
 	"github.com/windgatesh/windgate/internal/core/signin"
 	"github.com/windgatesh/windgate/internal/core/sso"
