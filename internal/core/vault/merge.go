@@ -21,11 +21,29 @@ func (vault *Vault) Merge(in Data) (MergeStats, error) {
 
 	err := vault.update(func(data *Data) {
 		for _, host := range in.Hosts {
+			saved := slices.IndexFunc(data.Hosts, func(known Host) bool { return known.ID == host.ID })
+
+			if saved >= 0 && data.Hosts[saved].Team != "" {
+				continue
+			}
+
+			if _, shared := data.TeamAt(host.Group); shared {
+				host.Group = ""
+			}
+
+			host.Team = ""
 			data.Hosts = upsert(data.Hosts, host, func(host Host) string { return host.ID })
 			st.Hosts++
 		}
 
 		for _, key := range in.Keys {
+			saved := slices.IndexFunc(data.Keys, func(known Key) bool { return known.ID == key.ID })
+
+			if saved >= 0 && data.Keys[saved].Team != "" {
+				continue
+			}
+
+			key.Team = ""
 			data.Keys = upsert(data.Keys, key, func(key Key) string { return key.ID })
 			st.Keys++
 		}
