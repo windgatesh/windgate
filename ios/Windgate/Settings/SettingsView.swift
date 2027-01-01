@@ -16,6 +16,7 @@ struct SettingsView: View {
 
         NavigationStack {
             List {
+                sync
                 terminal
                 privacy
                 about
@@ -29,6 +30,19 @@ struct SettingsView: View {
                 BiometricSetup()
             }
         }
+    }
+
+    private var sync: some View {
+        NavigationLink {
+            SyncView()
+        } label: {
+            LabeledContent("Sync", value: syncSummary)
+        }
+    }
+
+    private var syncSummary: String {
+        guard store.sync.status == .on else { return "Off" }
+        return store.sync.problem == nil && store.sync.conflicts.isEmpty ? "On" : "Needs Attention"
     }
 
     @ViewBuilder

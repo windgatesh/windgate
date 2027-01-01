@@ -94,6 +94,62 @@ struct TerminalTheme: Decodable, Identifiable, Hashable, Sendable {
     var id: String { name }
 }
 
+enum SyncStatus: String, Decodable, Sendable {
+    case off, needsKey, on
+}
+
+struct SyncState: Decodable, Sendable {
+    var status = SyncStatus.off
+    var name = ""
+    var server = ""
+    var address = ""
+    var running = false
+    var ended = false
+    var problem: String?
+    var lastSync: Date?
+    var conflicts: [SyncConflict] = []
+}
+
+struct SyncConflict: Decodable, Identifiable, Hashable, Sendable {
+    let key: String
+    let title: String
+    let device: String
+    let localDeleted: Bool
+    let remoteDeleted: Bool
+    let fields: [SyncChange]
+
+    var id: String { key }
+}
+
+struct SyncChange: Decodable, Identifiable, Hashable, Sendable {
+    let name: String
+    let local: String
+    let remote: String
+
+    var id: String { name }
+}
+
+struct SyncProvider: Codable, Identifiable, Hashable, Sendable {
+    let name: String
+    let issuer: String
+    let clientId: String
+
+    var id: String { issuer }
+}
+
+struct SyncServer: Decodable, Sendable {
+    let server: String
+    let providers: [SyncProvider]
+}
+
+struct SignInLink: Codable, Sendable {
+    let link: URL
+}
+
+struct RemoteVault: Decodable, Sendable {
+    let found: Bool
+}
+
 struct AppState: Decodable, Sendable {
     let status: VaultStatus
     let problem: String?
@@ -106,6 +162,7 @@ struct AppState: Decodable, Sendable {
     let folders: [String]
     let sessions: [Session]
     let settings: Preferences
+    let sync: SyncState
 }
 
 struct Prompt: Decodable, Identifiable, Hashable, Sendable {

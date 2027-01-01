@@ -76,9 +76,8 @@ struct HostsView: View {
     }
 
     private var folders: [String] {
-        Set(store.hosts.map(\.folder))
-            .filter { !$0.isEmpty }
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let used = Set(store.hosts.map(\.folder))
+        return store.folders.filter(used.contains)
     }
 
     private var hosts: [Host] {

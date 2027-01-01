@@ -60,6 +60,26 @@ private struct SnippetInput: Encodable {
     let snippetId: String
 }
 
+private struct AddressInput: Encodable, Sendable {
+    let address: String
+}
+
+private struct SignInInput: Encodable, Sendable {
+    let server: String
+    let provider: SyncProvider
+}
+
+private struct SyncKeyInput: Encodable, Sendable {
+    let key: String
+    let `repeat`: String
+}
+
+private struct ChoicesInput: Encodable, Sendable {
+    let choices: [String: Bool]
+}
+
+private struct NoInput: Encodable, Sendable {}
+
 @MainActor
 @Observable
 final class AppStore {
@@ -81,6 +101,7 @@ final class AppStore {
     private(set) var sessions: [Session] = []
     private(set) var themes: [TerminalTheme] = []
     private(set) var themeRevision = 0
+    private(set) var sync = SyncState()
     private(set) var shielded = false
 
     var tab = AppTab.hosts
@@ -178,6 +199,7 @@ final class AppStore {
 
         guard state.status == .open else { return }
 
+        sync = state.sync
         sessions = state.sessions
         terminals.removeAll { id in !state.sessions.contains { $0.id == id } }
     }
@@ -258,6 +280,54 @@ final class AppStore {
         reload()
     }
 
+    func findServer(_ address: String) async throws -> SyncServer {
+        try await offMain("sync.find", AddressInput(address: address))
+    }
+
+    func beginSignIn(_ server: String, _ provider: SyncProvider) async throws -> URL {
+        let opened: SignInLink = try await offMain("sync.begin", SignInInput(server: server, provider: provider))
+        return opened.link
+    }
+
+    func beginSignInAgain() async throws -> URL {
+        let opened: SignInLink = try await offMain("sync.again", NoInput())
+        return opened.link
+    }
+
+    func finishSignIn(_ answer: URL) async throws {
+        try await offMain("sync.finish", SignInLink(link: answer))
+        reload()
+    }
+
+    func cancelSignIn() {
+        try? Core.call("sync.cancel")
+    }
+
+    func hasRemoteVault() async throws -> Bool {
+        let remote: RemoteVault = try await offMain("sync.check", NoInput())
+        return remote.found
+    }
+
+    func turnOnSync(key: String, repeated: String) async throws {
+        try await offMain("sync.turnOn", SyncKeyInput(key: key, repeat: repeated))
+        reload()
+    }
+
+    func syncNow() async throws {
+        try await offMain("sync.now", NoInput())
+        reload()
+    }
+
+    func resolve(_ choices: [String: Bool]) async throws {
+        try await offMain("sync.resolve", ChoicesInput(choices: choices))
+        reload()
+    }
+
+    func signOut() async throws {
+        try await offMain("sync.signOut", NoInput())
+        reload()
+    }
+
     func lock() {
         attempt("Couldn't lock Windgate") { try Core.call("vault.lock") }
         reload()
@@ -297,6 +367,10 @@ final class AppStore {
 
     private func offMain(_ method: String, _ input: some Encodable & Sendable) async throws {
         try await Task.detached { try Core.call(method, input) }.value
+    }
+
+    private func offMain<Value: Decodable & Sendable>(_ method: String, _ input: some Encodable & Sendable) async throws -> Value {
+        try await Task.detached { try Core.get(method, input, returning: Value.self) }.value
     }
 
     private func applyTheme() {
