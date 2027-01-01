@@ -9,7 +9,6 @@ import (
 	"gioui.org/widget"
 
 	"github.com/windgatesh/windgate/internal/common/icons"
-	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/mobile/ui"
 )
@@ -109,8 +108,8 @@ func (editor *Editor) Title() string {
 	return "Edit snippet"
 }
 
-func (editor *Editor) Actions() []ui.Action {
-	return []ui.Action{{Name: "Save", Icon: icons.Check, Click: &editor.save, Do: editor.submit, Primary: true}}
+func (editor *Editor) Submit() ui.Submit {
+	return ui.Submit{Label: "Save", Click: &editor.save, Do: editor.submit}
 }
 
 func (editor *Editor) Layout(gtx Context) Dimensions {
@@ -121,55 +120,27 @@ func (editor *Editor) Layout(gtx Context) Dimensions {
 	}
 
 	empty := editor.tried && strings.TrimSpace(editor.command.Text()) == ""
-	help := "Each line is sent as you'd type it, followed by Enter."
-
-	if empty {
-		help = "Write the command to send."
-	}
 
 	children := []ui.Widget{
 		func(gtx Context) Dimensions {
-			return ui.Section(gtx, toolkit, "",
-				func(gtx Context) Dimensions {
-					return ui.FormRow(gtx, toolkit, "Name", &editor.label, ui.FormOpts{Hint: "Disk usage"})
-				},
-			)
+			return ui.Entry(gtx, toolkit, &editor.label, ui.FormOpts{Hint: "Name (optional)"})
 		},
 		func(gtx Context) Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx Context) Dimensions {
-					return ui.Section(gtx, toolkit, "Command",
-						func(gtx Context) Dimensions {
-							return ui.FormArea(gtx, toolkit, &editor.command, ui.FormOpts{Hint: "df -h", Mono: true})
-						},
-					)
-				}),
-				layout.Rigid(func(gtx Context) Dimensions {
-					tint := toolkit.Th.TextMuted
-
-					if empty {
-						tint = toolkit.Th.Danger
-					}
-
-					return layout.Inset{Left: 4, Top: 8}.Layout(gtx, func(gtx Context) Dimensions {
-						return toolkit.Label(gtx, kit.TextStyle{Size: ui.TextCaption, Color: tint, MaxLines: 3}, help)
-					})
-				}),
-			)
+			return ui.Entry(gtx, toolkit, &editor.command, ui.FormOpts{Hint: "sudo systemctl status nginx", Mono: true, Invalid: empty})
 		},
+	}
+
+	if empty {
+		children = append(children, func(gtx Context) Dimensions { return ui.Problem(gtx, toolkit, "Write the command to send.") })
 	}
 
 	if editor.snippet.ID != "" {
 		children = append(children, func(gtx Context) Dimensions {
-			return ui.Section(gtx, toolkit, "",
-				func(gtx Context) Dimensions {
-					return ui.ActionRow(gtx, toolkit, &editor.remove, icons.Delete, "Delete snippet", ui.Destructive)
-				},
-			)
+			return ui.ActionRow(gtx, toolkit, &editor.remove, icons.Delete, "Delete snippet", ui.Destructive)
 		})
 	}
 
-	return ui.Page(gtx, &editor.list, children...)
+	return ui.Entries(gtx, &editor.list, children...)
 }
 
 func (editor *Editor) submit() {

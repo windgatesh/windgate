@@ -55,6 +55,7 @@ type Screen struct {
 	repeat    widget.Editor
 	find      widget.Clickable
 	cancel    widget.Clickable
+	idle      widget.Clickable
 	turnOn    widget.Clickable
 	retry     widget.Clickable
 	again     widget.Clickable
@@ -186,14 +187,14 @@ func (screen *Screen) signedOut(gtx Context) Dimensions {
 		}
 	}
 
-	actions := []ui.Widget{screen.action(&screen.find, nil, "Continue", ui.Primary)}
+	actions := []ui.Widget{screen.button(&screen.find, "Continue", ui.Primary)}
 
 	if len(screen.providers) > 0 {
 		actions = nil
 	}
 
 	for index, provider := range screen.providers {
-		actions = append(actions, screen.action(&screen.enter[index], nil, "Sign in with "+provider.Name, ui.Primary))
+		actions = append(actions, screen.button(&screen.enter[index], "Sign in with "+provider.Name, ui.Primary))
 	}
 
 	return ui.Page(gtx, &screen.list,
@@ -201,9 +202,9 @@ func (screen *Screen) signedOut(gtx Context) Dimensions {
 			return ui.Caption(gtx, toolkit, "Keep your hosts, keys and snippets on every device. End-to-end encrypted: only you can read them.")
 		},
 		screen.form("Your server", func(gtx Context) Dimensions {
-			return ui.FormRow(gtx, toolkit, "Address", &screen.address, ui.FormOpts{Hint: "sync.example.com", Invalid: screen.bad == &screen.address})
+			return ui.Entry(gtx, toolkit, &screen.address, ui.FormOpts{Hint: "sync.example.com", Invalid: screen.bad == &screen.address})
 		}),
-		screen.actions(actions...),
+		screen.buttons(actions...),
 	)
 }
 
@@ -265,11 +266,11 @@ func (screen *Screen) chooseKey(gtx Context, state vault.SyncState) Dimensions {
 
 	switch screen.probe {
 	case probeFailed:
-		children = append(children, screen.actions(screen.action(&screen.retry, icons.Refresh, "Try again", ui.Primary)))
+		children = append(children, screen.buttons(screen.button(&screen.retry, "Try again", ui.Primary)))
 	case probeFound:
 		children = append(children,
-			screen.form("Encryption key", screen.keyField("Key", &screen.secret, "From your other device")),
-			screen.actions(screen.action(&screen.turnOn, icons.Lock, "Unlock and sync", ui.Primary)),
+			screen.form("Encryption key", screen.keyField(&screen.secret, "From your other device")),
+			screen.buttons(screen.button(&screen.turnOn, "Unlock and sync", ui.Primary)),
 		)
 	case probeEmpty:
 		children = append(children,
@@ -277,13 +278,13 @@ func (screen *Screen) chooseKey(gtx Context, state vault.SyncState) Dimensions {
 				return ui.Caption(gtx, toolkit, "Pick a key only you know. You enter it once on each device, and Windgate can't recover it.")
 			},
 			screen.form("Encryption key",
-				screen.keyField("Key", &screen.secret, fmt.Sprintf("At least %d characters", accountsync.MinKey)),
-				screen.keyField("Repeat", &screen.repeat, "Same again"),
+				screen.keyField(&screen.secret, fmt.Sprintf("At least %d characters", accountsync.MinKey)),
+				screen.keyField(&screen.repeat, "Repeat it"),
 			),
-			screen.actions(screen.action(&screen.turnOn, icons.Lock, "Turn on sync", ui.Primary)),
+			screen.buttons(screen.button(&screen.turnOn, "Turn on sync", ui.Primary)),
 		)
 	case probeNeeded:
-		children = append(children, screen.actions())
+		children = append(children, screen.buttons())
 	}
 
 	return ui.Page(gtx, &screen.list, append(children, screen.leaveSection())...)
@@ -460,11 +461,11 @@ func (screen *Screen) leaveSection() ui.Widget {
 	}
 }
 
-func (screen *Screen) keyField(label string, editor *widget.Editor, hint string) ui.Widget {
+func (screen *Screen) keyField(editor *widget.Editor, hint string) ui.Widget {
 	toolkit := screen.app.Kit()
 
 	return func(gtx Context) Dimensions {
-		return ui.FormRow(gtx, toolkit, label, editor, ui.FormOpts{Hint: hint, Invalid: screen.bad == editor})
+		return ui.Entry(gtx, toolkit, editor, ui.FormOpts{Hint: hint, Invalid: screen.bad == editor})
 	}
 }
 
@@ -475,7 +476,7 @@ func (screen *Screen) action(click *widget.Clickable, icon *icons.Icon, label st
 
 func (screen *Screen) form(caption string, rows ...ui.Widget) ui.Widget {
 	toolkit := screen.app.Kit()
-	return func(gtx Context) Dimensions { return ui.Section(gtx, toolkit, caption, rows...) }
+	return func(gtx Context) Dimensions { return ui.Group(gtx, toolkit, caption, rows...) }
 }
 
 func (screen *Screen) actions(rows ...ui.Widget) ui.Widget {
@@ -491,11 +492,38 @@ func (screen *Screen) actions(rows ...ui.Widget) ui.Widget {
 		rows = append(rows, screen.action(&screen.cancel, nil, "Cancel", ui.Secondary))
 	}
 
+	return screen.explained(len(rows) > 0, func(gtx Context) Dimensions { return ui.Section(gtx, toolkit, "", rows...) })
+}
+
+func (screen *Screen) button(click *widget.Clickable, label string, kind ui.Kind) ui.Widget {
+	toolkit := screen.app.Kit()
+	return func(gtx Context) Dimensions { return ui.Button(gtx, toolkit, click, kind, nil, label, true) }
+}
+
+func (screen *Screen) buttons(buttons ...ui.Widget) ui.Widget {
+	toolkit := screen.app.Kit()
+
+	if screen.busy != "" {
+		buttons = []ui.Widget{func(gtx Context) Dimensions {
+			return ui.Button(gtx, toolkit, &screen.idle, ui.Primary, nil, screen.busy, false)
+		}}
+	}
+
+	if screen.waiting {
+		buttons = append(buttons, screen.button(&screen.cancel, "Cancel", ui.Secondary))
+	}
+
+	return screen.explained(len(buttons) > 0, func(gtx Context) Dimensions { return ui.Group(gtx, toolkit, "", buttons...) })
+}
+
+func (screen *Screen) explained(filled bool, content ui.Widget) ui.Widget {
+	toolkit := screen.app.Kit()
+
 	return func(gtx Context) Dimensions {
 		children := []layout.FlexChild{}
 
-		if len(rows) > 0 {
-			children = append(children, layout.Rigid(func(gtx Context) Dimensions { return ui.Section(gtx, toolkit, "", rows...) }))
+		if filled {
+			children = append(children, layout.Rigid(content))
 		}
 
 		if screen.problem != "" {

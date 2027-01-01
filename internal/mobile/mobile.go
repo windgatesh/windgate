@@ -81,6 +81,7 @@ type App struct {
 	actions []ui.Action
 
 	sheet    *ui.Sheet
+	form     *ui.FormSheet
 	mu       sync.Mutex
 	dialogs  []*ui.Dialog
 	sessions []*terminal.Session
@@ -313,12 +314,22 @@ func (app *App) overlays(gtx Context) {
 		bar = 0
 	}
 
+	if app.form != nil {
+		bar = 0
+	}
+
+	if form := app.form; form != nil && form.Layout(gtx, app.kit) && app.form == form {
+		app.form = nil
+		app.refocus()
+	}
+
 	app.layFloor(gtx, bar)
 	app.toasts.Layout(gtx, app.kit)
 
 	if sheet := app.sheet; sheet != nil && sheet.Layout(gtx, app.kit) && app.sheet == sheet {
 		app.sheet = nil
 		app.refocus()
+		app.Invalidate()
 	}
 
 	if dialog := app.dialog(); dialog != nil && dialog.Layout(gtx, app.kit) {
@@ -355,7 +366,7 @@ func (app *App) content(gtx Context) Dimensions {
 }
 
 func (app *App) handleBack(gtx Context) {
-	if app.sheet == nil && app.dialog() == nil && !app.stack().CanPop() && app.tab == tabHosts {
+	if app.sheet == nil && app.form == nil && app.dialog() == nil && !app.stack().CanPop() && app.tab == tabHosts {
 		return
 	}
 
@@ -378,6 +389,8 @@ func (app *App) goBack() {
 		app.dialog().Dismiss()
 	case app.sheet != nil:
 		app.sheet.Dismiss()
+	case app.form != nil:
+		app.form.Dismiss()
 	case app.stack().CanPop():
 		app.Pop()
 	default:
@@ -386,7 +399,7 @@ func (app *App) goBack() {
 }
 
 func (app *App) refocus() {
-	if app.sheet != nil || app.dialog() != nil {
+	if app.sheet != nil || app.form != nil || app.dialog() != nil {
 		return
 	}
 
@@ -660,15 +673,27 @@ func (app *App) applyBars() {
 }
 
 func (app *App) Push(screen nav.Screen) {
-	app.stack().Push(screen, time.Now())
 	app.blur = true
-	app.Invalidate()
+	defer app.Invalidate()
+
+	if form, ok := screen.(ui.Form); ok {
+		app.form = ui.NewFormSheet(form)
+		return
+	}
+
+	app.stack().Push(screen, time.Now())
 }
 
 func (app *App) Pop() {
-	app.stack().Pop(time.Now())
 	app.blur = true
-	app.Invalidate()
+	defer app.Invalidate()
+
+	if app.form != nil && !app.form.Closing() {
+		app.form.Dismiss()
+		return
+	}
+
+	app.stack().Pop(time.Now())
 }
 
 const androidOS = "android"
