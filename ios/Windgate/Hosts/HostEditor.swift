@@ -123,7 +123,6 @@ struct HostEditor: View {
         }
         .foregroundStyle(.primary)
         .tint(.secondary)
-        .padding(.horizontal, 4)
         .padding(.vertical, 6)
     }
 

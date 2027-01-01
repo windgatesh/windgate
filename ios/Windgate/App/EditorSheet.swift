@@ -1,15 +1,14 @@
 import SwiftUI
 
 struct EditorSheet<Content: View>: View {
-    private static var bottomSpace: CGFloat { 12 }
-
     private let title: String
     private let blocked: Bool
     private let save: () -> Void
     private let content: Content
 
     @Environment(\.dismiss) private var dismiss
-    @State private var height: CGFloat = 400
+    @State private var fields: CGFloat = 320
+    @State private var footer: CGFloat = 74
 
     init(_ title: String, blocked: Bool = false, save: @escaping () -> Void, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -21,22 +20,23 @@ struct EditorSheet<Content: View>: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    content
-                    WideButton("Save", action: save)
-                        .disabled(blocked)
-                        .padding(.top, 6)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, Self.bottomSpace)
+                VStack(alignment: .leading, spacing: 10) { content }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                WideButton("Save", action: save)
+                    .disabled(blocked)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footer = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.immediately)
             .onScrollGeometryChange(for: CGFloat.self) { scroll in
                 scroll.contentSize.height + scroll.contentInsets.top
             } action: { _, needed in
-                height = needed
+                fields = needed
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -46,7 +46,8 @@ struct EditorSheet<Content: View>: View {
                 }
             }
         }
-        .presentationDetents([.height(height)])
+        .presentationDetents([.height(fields + footer)])
+        .presentationBackground(Color(uiColor: .systemBackground))
     }
 }
 
