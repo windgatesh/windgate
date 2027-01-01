@@ -12,6 +12,7 @@ import (
 	"github.com/windgatesh/windgate/internal/core/signin"
 	"github.com/windgatesh/windgate/internal/core/sso"
 	"github.com/windgatesh/windgate/internal/core/vault"
+	"github.com/windgatesh/windgate/internal/core/version"
 )
 
 const (
@@ -88,13 +89,17 @@ func (syncer *Syncer) SignInGoogle(ctx context.Context, browser signin.Browser) 
 }
 
 func (syncer *Syncer) SignInServer(ctx context.Context, server string, provider sso.Provider, browser signin.Browser) error {
-	account, err := sso.SignIn(ctx, server, provider, browser)
+	account, err := sso.SignIn(ctx, server, provider, syncer.device(), browser)
 
 	if err != nil {
 		return err
 	}
 
 	return syncer.enter(account)
+}
+
+func (syncer *Syncer) device() sso.Device {
+	return sso.Device{Name: syncer.Device, System: systemName, Version: version.Version}
 }
 
 func (syncer *Syncer) SignInAgain(ctx context.Context, browser signin.Browser) error {

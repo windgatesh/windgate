@@ -38,6 +38,7 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
+	rsc.io/qr v0.2.0 // indirect
 )
 
 require (
@@ -45,8 +46,8 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/windgatesh/glyphs v0.0.0
-	github.com/windgatesh/keep v0.0.0-20270101131204-6b4fd53db229
 	github.com/windgatesh/pty v0.0.0
+	github.com/windgatesh/server v0.0.0-20270101211722-50e4bf4dae73
 	github.com/windgatesh/tlpconv v0.1.1
 	github.com/windgatesh/vt v0.0.0
 	github.com/yuin/goldmark v1.8.8
