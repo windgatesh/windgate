@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/windgatesh/windgate/internal/core/config"
+	"github.com/windgatesh/windgate/internal/core/sharing"
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/core/vault"
 )
@@ -37,6 +38,18 @@ var (
 
 type identified struct {
 	ID string `json:"id"`
+}
+
+type savedHost struct {
+	ID       string        `json:"id"`
+	Question *QuestionView `json:"question,omitempty"`
+}
+
+type QuestionView struct {
+	Title   string `json:"title"`
+	Message string `json:"message"`
+	Action  string `json:"action"`
+	Danger  bool   `json:"danger"`
 }
 
 func (bridge *Bridge) openVault() error {
@@ -175,6 +188,7 @@ func (bridge *Bridge) saveHost(input json.RawMessage) (any, error) {
 	params, err := decode[struct {
 		HostView
 		Password *string `json:"password"`
+		Agreed   bool    `json:"agreed"`
 	}](input)
 
 	if err != nil {
@@ -214,14 +228,24 @@ func (bridge *Bridge) saveHost(input json.RawMessage) (any, error) {
 		return nil, err
 	}
 
-	saved, err := store.SaveHost(host)
+	save := store.SaveHost
+
+	if params.Agreed {
+		save = store.ShareHost
+	}
+
+	saved, err := save(host)
+
+	if question, asks := sharing.Ask(store.Snapshot(), host, err); asks {
+		return savedHost{Question: &QuestionView{Title: question.Title, Message: question.Message, Action: question.Action, Danger: question.Danger}}, nil
+	}
 
 	if err != nil {
 		return nil, err
 	}
 
 	bridge.refreshHosts()
-	return identified{ID: saved.ID}, nil
+	return savedHost{ID: saved.ID}, nil
 }
 
 func checkHost(store *vault.Vault, host vault.Host) error {

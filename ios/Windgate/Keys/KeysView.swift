@@ -72,6 +72,11 @@ struct KeyDetail: View {
         List {
             Group {
                 LabeledContent("Type", value: key.kind)
+
+                if !key.team.isEmpty {
+                    LabeledContent("Team", value: key.team)
+                }
+
                 LabeledContent("Passphrase", value: key.hasPassphrase ? "Yes" : "No")
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Fingerprint")
@@ -91,7 +96,10 @@ struct KeyDetail: View {
                     copies += 1
                 }
                 ShareLink("Share Public Key", item: key.public)
-                Button("Delete Key", systemImage: "trash", role: .destructive) { deleting = true }
+
+                if !key.readOnly {
+                    Button("Delete Key", systemImage: "trash", role: .destructive) { deleting = true }
+                }
             }
             .listRowSeparator(.hidden)
         }
@@ -105,7 +113,7 @@ struct KeyDetail: View {
                 dismiss()
             }
         } message: {
-            Text("Hosts that sign in with it stop working until you choose another key.")
+            Text(key.team.isEmpty ? "Hosts that sign in with it stop working until you choose another key." : "It will be removed for everyone in \(key.team).")
         }
     }
 }

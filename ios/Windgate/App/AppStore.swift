@@ -98,6 +98,7 @@ final class AppStore {
     private(set) var keys: [SSHKey] = []
     private(set) var snippets: [Snippet] = []
     private(set) var folders: [String] = []
+    private(set) var teams: [Team] = []
     private(set) var sessions: [Session] = []
     private(set) var themes: [TerminalTheme] = []
     private(set) var themeRevision = 0
@@ -196,6 +197,7 @@ final class AppStore {
         keys = state.keys
         snippets = state.snippets
         folders = state.folders
+        teams = state.teams
 
         guard state.status == .open else { return }
 
@@ -238,9 +240,10 @@ final class AppStore {
         }
     }
 
-    func save(_ host: HostDraft) throws {
-        try Core.call("host.save", host)
+    func save(_ host: HostDraft) throws -> Question? {
+        let saved: SavedHost = try Core.get("host.save", host)
         reload()
+        return saved.question
     }
 
     func save(_ snippet: Snippet) throws {

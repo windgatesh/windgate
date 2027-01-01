@@ -9,6 +9,7 @@ import (
 	"github.com/windgatesh/windgate/internal/common/theme"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/privacy"
+	"github.com/windgatesh/windgate/internal/core/sharing"
 	"github.com/windgatesh/windgate/internal/core/sshx"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/core/version"
@@ -31,6 +32,7 @@ type State struct {
 	Keys        []KeyView     `json:"keys"`
 	Snippets    []SnippetView `json:"snippets"`
 	Folders     []string      `json:"folders"`
+	Teams       []TeamView    `json:"teams"`
 	Sessions    []SessionView `json:"sessions"`
 	Settings    SettingsView  `json:"settings"`
 	Sync        SyncView      `json:"sync"`
@@ -53,6 +55,8 @@ type HostView struct {
 	StartupCommand string    `json:"startupCommand"`
 	OS             string    `json:"os"`
 	LastUsed       time.Time `json:"lastUsed,omitzero"`
+	Team           string    `json:"team"`
+	ReadOnly       bool      `json:"readOnly"`
 }
 
 type KeyView struct {
@@ -62,6 +66,17 @@ type KeyView struct {
 	Public        string `json:"public"`
 	Fingerprint   string `json:"fingerprint"`
 	HasPassphrase bool   `json:"hasPassphrase"`
+	Team          string `json:"team"`
+	ReadOnly      bool   `json:"readOnly"`
+}
+
+type TeamView struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Folder   string `json:"folder"`
+	About    string `json:"about"`
+	Access   string `json:"access"`
+	Editable bool   `json:"editable"`
 }
 
 type SnippetView struct {
@@ -101,6 +116,7 @@ func (bridge *Bridge) state(json.RawMessage) (any, error) {
 		Keys:     []KeyView{},
 		Snippets: []SnippetView{},
 		Folders:  []string{},
+		Teams:    []TeamView{},
 		Sessions: []SessionView{},
 		Settings: settingsView(settings),
 		Sync:     SyncView{Status: syncOff, Conflicts: []ConflictView{}},
@@ -139,11 +155,15 @@ func (bridge *Bridge) state(json.RawMessage) (any, error) {
 
 func fillState(state *State, data vault.Data, hidden bool) {
 	for _, host := range data.Hosts {
-		state.Hosts = append(state.Hosts, hostView(host, hidden))
+		view := hostView(host, hidden)
+		view.Team, view.ReadOnly = data.TeamName(host.Team), !data.CanEdit(host)
+		state.Hosts = append(state.Hosts, view)
 	}
 
 	for _, key := range data.Keys {
-		state.Keys = append(state.Keys, keyView(key))
+		view := keyView(key)
+		view.Team, view.ReadOnly = data.TeamName(key.Team), !data.CanEditKey(key)
+		state.Keys = append(state.Keys, view)
 	}
 
 	for _, snippet := range data.Snippets {
@@ -151,6 +171,10 @@ func fillState(state *State, data vault.Data, hidden bool) {
 	}
 
 	state.Folders = append(state.Folders, data.AllFolders()...)
+
+	for _, team := range data.Teams {
+		state.Teams = append(state.Teams, TeamView{ID: team.ID, Name: team.Name, Folder: team.Folder, About: sharing.About(data, team), Access: sharing.Access(team), Editable: team.Editable()})
+	}
 }
 
 func hostView(host vault.Host, hidden bool) HostView {

@@ -10,6 +10,7 @@ struct HostEditor: View {
     @State private var password = ""
     @State private var clearsPassword = false
     @State private var problem: String?
+    @State private var question: Question?
     @State private var showsOptions: Bool
     private let hasPassword: Bool
 
@@ -21,7 +22,7 @@ struct HostEditor: View {
     }
 
     var body: some View {
-        EditorSheet(draft.id.isEmpty ? "New Host" : "Edit Host", blocked: draft.address.isEmpty, save: save) {
+        EditorSheet(draft.id.isEmpty ? "New Host" : "Edit Host", blocked: draft.address.isEmpty, save: { save() }) {
             connection
             signIn
             options
@@ -30,6 +31,12 @@ struct HostEditor: View {
             Button("OK") {}
         } message: {
             Text(problem ?? "")
+        }
+        .alert(question?.title ?? "", isPresented: asking, presenting: question) { question in
+            Button("Cancel", role: .cancel) {}
+            Button(question.action, role: question.danger ? .destructive : nil) { save(agreed: true) }
+        } message: { question in
+            Text(question.message)
         }
     }
 
@@ -101,6 +108,19 @@ struct HostEditor: View {
     private var options: some View {
         DisclosureGroup("More Options", isExpanded: $showsOptions) {
             VStack(spacing: 10) {
+                if !teams.isEmpty {
+                    LabeledContent("Team") {
+                        Picker("Team", selection: team) {
+                            Text("Only Me").tag("")
+                            ForEach(teams) { team in
+                                Text(team.name).tag(team.folder)
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                    .choiceBox()
+                }
+
                 TextField("Folder", text: $draft.folder)
                     .autocorrectionDisabled()
                     .entryBox()
@@ -126,14 +146,29 @@ struct HostEditor: View {
         .padding(.vertical, 6)
     }
 
+    private var teams: [Team] {
+        store.teams.filter(\.editable)
+    }
+
+    private var team: Binding<String> {
+        Binding(get: { teams.first { $0.holds(draft.folder) }?.folder ?? "" }, set: { draft.folder = $0 })
+    }
+
+    private var asking: Binding<Bool> {
+        Binding(get: { question != nil }, set: { shown in
+            if !shown { question = nil }
+        })
+    }
+
     private var failing: Binding<Bool> {
         Binding(get: { problem != nil }, set: { shown in
             if !shown { problem = nil }
         })
     }
 
-    private func save() {
+    private func save(agreed: Bool = false) {
         var host = draft
+        host.agreed = agreed
         host.port = port.isEmpty ? Self.defaultPort : Int(port) ?? -1
 
         if !password.isEmpty {
@@ -145,8 +180,8 @@ struct HostEditor: View {
         }
 
         do {
-            try store.save(host)
-            dismiss()
+            question = try store.save(host)
+            if question == nil { dismiss() }
         } catch {
             problem = error.localizedDescription
         }

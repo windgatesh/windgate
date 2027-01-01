@@ -34,7 +34,7 @@ struct SyncView: View {
         .confirmationDialog("Sign out?", isPresented: $signingOut, titleVisibility: .visible) {
             Button("Sign Out", role: .destructive, action: signOut)
         } message: {
-            Text("Your hosts stay on this iPhone and stop syncing.")
+            Text(store.teams.isEmpty ? "Your hosts stay on this iPhone and stop syncing." : "Your own hosts stay on this iPhone. Your teams' don't.")
         }
     }
 
@@ -76,7 +76,7 @@ struct SyncView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Needs Your Review")
                         .font(.headline)
-                    Text(store.sync.conflicts.count == 1 ? "1 item changed here and on \(first.device)" : "\(store.sync.conflicts.count) items changed here and on \(first.device)")
+                    Text(store.sync.conflicts.count == 1 ? "1 item changed · \(first.device)" : "\(store.sync.conflicts.count) items changed · \(first.device)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -103,6 +103,19 @@ struct SyncView: View {
 
         if let text = problem ?? store.sync.problem {
             ListNote(text: text, failed: true)
+        }
+
+        if !store.teams.isEmpty {
+            ListTitle("Teams")
+
+            ForEach(store.teams) { team in
+                LabeledContent {
+                    Text(team.access)
+                } label: {
+                    Text(team.name)
+                    Text(team.about)
+                }
+            }
         }
     }
 

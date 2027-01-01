@@ -160,20 +160,25 @@ struct HostRow: View {
         .accessibilityValue(store.isConnected(host) ? "Connected" : "")
         .accessibilityHint("Connects to this server")
         .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash") { deleting = true }
-                .tint(.red)
-            Button("Edit", systemImage: "pencil", action: edit)
-                .tint(.gray)
+            if !host.readOnly {
+                Button("Delete", systemImage: "trash") { deleting = true }
+                    .tint(.red)
+                Button("Edit", systemImage: "pencil", action: edit)
+                    .tint(.gray)
+            }
         }
         .contextMenu {
             Button("Connect", systemImage: "bolt.horizontal") { store.connect(host) }
-            Button("Edit", systemImage: "pencil", action: edit)
-            Button("Delete", systemImage: "trash", role: .destructive) { deleting = true }
+
+            if !host.readOnly {
+                Button("Edit", systemImage: "pencil", action: edit)
+                Button("Delete", systemImage: "trash", role: .destructive) { deleting = true }
+            }
         }
         .confirmationDialog("Delete \(host.title)?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete Host", role: .destructive) { store.delete(host) }
         } message: {
-            Text("Its open sessions close and its saved password is erased.")
+            Text(host.team.isEmpty ? "Its open sessions close and its saved password is erased." : "It will be removed for everyone in \(host.team).")
         }
     }
 

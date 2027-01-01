@@ -33,6 +33,8 @@ struct Host: Decodable, Identifiable, Hashable, Sendable {
     let startupCommand: String
     let os: String
     let lastUsed: Date?
+    let team: String
+    let readOnly: Bool
 
     func matches(_ query: String) -> Bool {
         ([title, address, username, folder] + tags).contains { $0.localizedCaseInsensitiveContains(query) }
@@ -46,10 +48,37 @@ struct SSHKey: Decodable, Identifiable, Hashable, Sendable {
     let `public`: String
     let fingerprint: String
     let hasPassphrase: Bool
+    let team: String
+    let readOnly: Bool
 
     var kind: String {
         type.replacingOccurrences(of: "ssh-", with: "").uppercased()
     }
+}
+
+struct Team: Decodable, Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let folder: String
+    let about: String
+    let access: String
+    let editable: Bool
+
+    func holds(_ path: String) -> Bool {
+        path == folder || path.hasPrefix(folder + "/")
+    }
+}
+
+struct Question: Decodable, Hashable, Sendable {
+    let title: String
+    let message: String
+    let action: String
+    let danger: Bool
+}
+
+struct SavedHost: Decodable, Sendable {
+    let id: String
+    let question: Question?
 }
 
 struct Snippet: Codable, Identifiable, Hashable, Sendable {
@@ -163,6 +192,7 @@ struct AppState: Decodable, Sendable {
     let keys: [SSHKey]
     let snippets: [Snippet]
     let folders: [String]
+    let teams: [Team]
     let sessions: [Session]
     let settings: Preferences
     let sync: SyncState
@@ -218,10 +248,11 @@ struct HostDraft: Encodable, Identifiable, Sendable {
     var jumpId = ""
     var folder = ""
     var startupCommand = ""
+    var agreed = false
     private(set) var savedPassword = false
 
     private enum CodingKeys: String, CodingKey {
-        case id, label, address, port, username, auth, password, keyId, jumpId, folder, startupCommand
+        case id, label, address, port, username, auth, password, keyId, jumpId, folder, startupCommand, agreed
     }
 
     init() {}
