@@ -365,7 +365,7 @@ func (bridge *Bridge) foreground(json.RawMessage) (any, error) {
 	away := now.Sub(bridge.hiddenAt)
 	expired := !bridge.hiddenAt.IsZero() && bridge.settings.LockAfter > 0 && away >= time.Duration(bridge.settings.LockAfter)*time.Minute
 	bridge.hiddenAt, bridge.resumed = time.Time{}, now
-	store := bridge.vault
+	store, syncer := bridge.vault, bridge.syncer
 	entries := slices.Clone(bridge.sessions)
 	bridge.mu.Unlock()
 
@@ -379,6 +379,10 @@ func (bridge *Bridge) foreground(json.RawMessage) (any, error) {
 
 	if store == nil || store.Locked() {
 		return nil, nil
+	}
+
+	if syncer != nil {
+		syncer.Kick()
 	}
 
 	for _, current := range entries {

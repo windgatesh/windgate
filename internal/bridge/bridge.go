@@ -11,7 +11,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/windgatesh/windgate/internal/common/theme"
+	"github.com/windgatesh/windgate/internal/core/accountsync"
 	"github.com/windgatesh/windgate/internal/core/config"
+	"github.com/windgatesh/windgate/internal/core/signin"
 	"github.com/windgatesh/windgate/internal/core/vault"
 )
 
@@ -52,6 +54,10 @@ type Bridge struct {
 	hiddenAt time.Time
 	resumed  time.Time
 	now      func() time.Time
+
+	syncer    *accountsync.Syncer
+	redirects signin.Redirects
+	entering  *attempt
 }
 
 type method func(bridge *Bridge, input json.RawMessage) (any, error)
@@ -86,6 +92,16 @@ var methods = map[string]method{
 	"session.snippet":   (*Bridge).runSnippet,
 	"session.wheel":     (*Bridge).wheel,
 	"session.copy":      (*Bridge).copyText,
+	"sync.find":         (*Bridge).findServer,
+	"sync.begin":        (*Bridge).beginSignIn,
+	"sync.again":        (*Bridge).beginSignInAgain,
+	"sync.finish":       (*Bridge).finishSignIn,
+	"sync.cancel":       (*Bridge).cancelSignIn,
+	"sync.check":        (*Bridge).checkSync,
+	"sync.turnOn":       (*Bridge).turnOnSync,
+	"sync.now":          (*Bridge).syncNow,
+	"sync.resolve":      (*Bridge).resolveSync,
+	"sync.signOut":      (*Bridge).signOut,
 }
 
 func New(emit func(Event)) *Bridge {
@@ -99,6 +115,11 @@ func New(emit func(Event)) *Bridge {
 	}
 
 	bridge.vault, bridge.openErr = vault.Open()
+
+	if bridge.openErr == nil {
+		bridge.startSync(bridge.vault)
+	}
+
 	return bridge
 }
 

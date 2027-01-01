@@ -33,6 +33,7 @@ type State struct {
 	Folders     []string      `json:"folders"`
 	Sessions    []SessionView `json:"sessions"`
 	Settings    SettingsView  `json:"settings"`
+	Sync        SyncView      `json:"sync"`
 }
 
 type HostView struct {
@@ -89,7 +90,7 @@ type ThemeView struct {
 
 func (bridge *Bridge) state(json.RawMessage) (any, error) {
 	bridge.mu.Lock()
-	store, openErr, settings := bridge.vault, bridge.openErr, bridge.settings
+	store, openErr, settings, syncer := bridge.vault, bridge.openErr, bridge.settings, bridge.syncer
 	entries := append([]*entry(nil), bridge.sessions...)
 	bridge.mu.Unlock()
 
@@ -102,6 +103,7 @@ func (bridge *Bridge) state(json.RawMessage) (any, error) {
 		Folders:  []string{},
 		Sessions: []SessionView{},
 		Settings: settingsView(settings),
+		Sync:     SyncView{Status: syncOff, Conflicts: []ConflictView{}},
 	}
 
 	if store == nil {
@@ -123,6 +125,10 @@ func (bridge *Bridge) state(json.RawMessage) (any, error) {
 	}
 
 	fillState(&state, store.Snapshot(), settings.HideAddresses)
+
+	if syncer != nil {
+		state.Sync = syncView(store.Sync(), syncer.Status())
+	}
 
 	for _, current := range entries {
 		state.Sessions = append(state.Sessions, current.view(settings.HideAddresses))

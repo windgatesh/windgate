@@ -46,6 +46,10 @@ func (bridge *Bridge) openVault() error {
 	bridge.vault, bridge.openErr = store, err
 	bridge.mu.Unlock()
 
+	if err == nil {
+		bridge.startSync(store)
+	}
+
 	bridge.changed()
 	return err
 }
