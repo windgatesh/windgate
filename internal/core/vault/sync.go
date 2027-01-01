@@ -14,6 +14,10 @@ type Account struct {
 	Email    string `json:"email,omitempty"`
 	Picture  []byte `json:"picture,omitempty"`
 	Refresh  string `json:"refresh"`
+	Server   string `json:"server,omitempty"`
+	Issuer   string `json:"issuer,omitempty"`
+	ClientID string `json:"clientId,omitempty"`
+	Subject  string `json:"subject,omitempty"`
 }
 
 type SyncState struct {
@@ -22,6 +26,11 @@ type SyncState struct {
 	Secret   []byte     `json:"secret,omitempty"`
 	Base     *Data      `json:"base,omitempty"`
 	LastSync time.Time  `json:"lastSync,omitzero"`
+}
+
+func (account Account) SamePerson(other Account) bool {
+	return account.Provider == other.Provider && account.Server == other.Server && account.Issuer == other.Issuer &&
+		account.Subject == other.Subject && (account.Subject != "" || account.Email == other.Email)
 }
 
 func (syncState SyncState) SignedIn() bool {
@@ -64,6 +73,29 @@ func (vault *Vault) SetSync(state SyncState) error {
 	})
 }
 
+func (vault *Vault) SignIn(account Account) error {
+	return vault.update(func(data *Data) {
+		if data.Sync.Account != nil && data.Sync.Account.SamePerson(account) {
+			data.Sync.Account = &account
+			return
+		}
+
+		data.Sync = SyncState{Account: &account}
+	})
+}
+
+func (vault *Vault) RenewRefresh(used, next string) error {
+	return vault.update(func(data *Data) {
+		if data.Sync.Account == nil || data.Sync.Account.Refresh != used {
+			return
+		}
+
+		account := *data.Sync.Account
+		account.Refresh = next
+		data.Sync.Account = &account
+	})
+}
+
 var ErrChangedDuringSync = errors.New("vault: changed while syncing")
 
 func (vault *Vault) ApplySynced(merged Data, state SyncState, revision uint64) error {
@@ -76,14 +108,14 @@ func (vault *Vault) ApplySynced(merged Data, state SyncState, revision uint64) e
 	}
 
 	return vault.update(func(data *Data) {
-		data.Hosts = merged.Hosts
-		data.Keys = merged.Keys
-		data.Forwards = merged.Forwards
-		data.Snippets = merged.Snippets
-		data.Triggers = merged.Triggers
-		data.KnownHosts = merged.KnownHosts
-		data.Folders = merged.Folders
-		data.Arranged = merged.Arranged
+		data.Hosts = slices.Clone(merged.Hosts)
+		data.Keys = slices.Clone(merged.Keys)
+		data.Forwards = slices.Clone(merged.Forwards)
+		data.Snippets = slices.Clone(merged.Snippets)
+		data.Triggers = slices.Clone(merged.Triggers)
+		data.KnownHosts = slices.Clone(merged.KnownHosts)
+		data.Folders = slices.Clone(merged.Folders)
+		data.Arranged = slices.Clone(merged.Arranged)
 		data.Sync = state
 	})
 }
