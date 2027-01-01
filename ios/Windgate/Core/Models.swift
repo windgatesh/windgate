@@ -134,7 +134,7 @@ struct SyncProvider: Codable, Identifiable, Hashable, Sendable {
     let issuer: String
     let clientId: String
 
-    var id: String { issuer }
+    var id: String { clientId }
 }
 
 struct SyncServer: Decodable, Sendable {

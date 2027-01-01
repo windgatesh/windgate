@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/windgatesh/keep/server"
+	"github.com/windgatesh/keep/server/db"
 	"github.com/windgatesh/windgate/internal/core/cloudsync"
 	"github.com/windgatesh/windgate/internal/core/signin"
 	"github.com/windgatesh/windgate/internal/core/sso"
 	"github.com/windgatesh/windgate/internal/core/vault"
-	"github.com/windgatesh/windgate/internal/syncserver"
-	"github.com/windgatesh/windgate/internal/syncserver/db"
 )
 
 const (
@@ -74,14 +74,14 @@ func localServer(t *testing.T) string {
 	t.Cleanup(func() { pool.Close() })
 	listening := httptest.NewUnstartedServer(nil)
 	address := "http://" + listening.Listener.Addr().String()
-	config := syncserver.Config{URL: address, Accounts: true, TokenLifetime: testLifetime}
-	server, err := syncserver.New(t.Context(), syncserver.Options{Config: config, Pool: pool, Log: slog.New(slog.DiscardHandler)})
+	config := server.Config{URL: address, Accounts: true, TokenLifetime: testLifetime}
+	vaults, err := server.New(t.Context(), server.Options{Config: config, Pool: pool, Log: slog.New(slog.DiscardHandler)})
 
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	accounts := syncserver.NewAccounts(pool, address)
+	accounts := server.NewAccounts(pool, address)
 
 	for _, name := range []string{"ana", "bruno"} {
 		if err := accounts.Add(t.Context(), name, testPassword); err != nil {
@@ -89,7 +89,7 @@ func localServer(t *testing.T) string {
 		}
 	}
 
-	listening.Config.Handler = server.Handler()
+	listening.Config.Handler = vaults.Handler()
 	listening.Start()
 	t.Cleanup(listening.Close)
 	return address

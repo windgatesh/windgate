@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/windgatesh/windgate/internal/syncserver"
-	"github.com/windgatesh/windgate/internal/syncserver/db"
+	"github.com/windgatesh/keep/server"
+	"github.com/windgatesh/keep/server/db"
 )
 
 const (
@@ -33,14 +33,14 @@ func serveSync(ctx context.Context) error {
 	}
 
 	defer pool.Close()
-	config := syncserver.Config{URL: syncURL, Accounts: true, TokenLifetime: tokenLifetime}
-	server, err := syncserver.New(ctx, syncserver.Options{Config: config, Pool: pool, Log: slog.Default()})
+	config := server.Config{URL: syncURL, Accounts: true, TokenLifetime: tokenLifetime}
+	vaults, err := server.New(ctx, server.Options{Config: config, Pool: pool, Log: slog.Default()})
 
 	if err != nil {
 		return err
 	}
 
-	accounts := syncserver.NewAccounts(pool, syncURL)
+	accounts := server.NewAccounts(pool, syncURL)
 
 	for _, name := range []string{"light", "dark"} {
 		if err := accounts.Add(ctx, name, "correct horse battery"); err != nil {
@@ -48,5 +48,5 @@ func serveSync(ctx context.Context) error {
 		}
 	}
 
-	return http.ListenAndServe(syncAddress, server.Handler())
+	return http.ListenAndServe(syncAddress, vaults.Handler())
 }
