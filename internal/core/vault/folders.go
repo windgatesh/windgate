@@ -57,6 +57,10 @@ func (data Data) AllFolders() []string {
 		add(folder)
 	}
 
+	for _, team := range data.Teams {
+		add(team.Folder)
+	}
+
 	for _, host := range data.Hosts {
 		add(host.Group)
 	}
@@ -78,6 +82,10 @@ func (vault *Vault) CreateFolder(path string) error {
 		return nil
 	}
 
+	if !vault.Snapshot().CanEditFolder(path) {
+		return ErrTeamReadOnly
+	}
+
 	return vault.update(func(data *Data) {
 		if !slices.Contains(data.Folders, path) {
 			data.Folders = append(data.Folders, path)
@@ -90,6 +98,18 @@ func (vault *Vault) RenameFolder(from, to string) error {
 
 	if from == "" || to == "" || from == to || InFolder(to, from) {
 		return nil
+	}
+
+	data := vault.Snapshot()
+	source, _ := data.TeamAt(from)
+	target, _ := data.TeamAt(to)
+
+	if source.ID != target.ID || source.Folder == from && source.ID != "" {
+		return ErrTeamFolder
+	}
+
+	if !data.CanEditFolder(from) {
+		return ErrTeamReadOnly
 	}
 
 	return vault.update(func(data *Data) {
@@ -134,6 +154,10 @@ func (vault *Vault) DeleteFolder(path string) error {
 		return nil
 	}
 
+	if !vault.Snapshot().CanEditFolder(path) {
+		return ErrTeamFolder
+	}
+
 	parent := FolderParent(path)
 
 	return vault.update(func(data *Data) {
@@ -169,17 +193,20 @@ func (vault *Vault) CollapseFolder(path string, collapsed bool) error {
 }
 
 func (vault *Vault) MoveHost(id, folder string) error {
+	_, err := vault.moveHost(id, folder)
+	return err
+}
+
+func (vault *Vault) moveHost(id, folder string) (Host, error) {
 	folder = CleanFolder(folder)
+	host, known := vault.Host(id)
 
-	return vault.update(func(data *Data) {
-		for index := range data.Hosts {
-			host := &data.Hosts[index]
+	if !known || CleanFolder(host.Group) == folder {
+		return host, nil
+	}
 
-			if host.ID == id && CleanFolder(host.Group) != folder {
-				host.Group, host.Position = folder, 0
-			}
-		}
-	})
+	host.Group = folder
+	return vault.SaveHost(host)
 }
 
 func compactFolders(in []string) []string {

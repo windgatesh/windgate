@@ -75,6 +75,8 @@ type Panel struct {
 
 	hosts    []vault.Host
 	folders  []string
+	shared   vault.Data
+	teams    map[string]vault.Team
 	arranged bool
 	carried  *grab
 	scrolled int
@@ -165,6 +167,13 @@ func (panel *Panel) Refresh() {
 	data := app.Vault().Snapshot()
 	panel.hosts = data.Hosts
 	panel.folders = data.AllFolders()
+	panel.shared = vault.Data{Teams: data.Teams}
+	panel.teams = map[string]vault.Team{}
+
+	for _, team := range data.Teams {
+		panel.teams[team.Folder] = team
+	}
+
 	panel.collapsed = map[string]bool{}
 
 	for _, folder := range data.Collapsed {

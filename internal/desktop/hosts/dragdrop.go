@@ -70,8 +70,7 @@ func (panel *Panel) acceptDrop(app base.Host, gtx Context, tag *bool, folder str
 func (panel *Panel) drop(app base.Host, mime, value, folder string) bool {
 	switch mime {
 	case hostMime:
-		app.Vault().MoveHost(value, folder)
-		return true
+		return moveTo(app, value, folder)
 	case folderMime:
 		if folder == value || vault.InFolder(folder, value) || vault.FolderParent(value) == folder {
 			return false
@@ -84,8 +83,12 @@ func (panel *Panel) drop(app base.Host, mime, value, folder string) bool {
 			return false
 		}
 
+		if err := app.Vault().RenameFolder(value, to); err != nil {
+			refused(app, "Couldn't move", err)
+			return false
+		}
+
 		panel.renamed(value, to)
-		app.Vault().RenameFolder(value, to)
 		return true
 	}
 

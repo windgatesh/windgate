@@ -12,6 +12,7 @@ import (
 	"github.com/windgatesh/windgate/internal/core/cloudsync"
 	"github.com/windgatesh/windgate/internal/core/google"
 	"github.com/windgatesh/windgate/internal/core/sso"
+	"github.com/windgatesh/windgate/internal/core/teamsync"
 	"github.com/windgatesh/windgate/internal/core/vault"
 )
 
@@ -211,7 +212,7 @@ func (syncer *Syncer) once(ctx context.Context, choices cloudsync.Choices) (clou
 	}
 
 	revision := syncer.vault.Revision()
-	result, err := cloudsync.Run(ctx, store, cloudsync.KeyOf(state), syncer.Device, syncer.vault.Snapshot(), state, choices)
+	result, err := cloudsync.Run(ctx, store, cloudsync.KeyOf(state), syncer.Device, syncer.vault.Snapshot().Personal(), state, choices)
 
 	if err != nil {
 		return cloudsync.Result{}, sessionError(err)
@@ -222,7 +223,48 @@ func (syncer *Syncer) once(ctx context.Context, choices cloudsync.Choices) (clou
 		state.Base, state.LastSync = &merged, time.Now()
 	}
 
-	return result, syncer.vault.ApplySynced(result.Merged, state, revision)
+	if err := syncer.vault.ApplySynced(result.Merged, state, revision); err != nil {
+		return result, err
+	}
+
+	conflicts, err := syncer.teams(ctx, store, choices)
+	result.Conflicts = append(result.Conflicts, conflicts...)
+	return result, err
+}
+
+func (syncer *Syncer) teams(ctx context.Context, store cloudsync.Store, choices cloudsync.Choices) ([]cloudsync.Conflict, error) {
+	server, shares := store.(teamsync.Server)
+
+	if !shares {
+		return nil, nil
+	}
+
+	revision, state := syncer.vault.Revision(), syncer.vault.Sync()
+
+	if !state.Ready() {
+		return nil, ErrNotReady
+	}
+
+	local := syncer.vault.Snapshot()
+	result, failed := teamsync.Run(ctx, server, state, local, choices)
+
+	if errors.Is(failed, teamsync.ErrNoTeams) && result.Teams == nil {
+		return nil, nil
+	}
+
+	if failed != nil && result.Teams == nil {
+		return nil, sessionError(failed)
+	}
+
+	if len(result.Teams) == 0 && len(local.Teams) == 0 {
+		return nil, nil
+	}
+
+	if err := syncer.vault.ApplyTeams(result.Teams, revision); err != nil {
+		return result.Conflicts, err
+	}
+
+	return result.Conflicts, sessionError(failed)
 }
 
 func (syncer *Syncer) Reset() {
@@ -253,7 +295,7 @@ func (syncer *Syncer) Remote(ctx context.Context) ([]byte, error) {
 func (syncer *Syncer) SignOut(ctx context.Context) error {
 	state := syncer.vault.Sync()
 
-	if err := syncer.vault.SetSync(vault.SyncState{}); err != nil {
+	if err := syncer.vault.SignOut(); err != nil {
 		return err
 	}
 

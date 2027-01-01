@@ -59,6 +59,7 @@ type Host struct {
 	Position       int       `json:"position,omitempty"`
 	Created        time.Time `json:"created"`
 	LastUsed       time.Time `json:"lastUsed,omitzero"`
+	Team           string    `json:"team,omitempty"`
 }
 
 const (
@@ -109,6 +110,7 @@ type Key struct {
 	Passphrase  string    `json:"passphrase,omitempty"`
 	Certificate string    `json:"certificate,omitempty"`
 	Created     time.Time `json:"created"`
+	Team        string    `json:"team,omitempty"`
 }
 
 type Forward struct {
@@ -182,6 +184,7 @@ type Data struct {
 	Arranged   []string    `json:"arranged,omitempty"`
 	MCP        MCPPolicy   `json:"mcp,omitzero"`
 	Sync       SyncState   `json:"sync,omitzero"`
+	Teams      []Team      `json:"teams,omitempty"`
 }
 
 type Vault struct {
@@ -231,6 +234,7 @@ func (vault *Vault) Snapshot() Data {
 		Folders:    slices.Clone(vault.data.Folders),
 		Collapsed:  slices.Clone(vault.data.Collapsed),
 		Arranged:   slices.Clone(vault.data.Arranged),
+		Teams:      slices.Clone(vault.data.Teams),
 	}
 }
 
@@ -271,6 +275,17 @@ func (vault *Vault) Host(id string) (Host, bool) {
 }
 
 func (vault *Vault) SaveHost(host Host) (Host, error) {
+	return vault.saveHost(host, false)
+}
+
+func (vault *Vault) saveHost(host Host, agreed bool) (Host, error) {
+	if err := vault.checkTeams(host, agreed); err != nil {
+		return host, err
+	}
+
+	team, _ := vault.Snapshot().TeamAt(host.Group)
+	host.Team = team.ID
+
 	if host.ID == "" {
 		host.ID = NewID()
 		host.Created = time.Now()
@@ -288,7 +303,17 @@ func (vault *Vault) SaveHost(host Host) (Host, error) {
 		}
 	}
 
+	previous := host.ID
+
+	if saved, known := vault.Host(host.ID); known && saved.Team != host.Team {
+		host.ID = NewID()
+	}
+
 	err := vault.update(func(data *Data) {
+		if previous != host.ID {
+			data.renewHost(previous, host.ID)
+		}
+
 		data.Hosts = upsert(data.Hosts, host, func(host Host) string { return host.ID })
 	})
 	return host, err
@@ -309,6 +334,10 @@ func (vault *Vault) SetHostOS(id, os string) error {
 }
 
 func (vault *Vault) DeleteHost(id string) error {
+	if host, known := vault.Host(id); known && !vault.Snapshot().CanEdit(host) {
+		return ErrTeamReadOnly
+	}
+
 	return vault.update(func(data *Data) {
 		data.Hosts = slices.DeleteFunc(data.Hosts, func(host Host) bool { return host.ID == id })
 		data.Forwards = slices.DeleteFunc(data.Forwards, func(forward Forward) bool { return forward.HostID == id })
@@ -345,6 +374,10 @@ func (vault *Vault) Key(id string) (Key, bool) {
 }
 
 func (vault *Vault) SaveKey(key Key) (Key, error) {
+	if !vault.Snapshot().CanEditKey(key) {
+		return key, ErrTeamReadOnly
+	}
+
 	if key.ID == "" {
 		key.ID = NewID()
 		key.Created = time.Now()
@@ -357,6 +390,10 @@ func (vault *Vault) SaveKey(key Key) (Key, error) {
 }
 
 func (vault *Vault) DeleteKey(id string) error {
+	if key, known := vault.Key(id); known && !vault.Snapshot().CanEditKey(key) {
+		return ErrTeamReadOnly
+	}
+
 	return vault.update(func(data *Data) {
 		data.Keys = slices.DeleteFunc(data.Keys, func(key Key) bool { return key.ID == id })
 

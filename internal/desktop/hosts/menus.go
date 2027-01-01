@@ -21,7 +21,7 @@ func (panel *Panel) handleMenus(app base.Host, gtx Context) {
 	}
 
 	if index, ok := panel.moveMenu.Chosen(); ok && index < len(panel.moveDest) {
-		app.Vault().MoveHost(panel.menuHost.ID, panel.moveDest[index])
+		moveTo(app, panel.menuHost.ID, panel.moveDest[index])
 	}
 
 	if index, ok := panel.folderMenu.Chosen(); ok {
@@ -40,11 +40,14 @@ func (panel *Panel) hostAction(app base.Host, gtx Context, index int) {
 	case hostMenuSFTP:
 		app.OpenSFTP(host)
 	case hostMenuEdit:
-		app.OpenDocked(base.Right, NewEditor(app, host))
+		Edit(app, host)
 	case hostMenuDuplicate:
 		host.ID = ""
 		host.Label = host.Title() + " (copy)"
-		app.Vault().SaveHost(host)
+
+		if _, err := app.Vault().SaveHost(host); err != nil {
+			refused(app, "Couldn't duplicate", err)
+		}
 	case hostMenuMove:
 		panel.openMoveMenu(gtx, host)
 	case hostMenuCopy:
@@ -57,20 +60,29 @@ func (panel *Panel) hostAction(app base.Host, gtx Context, index int) {
 		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(cmd))})
 		app.Toasts().Info("Copied", cmd)
 	case hostMenuDelete:
-		app.Open(dialogs.NewConfirm(app.Kit(), "Delete this host?", "“"+host.Title()+"” and its port forwarding rules will be removed.", "Delete", func() {
-			app.Vault().DeleteHost(host.ID)
+		message := "“" + host.Title() + "” and its port forwarding rules will be removed."
+
+		if team := app.Vault().Snapshot().TeamName(host.Team); team != "" {
+			message = "“" + host.Title() + "” will be removed for everyone in " + team + "."
+		}
+
+		app.Open(dialogs.NewConfirm(app.Kit(), "Delete this host?", message, "Delete", func() {
+			if err := app.Vault().DeleteHost(host.ID); err != nil {
+				refused(app, "Couldn't delete", err)
+			}
 		}))
 	}
 }
 
 func (panel *Panel) openMoveMenu(gtx Context, host vault.Host) {
 	current := vault.CleanFolder(host.Group)
+	data := panel.app.Vault().Snapshot()
 	panel.moveDest = append(panel.moveDest[:0], "")
 	items := []kit.MenuItem{{Label: "No folder", Icon: icons.HomeOutline, Disabled: current == ""}}
 
 	for _, folder := range panel.folders {
 		panel.moveDest = append(panel.moveDest, folder)
-		items = append(items, kit.MenuItem{Label: vault.FolderName(folder), Icon: icons.FolderOutline, Disabled: folder == current, Depth: strings.Count(folder, vault.FolderSep)})
+		items = append(items, kit.MenuItem{Label: vault.FolderName(folder), Icon: panel.folderGlyph(folder), Disabled: folder == current || !data.CanAddTo(folder), Depth: strings.Count(folder, vault.FolderSep)})
 	}
 
 	panel.moveMenu.Width = 240

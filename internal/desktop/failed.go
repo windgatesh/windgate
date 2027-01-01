@@ -16,7 +16,6 @@ import (
 	"github.com/windgatesh/windgate/internal/common/kit"
 	"github.com/windgatesh/windgate/internal/core/session"
 	"github.com/windgatesh/windgate/internal/core/sshx"
-	"github.com/windgatesh/windgate/internal/desktop/base"
 	"github.com/windgatesh/windgate/internal/desktop/hosts"
 )
 
@@ -53,7 +52,7 @@ func (app *App) failedView(gtx Context, pane *Pane) {
 	}
 
 	if failure.edit.Clicked(gtx) && host.ID != "" {
-		app.OpenDocked(base.Right, hosts.NewEditor(app, host))
+		hosts.Edit(app, host)
 	}
 
 	_, err := pane.sess.State()

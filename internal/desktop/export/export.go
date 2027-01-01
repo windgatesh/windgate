@@ -76,7 +76,7 @@ func (dialog *Dialog) submit() bool {
 	case pass != dialog.confirm.Text():
 		dialog.err = "The passwords don't match."
 	default:
-		go write(dialog.app, dialog.app.Vault().Snapshot(), selection, pass)
+		go write(dialog.app, dialog.app.Vault().Snapshot().Personal(), selection, pass)
 		return true
 	}
 
