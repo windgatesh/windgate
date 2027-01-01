@@ -13,10 +13,12 @@ import (
 	"github.com/windgatesh/windgate/internal/common/avatar"
 	"github.com/windgatesh/windgate/internal/common/icons"
 	"github.com/windgatesh/windgate/internal/common/kit"
+	"github.com/windgatesh/windgate/internal/core/accountsync"
 	"github.com/windgatesh/windgate/internal/core/cloudsync"
 	"github.com/windgatesh/windgate/internal/core/config"
 	"github.com/windgatesh/windgate/internal/core/google"
-	"github.com/windgatesh/windgate/internal/core/secure"
+	"github.com/windgatesh/windgate/internal/core/signin"
+	"github.com/windgatesh/windgate/internal/core/sso"
 	"github.com/windgatesh/windgate/internal/core/vault"
 	"github.com/windgatesh/windgate/internal/desktop/base"
 	syncconflicts "github.com/windgatesh/windgate/internal/desktop/conflicts"
@@ -24,7 +26,7 @@ import (
 
 const (
 	profileAvatarSize = unit.Dp(64)
-	minSyncKey        = vault.MinPassword
+	serverField       = unit.Dp(240)
 	lastSyncLayout    = "Jan 2 at 15:04"
 	signInTimeout     = 5 * time.Minute
 	networkTimeout    = 60 * time.Second
@@ -37,14 +39,18 @@ const (
 	remoteChecking
 	remoteMissing
 	remoteFound
+	remoteFailed
 )
 
 type accountOutcome struct {
-	account *vault.Account
-	remote  []byte
-	probed  bool
-	result  *cloudsync.Result
-	err     error
+	entered   bool
+	server    string
+	problem   string
+	providers []sso.Provider
+	remote    []byte
+	probed    bool
+	result    *cloudsync.Result
+	err       error
 }
 
 type accountPanel struct {
@@ -53,6 +59,12 @@ type accountPanel struct {
 	turnOn, syncNow, newSeed widget.Clickable
 	review                   widget.Clickable
 	syncKey, confirm         widget.Editor
+	again, find, retry       widget.Clickable
+	address                  widget.Editor
+	problem, server          string
+	providers                []sso.Provider
+	enter                    []widget.Clickable
+	waiting                  bool
 	done                     chan accountOutcome
 	stop                     context.CancelFunc
 	probe                    remoteProbe
@@ -64,6 +76,7 @@ type accountPanel struct {
 func (accountPanel *accountPanel) init() {
 	accountPanel.syncKey.SingleLine, accountPanel.syncKey.Mask = true, '•'
 	accountPanel.confirm.SingleLine, accountPanel.confirm.Mask = true, '•'
+	accountPanel.address.SingleLine, accountPanel.address.Submit = true, true
 }
 
 func (accountPanel *accountPanel) busy() bool {
@@ -71,22 +84,13 @@ func (accountPanel *accountPanel) busy() bool {
 }
 
 func (accountPanel *accountPanel) report(err error, ok string) {
-	accountPanel.failed = err != nil
 	accountPanel.message = ok
 
-	switch {
-	case err == nil:
-	case errors.Is(err, context.Canceled):
-		accountPanel.failed, accountPanel.message = false, ""
-	case errors.Is(err, secure.ErrDecrypt):
-		accountPanel.message = "That encryption key doesn't match the one used on your other computers."
-	case errors.Is(err, google.ErrDenied):
-		accountPanel.message = "Sign-in was cancelled."
-	case errors.Is(err, cloudsync.ErrNewerVersion):
-		accountPanel.message = "Another computer synced with a newer Windgate. Update this one to keep syncing."
-	default:
-		accountPanel.message = err.Error()
+	if err != nil {
+		accountPanel.message = accountsync.Explain(err)
 	}
+
+	accountPanel.failed = err != nil && accountPanel.message != ""
 }
 
 func (accountPanel *accountPanel) start(app base.Host, timeout time.Duration, job func(ctx context.Context) accountOutcome) {
@@ -108,61 +112,134 @@ func (dialog *Dialog) updateAccount(app base.Host, gtx Context) {
 
 	select {
 	case outcome := <-accountPanel.done:
-		accountPanel.done, accountPanel.stop = nil, nil
+		accountPanel.done, accountPanel.stop, accountPanel.waiting = nil, nil, false
 		dialog.finishAccount(app, outcome)
 	default:
 	}
 
 	if state.SignedIn() && !state.Ready() && accountPanel.probe == remoteUnknown && !accountPanel.busy() {
-		dialog.probeRemote(app, state.Account.Refresh)
+		dialog.probeRemote(app)
 	}
 
 	if accountPanel.newSeed.Clicked(gtx) {
 		dialog.avatarSeed = config.NewAvatarSeed()
 	}
 
-	if accountPanel.signIn.Clicked(gtx) && !accountPanel.busy() {
-		accountPanel.report(nil, "")
-		accountPanel.start(app, signInTimeout, func(ctx context.Context) accountOutcome {
-			refresh, err := google.SignIn(ctx, app.OpenURL)
-
-			if err != nil {
-				return accountOutcome{err: err}
-			}
-
-			account, err := google.FetchAccount(ctx, refresh)
-
-			if err != nil {
-				return accountOutcome{err: err}
-			}
-
-			return accountOutcome{account: &account, err: store.SetSync(vault.SyncState{Account: &account})}
-		})
-	}
-
 	if accountPanel.cancel.Clicked(gtx) && accountPanel.stop != nil {
 		accountPanel.stop()
 	}
 
-	if accountPanel.signOut.Clicked(gtx) && !accountPanel.busy() {
-		accountPanel.probe, accountPanel.remote = remoteUnknown, nil
-		app.CloudSync().Reset()
-		accountPanel.report(store.SetSync(vault.SyncState{}), "Signed out. Your hosts stay on this computer.")
+	dialog.updateServer(app, gtx)
+
+	if accountPanel.busy() {
+		return
 	}
 
-	if accountPanel.turnOn.Clicked(gtx) && !accountPanel.busy() {
-		dialog.turnOnSync(app, state)
+	cloud := app.CloudSync()
+
+	if accountPanel.signIn.Clicked(gtx) {
+		dialog.enterAccount(app, cloud.SignInGoogle)
 	}
 
-	if accountPanel.syncNow.Clicked(gtx) && !accountPanel.busy() && state.Ready() {
+	if accountPanel.again.Clicked(gtx) {
+		dialog.enterAccount(app, cloud.SignInAgain)
+	}
+
+	if accountPanel.signOut.Clicked(gtx) {
+		dialog.leaveAccount(app, state)
+	}
+
+	if accountPanel.turnOn.Clicked(gtx) {
+		dialog.turnOnSync(app)
+	}
+
+	if accountPanel.syncNow.Clicked(gtx) && state.Ready() {
 		accountPanel.report(nil, "")
 		dialog.runSync(app)
 	}
 }
 
+func (dialog *Dialog) updateServer(app base.Host, gtx Context) {
+	panel := &dialog.account
+	asked := panel.find.Clicked(gtx)
+
+	for {
+		event, ok := panel.address.Update(gtx)
+
+		if !ok {
+			break
+		}
+
+		switch event.(type) {
+		case widget.SubmitEvent:
+			asked = true
+		case widget.ChangeEvent:
+			panel.providers, panel.enter, panel.problem = nil, nil, ""
+		}
+	}
+
+	if asked && !panel.busy() {
+		dialog.findServer(app)
+	}
+
+	for index := range panel.enter {
+		if !panel.enter[index].Clicked(gtx) || panel.busy() {
+			continue
+		}
+
+		server, provider := panel.server, panel.providers[index]
+		dialog.enterAccount(app, func(ctx context.Context, browser signin.Browser) error {
+			return app.CloudSync().SignInServer(ctx, server, provider, browser)
+		})
+	}
+}
+
+func (dialog *Dialog) findServer(app base.Host) {
+	panel := &dialog.account
+	server, err := sso.CleanAddress(panel.address.Text())
+	panel.report(nil, "")
+	panel.problem = accountsync.Explain(err)
+
+	if err != nil {
+		return
+	}
+
+	panel.start(app, networkTimeout, func(ctx context.Context) accountOutcome {
+		providers, err := sso.Providers(ctx, server)
+		return accountOutcome{server: server, providers: providers, problem: accountsync.Explain(err)}
+	})
+}
+
+func (dialog *Dialog) enterAccount(app base.Host, enter func(ctx context.Context, browser signin.Browser) error) {
+	panel := &dialog.account
+	panel.report(nil, "")
+	panel.waiting = true
+	browser := signin.Browser{Open: app.OpenURL, Listen: signin.Loopback}
+
+	panel.start(app, signInTimeout, func(ctx context.Context) accountOutcome {
+		err := enter(ctx, browser)
+		return accountOutcome{entered: err == nil, err: err}
+	})
+}
+
+func (dialog *Dialog) leaveAccount(app base.Host, state vault.SyncState) {
+	panel := &dialog.account
+	panel.probe, panel.remote = remoteUnknown, nil
+	panel.address.SetText(state.Account.Server)
+	panel.report(nil, "Signed out. Your hosts stay on this computer.")
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), networkTimeout)
+		defer cancel()
+		defer app.Invalidate()
+		app.CloudSync().SignOut(ctx)
+	}()
+}
+
 func (dialog *Dialog) finishAccount(app base.Host, outcome accountOutcome) {
 	accountPanel := &dialog.account
 	accountPanel.report(outcome.err, "")
+	accountPanel.problem = outcome.problem
 
 	if outcome.probed && outcome.err == nil {
 		accountPanel.remote = outcome.remote
@@ -174,11 +251,16 @@ func (dialog *Dialog) finishAccount(app base.Host, outcome accountOutcome) {
 	}
 
 	if outcome.probed && outcome.err != nil {
+		accountPanel.probe = remoteFailed
+	}
+
+	if outcome.entered {
 		accountPanel.probe = remoteUnknown
 	}
 
-	if outcome.account != nil && outcome.err == nil {
-		accountPanel.probe = remoteUnknown
+	if outcome.providers != nil {
+		accountPanel.server, accountPanel.providers = outcome.server, outcome.providers
+		accountPanel.enter = make([]widget.Clickable, len(outcome.providers))
 	}
 
 	if outcome.result == nil || outcome.err != nil {
@@ -188,16 +270,13 @@ func (dialog *Dialog) finishAccount(app base.Host, outcome accountOutcome) {
 	accountPanel.syncKey.SetText("")
 	accountPanel.confirm.SetText("")
 
-	if len(outcome.result.Conflicts) == 0 {
-		accountPanel.message = "Everything is in sync."
-	}
 }
 
-func (dialog *Dialog) probeRemote(app base.Host, refresh string) {
+func (dialog *Dialog) probeRemote(app base.Host) {
 	accountPanel := &dialog.account
 	accountPanel.probe = remoteChecking
 	accountPanel.start(app, networkTimeout, func(ctx context.Context) accountOutcome {
-		raw, err := google.NewDrive(ctx, refresh).Load(ctx)
+		raw, err := app.CloudSync().Remote(ctx)
 
 		if errors.Is(err, cloudsync.ErrNoFile) {
 			return accountOutcome{probed: true}
@@ -207,46 +286,20 @@ func (dialog *Dialog) probeRemote(app base.Host, refresh string) {
 	})
 }
 
-func (dialog *Dialog) turnOnSync(app base.Host, state vault.SyncState) {
+func (dialog *Dialog) turnOnSync(app base.Host) {
 	accountPanel := &dialog.account
-	secret := accountPanel.syncKey.Text()
-	joining := accountPanel.probe == remoteFound
+	secret, remote := accountPanel.syncKey.Text(), accountPanel.remote
 
-	switch {
-	case len([]rune(secret)) < minSyncKey:
-		accountPanel.report(fmt.Errorf("the encryption key must be at least %d characters long", minSyncKey), "")
-		return
-	case !joining && secret != accountPanel.confirm.Text():
-		accountPanel.report(errors.New("the keys don't match"), "")
+	if accountPanel.probe != remoteFound && secret != accountPanel.confirm.Text() {
+		accountPanel.report(accountsync.ErrKeys, "")
 		return
 	}
 
 	accountPanel.report(nil, "")
-	remote := accountPanel.remote
 	accountPanel.start(app, networkTimeout, func(ctx context.Context) accountOutcome {
-		key, err := chooseKey(remote, secret, joining)
-
-		if err != nil {
-			return accountOutcome{err: err}
-		}
-
-		state.KDF, state.Secret = key.KDF, key.Secret
-
-		if err := app.Vault().SetSync(state); err != nil {
-			return accountOutcome{err: err}
-		}
-
-		result, err := app.CloudSync().Now(ctx)
+		result, err := app.CloudSync().TurnOn(ctx, remote, secret)
 		return accountOutcome{result: &result, err: err}
 	})
-}
-
-func chooseKey(remote []byte, secret string, joining bool) (cloudsync.Key, error) {
-	if joining {
-		return cloudsync.KeyFor(remote, secret)
-	}
-
-	return cloudsync.NewKey(secret)
 }
 
 func (dialog *Dialog) runSync(app base.Host) {
@@ -264,6 +317,8 @@ func (dialog *Dialog) profilePage(app base.Host, page page) []layout.FlexChild {
 	}
 
 	switch {
+	case !state.SignedIn():
+		children = append(children, page.group("Your server", dialog.serverRows(page)...))
 	case state.Ready():
 		children = append(children, page.group("Sync", dialog.syncRows(app, state, page)...))
 	case state.SignedIn():
@@ -278,20 +333,20 @@ func (dialog *Dialog) accountCard(app base.Host, state vault.SyncState, gtx Cont
 	panel := &dialog.account
 	card := hero{
 		title:    "Sign in to sync",
-		subtitle: "Keep your hosts, keys and snippets on every computer. End-to-end encrypted: only you can read them.",
+		subtitle: "Keep your hosts, keys and snippets on every device. End-to-end encrypted: only you can read them.",
 	}
 	var picture []byte
 
 	if state.SignedIn() {
 		card.title, card.subtitle, picture = state.Account.Name, state.Account.Email, state.Account.Picture
+
+		if card.subtitle == "" {
+			card.subtitle = accountsync.StoreName(*state.Account)
+		}
 	}
 
-	switch {
-	case state.SignedIn():
-	case panel.busy():
+	if panel.waiting {
 		card.pill = "Waiting for your browser…"
-	case !google.Configured():
-		card.pill = "Sign-in isn't available in this build"
 	}
 
 	card.art = func(gtx Context) Dimensions { return dialog.accountAvatar(gtx, picture, state.SignedIn()) }
@@ -318,10 +373,10 @@ func (dialog *Dialog) accountAction(ui *kit.Kit, state vault.SyncState) layout.W
 	panel := &dialog.account
 
 	switch {
+	case panel.waiting:
+		return func(gtx Context) Dimensions { return ui.Button(gtx, &panel.cancel, kit.Secondary, nil, "Cancel") }
 	case state.SignedIn():
 		return func(gtx Context) Dimensions { return ui.Button(gtx, &panel.signOut, kit.Secondary, nil, "Sign out") }
-	case panel.busy():
-		return func(gtx Context) Dimensions { return ui.Button(gtx, &panel.cancel, kit.Secondary, nil, "Cancel") }
 	case !google.Configured():
 		return nil
 	}
@@ -347,6 +402,34 @@ func (dialog *Dialog) accountMessage(ui *kit.Kit, gtx Context, panel *accountPan
 	})
 }
 
+func (dialog *Dialog) serverRows(page page) []layout.Widget {
+	ui := page.ui
+	panel := &dialog.account
+	label := "Continue"
+
+	if panel.busy() && !panel.waiting {
+		label = "Looking…"
+	}
+
+	rows := []layout.Widget{page.item("Address", "", func(gtx Context) Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(page.width(serverField, func(gtx Context) Dimensions {
+				return ui.Field(gtx, &panel.address, kit.FieldOpts{Hint: "sync.example.com", Invalid: panel.problem != "", Problem: panel.problem})
+			})),
+			layout.Rigid(kit.Gap(8)),
+			layout.Rigid(func(gtx Context) Dimensions { return ui.Button(gtx, &panel.find, kit.Secondary, nil, label) }),
+		)
+	})}
+
+	for index, provider := range panel.providers {
+		rows = append(rows, page.item(provider.Name, sso.HostOf(provider.Issuer), func(gtx Context) Dimensions {
+			return ui.Button(gtx, &panel.enter[index], kit.Primary, nil, "Sign in")
+		}))
+	}
+
+	return rows
+}
+
 func (dialog *Dialog) keyRows(page page) []layout.Widget {
 	ui := page.ui
 	panel := &dialog.account
@@ -360,16 +443,24 @@ func (dialog *Dialog) keyRows(page page) []layout.Widget {
 	switch panel.probe {
 	case remoteUnknown, remoteChecking:
 		return []layout.Widget{page.note("Checking your account…", ui.Th.TextMuted)}
+	case remoteFailed:
+		return []layout.Widget{page.item("Your account couldn't be checked", "", func(gtx Context) Dimensions {
+			if panel.retry.Clicked(gtx) {
+				panel.probe = remoteUnknown
+			}
+
+			return ui.Button(gtx, &panel.retry, kit.Secondary, icons.Refresh, "Try again")
+		})}
 	case remoteFound:
 		return []layout.Widget{
-			page.item("Encryption key", "Enter the key you chose on your other computer.", field(&panel.syncKey, "Encryption key")),
+			page.item("Encryption key", "Enter the key you chose on your other device.", field(&panel.syncKey, "Encryption key")),
 			dialog.keyButton(page, "Unlock and sync"),
 		}
 	}
 
 	return []layout.Widget{
-		page.note("Everything is encrypted on this computer before it's uploaded, so Google only ever stores sealed data. Pick a key only you know: Windgate can't recover it.", ui.Th.TextMuted),
-		page.item("Encryption key", fmt.Sprintf("At least %d characters. You'll enter it once on each computer.", minSyncKey), field(&panel.syncKey, "Encryption key")),
+		page.note("Everything is encrypted on this computer before it's uploaded, so your account only ever stores sealed data. Pick a key only you know: Windgate can't recover it.", ui.Th.TextMuted),
+		page.item("Encryption key", fmt.Sprintf("At least %d characters. You'll enter it once on each device.", accountsync.MinKey), field(&panel.syncKey, "Encryption key")),
 		page.item("Repeat it", "", field(&panel.confirm, "Encryption key again")),
 		dialog.keyButton(page, "Turn on sync"),
 	}
@@ -404,17 +495,31 @@ func (dialog *Dialog) syncRows(app base.Host, state vault.SyncState, page page) 
 	conflicts := cloud.Conflicts
 
 	rows := []layout.Widget{
-		page.item("Google Drive", status+" Syncs on its own when something changes. Stored end-to-end encrypted in a private app folder.", func(gtx Context) Dimensions {
+		page.item(accountsync.StoreName(*state.Account), status+" Syncs on its own when something changes. End-to-end encrypted.", func(gtx Context) Dimensions {
 			return ui.Button(gtx, &panel.syncNow, kit.Secondary, icons.Refresh, "Sync now")
 		}),
 	}
 
-	if cloud.Err != nil && !panel.busy() {
-		rows = append(rows, page.note("The last automatic sync failed: "+cloud.Err.Error(), ui.Th.Danger))
+	ended := errors.Is(cloud.Err, cloudsync.ErrSignedOut)
+
+	if ended {
+		rows[0] = page.itemColor(accountsync.StoreName(*state.Account), accountsync.Explain(cloud.Err), ui.Th.Danger, func(gtx Context) Dimensions {
+			return ui.Button(gtx, &panel.again, kit.Primary, nil, "Sign in again")
+		})
+	}
+
+	if cloud.Err != nil && !ended && !panel.busy() {
+		rows = append(rows, page.note("The last sync failed. "+accountsync.Explain(cloud.Err), ui.Th.Danger))
 	}
 
 	if len(conflicts) > 0 {
-		summary := fmt.Sprintf("%d items changed both here and on %s. Nothing is uploaded until you pick which version to keep.", len(conflicts), conflicts[0].Device)
+		changed := "1 item"
+
+		if len(conflicts) > 1 {
+			changed = fmt.Sprintf("%d items", len(conflicts))
+		}
+
+		summary := changed + " changed both here and on " + conflicts[0].Device + ". Nothing is uploaded until you pick which version to keep."
 		rows = append(rows, page.itemColor("Needs your review", summary, ui.Th.Warning, func(gtx Context) Dimensions {
 			if panel.review.Clicked(gtx) {
 				app.Open(syncconflicts.New(app, conflicts))

@@ -20,7 +20,7 @@ const (
 	changeDebounce = 5 * time.Second
 	pullInterval   = 5 * time.Minute
 	runTimeout     = 90 * time.Second
-	unknownDevice  = "another computer"
+	unknownDevice  = "another device"
 	tokenLeeway    = 30 * time.Second
 	staleRetries   = 3
 	invalidGrant   = "invalid_grant"
