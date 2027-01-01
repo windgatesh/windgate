@@ -353,6 +353,11 @@ func TestExpiredTokensRenewAlone(t *testing.T) {
 
 	if os.Getenv(envLiveServer) != "" {
 		time.Sleep(time.Until(first.Expires) + 2*time.Second)
+		old := sso.NewStore(address, func(context.Context, bool) (string, error) { return first.ID, nil })
+
+		if _, err := old.Load(t.Context()); !errors.Is(err, cloudsync.ErrSignedOut) {
+			t.Fatalf("got %v with an expired token, want it refused", err)
+		}
 	}
 
 	if os.Getenv(envLiveServer) == "" {
