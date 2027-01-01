@@ -197,10 +197,14 @@ func (screen *Screen) signedOut(gtx Context) Dimensions {
 		actions = append(actions, screen.button(&screen.enter[index], "Sign in with "+provider.Name, ui.Primary))
 	}
 
+	caption := "Keep your hosts, keys and snippets on every device. End-to-end encrypted: only you can read them."
+
+	if len(screen.providers) > 0 {
+		caption = sso.Place(screen.server, screen.providers[0].Mode, screen.providers[0].Company)
+	}
+
 	return ui.Page(gtx, &screen.list,
-		func(gtx Context) Dimensions {
-			return ui.Caption(gtx, toolkit, "Keep your hosts, keys and snippets on every device. End-to-end encrypted: only you can read them.")
-		},
+		func(gtx Context) Dimensions { return ui.Caption(gtx, toolkit, caption) },
 		screen.form("Your server", func(gtx Context) Dimensions {
 			return ui.Entry(gtx, toolkit, &screen.address, ui.FormOpts{Hint: "sync.example.com", Invalid: screen.bad == &screen.address})
 		}),
